@@ -90,6 +90,15 @@ window.LanApp = window.LanApp || {};
     }
 
     renderAdminDesk(hudEl, { reports, reportsRestricted, auditLogs, adminQueue, pendingRefills, billingOverview, discharges, labOrders });
+    if (!hudEl.dataset.calWsBound && ns.ws?.on) {
+      hudEl.dataset.calWsBound = "1";
+      ns.ws.on("calendar.updated", () => {
+        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId);
+      });
+      ns.ws.on("queue.updated", () => {
+        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId);
+      });
+    }
   }
 
   function filteredPatients() {

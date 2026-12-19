@@ -400,6 +400,11 @@ class HospitalOpsService:
             WSEventType.QUEUE_UPDATED,
             {"care_circle_id": str(circle.id), "appointment_id": str(appt.id), "status": appt.status},
         )
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CALENDAR_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "reschedule", "appointment_id": str(appt.id)},
+        )
         return self.appt_service._to_out(appt)
 
     async def update_queue(
@@ -448,6 +453,11 @@ class HospitalOpsService:
                 "queue_stage": appt.queue_stage,
                 "estimated_wait_min": appt.estimated_wait_min,
             },
+        )
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CALENDAR_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "queue_updated", "appointment_id": str(appt.id)},
         )
         return self.appt_service._to_out(appt)
 
@@ -991,6 +1001,11 @@ class HospitalOpsService:
         await ws_manager.broadcast_to_users(
             recipients,
             WSEventType.CLINICAL_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "tumor_board", "id": str(tb.id)},
+        )
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CALENDAR_UPDATED,
             {"care_circle_id": str(circle.id), "kind": "tumor_board", "id": str(tb.id)},
         )
         return TumorBoardOut(

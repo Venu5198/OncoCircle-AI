@@ -153,6 +153,15 @@ window.LanApp = window.LanApp || {};
     }
 
     renderDesk(hudEl);
+    if (!hudEl.dataset.calWsBound && ns.ws?.on) {
+      hudEl.dataset.calWsBound = "1";
+      ns.ws.on("calendar.updated", () => {
+        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId);
+      });
+      ns.ws.on("queue.updated", () => {
+        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId);
+      });
+    }
   }
 
   function filteredRoster() {

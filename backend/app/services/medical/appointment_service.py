@@ -11,6 +11,8 @@ from backend.app.schemas.medical import (
 )
 from backend.app.services.medical.care_circle_service import CareCircleService
 from backend.app.utils import ensure_utc, parse_object_id, utc_now
+from backend.app.websocket.events import WSEventType
+from backend.app.websocket.manager import ws_manager
 
 
 class AppointmentService:
@@ -18,6 +20,15 @@ class AppointmentService:
 
     def __init__(self) -> None:
         self.circle_service = CareCircleService()
+
+    @staticmethod
+    async def _broadcast_calendar(circle, appt_id: str, kind: str) -> None:
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CALENDAR_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": kind, "appointment_id": appt_id},
+        )
 
     @staticmethod
     def _to_out(appt: CareAppointment) -> AppointmentOut:
@@ -81,6 +92,7 @@ class AppointmentService:
             created_at=utc_now(),
         )
         await appt.insert()
+        await self._broadcast_calendar(circle, str(appt.id), "appointment_created")
         return self._to_out(appt)
 
     async def update_appointment(
@@ -90,7 +102,7 @@ class AppointmentService:
         appt = await CareAppointment.get(oid)
         if appt is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found")
-        await self.circle_service.require_access(user, str(appt.care_circle_id), scope="hospital_ops")
+        circle = await self.circle_service.require_access(user, str(appt.care_circle_id), scope="hospital_ops")
         if payload.status is not None:
             appt.status = payload.status
         if payload.scheduled_at is not None:
@@ -112,6 +124,7 @@ class AppointmentService:
         if payload.estimated_wait_min is not None:
             appt.estimated_wait_min = payload.estimated_wait_min
         await appt.save()
+        await self._broadcast_calendar(circle, str(appt.id), "appointment_updated")
         return self._to_out(appt)
 
     async def delete_appointment(self, user: User, appointment_id: str) -> dict[str, str]:
@@ -119,6 +132,7 @@ class AppointmentService:
         appt = await CareAppointment.get(oid)
         if appt is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found")
-        await self.circle_service.require_access(user, str(appt.care_circle_id))
+        circle = await self.circle_service.require_access(user, str(appt.care_circle_id))
         await appt.delete()
+        await self._broadcast_calendar(circle, appointment_id, "appointment_deleted")
         return {"status": "deleted", "appointment_id": appointment_id}

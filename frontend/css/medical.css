@@ -4129,6 +4129,29 @@ body.neuropathy-mode .craft-flash-change {
   }
 }
 
+.cal-cell.is-week {
+  min-height: 112px;
+}
+
+.cal-ind-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.cal-ind-dot.green {
+  background: #10b981;
+}
+
+.cal-ind-dot.amber {
+  background: #f59e0b;
+}
+
+.cal-ind-dot.red {
+  background: #dc2626;
+}
+
 @media (max-width: 540px) {
   .cal-cell {
     min-height: 48px;

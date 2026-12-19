@@ -1,4 +1,4 @@
-/* Cycle-Aware Oncology Care Calendar, Doctor Slot Booking & ICS Export */
+/* Cycle-Aware Oncology Care Calendar, Month/Week View, Family Support Redaction & ICS Sync */
 window.LanApp = window.LanApp || {};
 
 (function (ns) {
@@ -6,9 +6,13 @@ window.LanApp = window.LanApp || {};
     chemo_infusion: { label: "Chemo", color: "#0d9488", bg: "rgba(13,148,136,0.14)" },
     oncologist_visit: { label: "Doctor", color: "#059669", bg: "rgba(5,150,105,0.14)" },
     lab_draw: { label: "Lab / CBC", color: "#0284c7", bg: "rgba(2,132,199,0.14)" },
+    lab_order: { label: "Lab Order", color: "#0369a1", bg: "rgba(3,105,161,0.12)" },
+    pre_chemo_lab_48h: { label: "48h Lab Due", color: "#0284c7", bg: "rgba(14,165,233,0.16)" },
     imaging_scan: { label: "Scan", color: "#7c3aed", bg: "rgba(124,58,237,0.13)" },
     radiation: { label: "Radiation", color: "#d97706", bg: "rgba(217,119,6,0.14)" },
+    tumor_board: { label: "Tumor Board", color: "#6d28d9", bg: "rgba(109,40,217,0.14)" },
     surveillance: { label: "Follow-Up", color: "#6d28d9", bg: "rgba(109,40,217,0.12)" },
+    help_request: { label: "Support", color: "#0f766e", bg: "rgba(20,184,166,0.15)" },
     other: { label: "Visit", color: "#475569", bg: "rgba(71,85,105,0.12)" },
   };
 
@@ -20,22 +24,23 @@ window.LanApp = window.LanApp || {};
   }
 
   function toMonthKey(dateObj) {
-    const y = dateObj.getFullYear();
-    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
-    return `${y}-${m}`;
+    return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}`;
   }
 
   function toDateKey(dateObj) {
-    const y = dateObj.getFullYear();
-    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
-    const d = String(dateObj.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+    return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}-${String(dateObj.getDate()).padStart(2, "0")}`;
   }
 
   function shiftMonth(monthKey, delta) {
     const [y, m] = monthKey.split("-").map((x) => parseInt(x, 10));
     const dt = new Date(Date.UTC(y, m - 1 + delta, 1));
     return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`;
+  }
+
+  function shiftDateKey(dKey, deltaDays) {
+    const dt = new Date(`${dKey}T12:00:00`);
+    dt.setDate(dt.getDate() + deltaDays);
+    return toDateKey(dt);
   }
 
   function isoDateOf(dtInput) {
@@ -45,27 +50,35 @@ window.LanApp = window.LanApp || {};
     return toDateKey(d);
   }
 
-  async function downloadIcs(appointmentId) {
+  async function downloadIcsUrl(url, filename) {
     try {
       const token = ns.api.getToken();
-      const res = await fetch(`/api/appointments/${appointmentId}/ics`, {
+      const res = await fetch(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: "same-origin",
       });
       if (!res.ok) throw new Error("Failed to export calendar invite");
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      const objUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url;
-      a.download = `oncocircle-visit-${appointmentId}.ics`;
+      a.href = objUrl;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      ns.notify.toast("Calendar invite (.ics) downloaded", "success");
+      setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+      ns.notify.toast("Phone calendar (.ics) downloaded", "success");
     } catch (err) {
       ns.notify.toast(err.message || "Calendar export failed", "error");
     }
+  }
+
+  function downloadIcs(appointmentId) {
+    return downloadIcsUrl(`/api/appointments/${appointmentId}/ics`, `oncocircle-visit-${appointmentId}.ics`);
+  }
+
+  function downloadCircleIcs(circleId) {
+    return downloadIcsUrl(`/api/care-circles/${circleId}/calendar.ics`, `oncocircle-calendar-${circleId}.ics`);
   }
 
   async function openAvailabilityModal(onSaved) {
@@ -88,7 +101,7 @@ window.LanApp = window.LanApp || {};
       <div class="modal-header">
         <div>
           <h3 style="margin:0;">Doctor Clinic Hours &amp; Slot Template</h3>
-          <div style="font-size:0.76rem;color:var(--text-muted);">${esc(cur.clinician_name)} · Open slots sync instantly with Patient &amp; Admin portals</div>
+          <div style="font-size:0.76rem;color:var(--text-muted);">${esc(cur.clinician_name)} · Open slots sync live across portals</div>
         </div>
         <button type="button" class="icon-btn" id="cal-av-close">✕</button>
       </div>
@@ -209,7 +222,7 @@ window.LanApp = window.LanApp || {};
           <input type="hidden" id="cal-bk-chosen" />
         </div>
         <label id="cal-bk-lab-pair-row" class="toggle-row hidden" style="padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg-chat);">
-          <span>Auto-schedule <strong>Pre-Chemo CBC Lab</strong> 24h earlier (08:30)</span>
+          <span>Auto-schedule <strong>48h Pre-Chemo CBC Lab</strong> (08:30 AM)</span>
           <input id="cal-bk-pair-lab" type="checkbox" checked />
         </label>
         <label class="ux-field"><span class="ux-field-label">Title (optional)</span><input id="cal-bk-title" class="input" maxlength="140" placeholder="Auto-filled from visit type if blank" /></label>
@@ -222,9 +235,7 @@ window.LanApp = window.LanApp || {};
 
     const typeSel = document.getElementById("cal-bk-type");
     const pairRow = document.getElementById("cal-bk-lab-pair-row");
-    const syncLabToggle = () => {
-      pairRow.classList.toggle("hidden", typeSel.value !== "chemo_infusion");
-    };
+    const syncLabToggle = () => pairRow.classList.toggle("hidden", typeSel.value !== "chemo_infusion");
     typeSel.addEventListener("change", syncLabToggle);
     syncLabToggle();
 
@@ -305,7 +316,7 @@ window.LanApp = window.LanApp || {};
         backdrop.classList.add("hidden");
         ns.notify.toast(
           res.paired_lab_appointment
-            ? "Chemo slot + 24h Pre-Chemo Lab added to calendar"
+            ? "Chemo slot + 48h Pre-Chemo Lab added to calendar"
             : "Calendar slot booked",
           "success"
         );
@@ -323,17 +334,18 @@ window.LanApp = window.LanApp || {};
     };
   }
 
-  async function requestFamilyRide(circleId, appt) {
+  async function requestFamilyRide(circleId, appt, onDone) {
     const dayStr = new Date(appt.scheduled_at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
     const timeStr = new Date(appt.scheduled_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     try {
       await ns.api.post(`/api/care-circles/${circleId}/help-requests`, {
         category: "ride",
         title: `Clinic transport needed · ${dayStr} (${timeStr})`,
-        details: `Destination: ${appt.location || "Oncology Center"}. (Posted from Care Calendar — clinical notes kept private.)`,
-        requested_for: appt.scheduled_at,
+        needed_at: appt.scheduled_at,
+        notes: `Pickup/Drop at ${appt.location || "Oncology Center"} (requested from Care Calendar).`,
       });
-      ns.notify.toast("Ride request posted cleanly to Family Room Help Board", "success");
+      ns.notify.toast("Ride request posted cleanly to Family Support Calendar", "success");
+      onDone?.();
     } catch (err) {
       ns.notify.toast(err.message || "Failed to post ride request", "error");
     }
@@ -344,11 +356,11 @@ window.LanApp = window.LanApp || {};
     let st = viewStateByCircle.get(circleId);
     if (!st) {
       const now = new Date();
-      st = { monthKey: toMonthKey(now), selectedDate: toDateKey(now), data: null };
+      st = { monthKey: toMonthKey(now), selectedDate: toDateKey(now), viewType: "month", data: null };
       viewStateByCircle.set(circleId, st);
     }
 
-    container.innerHTML = `<div class="muted-state" style="padding:14px;">Loading Cycle &amp; Care Calendar…</div>`;
+    container.innerHTML = `<div class="muted-state" style="padding:14px;">Loading Care Calendar…</div>`;
 
     async function loadAndDraw() {
       try {
@@ -363,10 +375,11 @@ window.LanApp = window.LanApp || {};
     function render() {
       const cal = st.data;
       if (!cal) return;
+      const isFamily = mode === "family" || cal.viewer_role === "family";
       const [y, m] = st.monthKey.split("-").map((x) => parseInt(x, 10));
       const firstOfMonth = new Date(y, m - 1, 1);
       const monthLabel = firstOfMonth.toLocaleDateString([], { month: "long", year: "numeric" });
-      const offsetMon = (firstOfMonth.getDay() + 6) % 7; // Mon=0 .. Sun=6
+      const offsetMon = (firstOfMonth.getDay() + 6) % 7;
       const startGrid = new Date(y, m - 1, 1 - offsetMon);
       const todayKey = toDateKey(new Date());
 
@@ -377,58 +390,127 @@ window.LanApp = window.LanApp || {};
         eventsByDate.get(dKey).push(item);
       };
 
-      (cal.events || []).forEach((ev) => {
-        if (ev.status === "cancelled") return;
-        pushDayItem(isoDateOf(ev.scheduled_at), { kind: "appt", ...ev });
-      });
-      (cal.surveillance_items || []).forEach((sv) => {
-        pushDayItem(sv.due_date, {
-          kind: "surveillance",
-          id: sv.id,
-          title: `Surveillance: ${sv.title}`,
-          appointment_type: "surveillance",
-          status: sv.status,
-          modality: sv.modality,
+      if (!isFamily) {
+        (cal.events || []).forEach((ev) => {
+          if (ev.status === "cancelled") return;
+          const dKey = isoDateOf(ev.scheduled_at);
+          pushDayItem(dKey, { kind: "appt", ...ev });
+          if (ev.appointment_type === "chemo_infusion") {
+            const lab48Key = shiftDateKey(dKey, -2);
+            pushDayItem(lab48Key, {
+              kind: "pre_chemo_lab_48h",
+              id: `lab48-${ev.id}`,
+              title: `48h Pre-Chemo CBC/RFT Due (before ${ev.title})`,
+              appointment_type: "pre_chemo_lab_48h",
+              status: "due",
+            });
+          }
+        });
+        (cal.lab_deadlines || []).forEach((lo) => {
+          pushDayItem(lo.due_date, {
+            kind: "lab_order",
+            id: lo.id,
+            title: lo.title,
+            appointment_type: "lab_order",
+            status: lo.tracking_stage,
+            sample_mode: lo.sample_mode,
+          });
+        });
+        (cal.tumor_boards || []).forEach((tb) => {
+          pushDayItem(tb.meeting_date, {
+            kind: "tumor_board",
+            id: tb.id,
+            title: `Tumor Board: ${tb.board_title}`,
+            appointment_type: "tumor_board",
+            consensus_plan: tb.consensus_plan,
+            status: "scheduled",
+          });
+        });
+        (cal.surveillance_items || []).forEach((sv) => {
+          pushDayItem(sv.due_date, {
+            kind: "surveillance",
+            id: sv.id,
+            title: `Surveillance: ${sv.title}`,
+            appointment_type: "surveillance",
+            status: sv.status,
+            modality: sv.modality,
+          });
+        });
+      }
+      (cal.help_requests || []).forEach((hr) => {
+        pushDayItem(hr.date_key, {
+          kind: "help_request",
+          id: hr.id,
+          title: hr.title,
+          category: hr.category,
+          status: hr.status,
+          claimed_by_name: hr.claimed_by_name,
+          notes: hr.notes,
+          appointment_type: "help_request",
         });
       });
 
-      const cycleWins = cal.cycle_windows || [];
+      const cycleWins = isFamily ? [] : cal.cycle_windows || [];
+      const dayIndMap = new Map((isFamily ? [] : cal.day_indicators || []).map((d) => [d.date_key, d]));
+
       const dayMeta = (dKey) => {
+        if (isFamily) return { activeNadir: null, anyInf: null, recLab: null, ind: null };
         const activeNadir = cycleWins.find((w) => w.status === "active" && dKey >= w.nadir_start_date && dKey <= w.nadir_end_date);
         const anyInf = cycleWins.find((w) => w.cycle_start_date === dKey || w.next_infusion_date === dKey);
         const recLab = cycleWins.find((w) => w.status === "active" && w.recommended_lab_date === dKey);
-        return { activeNadir, anyInf, recLab };
+        const ind = dayIndMap.get(dKey) || null;
+        return { activeNadir, anyInf, recLab, ind };
       };
 
-      const cellsHtml = [];
-      for (let i = 0; i < 42; i++) {
-        const cellDate = new Date(startGrid.getFullYear(), startGrid.getMonth(), startGrid.getDate() + i);
+      let gridDates = [];
+      if (st.viewType === "week") {
+        const selDt = new Date(`${st.selectedDate}T12:00:00`);
+        const wkOff = (selDt.getDay() + 6) % 7;
+        const wkStart = new Date(selDt.getFullYear(), selDt.getMonth(), selDt.getDate() - wkOff);
+        for (let i = 0; i < 7; i++) {
+          gridDates.push(new Date(wkStart.getFullYear(), wkStart.getMonth(), wkStart.getDate() + i));
+        }
+      } else {
+        for (let i = 0; i < 42; i++) {
+          gridDates.push(new Date(startGrid.getFullYear(), startGrid.getMonth(), startGrid.getDate() + i));
+        }
+      }
+
+      const cellsHtml = gridDates.map((cellDate) => {
         const dKey = toDateKey(cellDate);
         const inMonth = cellDate.getMonth() === m - 1;
         const isToday = dKey === todayKey;
         const isSel = dKey === st.selectedDate;
-        const { activeNadir, anyInf, recLab } = dayMeta(dKey);
+        const { activeNadir, anyInf, recLab, ind } = dayMeta(dKey);
         const dayItems = eventsByDate.get(dKey) || [];
+        const maxPills = st.viewType === "week" ? 4 : 2;
         const pills = dayItems
-          .slice(0, 2)
+          .slice(0, maxPills)
           .map((it) => {
             const meta = TYPE_META[it.appointment_type] || TYPE_META.other;
             return `<span class="cal-day-pill" style="background:${meta.bg};color:${meta.color};">${esc(it.title)}</span>`;
           })
           .join("");
-        const extraTag = dayItems.length > 2 ? `<span class="cal-more-tag">+${dayItems.length - 2} more</span>` : "";
+        const extraTag = dayItems.length > maxPills ? `<span class="cal-more-tag">+${dayItems.length - maxPills} more</span>` : "";
+        const indDot =
+          ind && (ind.checkin_count || ind.pain_pin_count)
+            ? `<span class="cal-ind-dot ${esc(ind.max_triage || "green")}" title="${ind.checkin_count} check-in · ${ind.pain_pin_count} 3D pin(s)"></span>`
+            : "";
 
-        cellsHtml.push(`
-          <button type="button" class="cal-cell ${inMonth ? "" : "is-outside"} ${isToday ? "is-today" : ""} ${isSel ? "is-selected" : ""} ${activeNadir ? "is-nadir" : ""}" data-date="${dKey}">
+        return `
+          <button type="button" class="cal-cell ${st.viewType === "week" ? "is-week" : ""} ${inMonth || st.viewType === "week" ? "" : "is-outside"} ${isToday ? "is-today" : ""} ${isSel ? "is-selected" : ""} ${activeNadir ? "is-nadir" : ""}" data-date="${dKey}">
             <span class="cal-cell-top">
               <span class="cal-cell-num">${cellDate.getDate()}</span>
-              ${anyInf ? `<span class="cal-badge-dot chemo" title="Cycle Day 1 / Infusion">C${anyInf.cycle_number}</span>` : ""}
-              ${recLab ? `<span class="cal-badge-dot lab" title="Recommended Pre-Chemo Lab Window">CBC</span>` : ""}
+              <span style="display:inline-flex;gap:3px;align-items:center;">
+                ${indDot}
+                ${anyInf ? `<span class="cal-badge-dot chemo" title="Cycle Day 1 / Infusion">C${anyInf.cycle_number}</span>` : ""}
+                ${recLab ? `<span class="cal-badge-dot lab" title="48h Pre-Chemo CBC Due">48h</span>` : ""}
+              </span>
             </span>
             <div class="cal-cell-pills">${pills}${extraTag}</div>
           </button>
-        `);
-      }
+        `;
+      });
 
       const selItems = eventsByDate.get(st.selectedDate) || [];
       const selMeta = dayMeta(st.selectedDate);
@@ -441,6 +523,57 @@ window.LanApp = window.LanApp || {};
       const agendaHtml = selItems.length
         ? selItems
             .map((it) => {
+              if (it.kind === "help_request") {
+                return `
+                  <div class="med-row">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span class="role-pill" style="background:rgba(20,184,166,0.16);color:#0f766e;">${esc((it.category || "help").toUpperCase())}</span>
+                        <strong>${esc(it.title)}</strong>
+                      </div>
+                      <span class="triage-badge ${it.status === "completed" ? "green" : it.status === "claimed" ? "green" : "amber"}">${esc(it.status)}</span>
+                    </div>
+                    ${it.claimed_by_name ? `<div style="font-size:0.75rem;color:var(--text-secondary);">Claimed by <strong>${esc(it.claimed_by_name)}</strong></div>` : ""}
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                      ${it.status === "open" ? `<button type="button" class="btn btn-primary cal-help-claim" data-id="${esc(it.id)}" style="min-height:28px;padding:3px 10px;font-size:0.73rem;">Claim Support Slot</button>` : ""}
+                      ${it.status === "claimed" ? `<button type="button" class="btn btn-secondary cal-help-done" data-id="${esc(it.id)}" style="min-height:28px;padding:3px 10px;font-size:0.73rem;">Mark Completed</button>` : ""}
+                    </div>
+                  </div>
+                `;
+              }
+              if (it.kind === "pre_chemo_lab_48h") {
+                return `
+                  <div class="med-row" style="border-color:rgba(2,132,199,0.35);">
+                    <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+                      <strong style="color:#0369a1;">${esc(it.title)}</strong>
+                      <span class="role-pill" style="background:rgba(2,132,199,0.14);color:#0369a1;">48h Lab Check</span>
+                    </div>
+                    <div style="font-size:0.75rem;color:var(--text-secondary);">Complete CBC + Creatinine/LFT 48 hours before infusion for smooth Pre-Chemo Clearance.</div>
+                  </div>
+                `;
+              }
+              if (it.kind === "lab_order") {
+                return `
+                  <div class="med-row">
+                    <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;">
+                      <strong>${esc(it.title)}</strong>
+                      <span class="triage-badge ${it.status === "report_ready" ? "green" : "amber"}">${esc(String(it.status || "ordered").replace(/_/g, " "))}</span>
+                    </div>
+                    <div style="font-size:0.74rem;color:var(--text-muted);">Collection: ${esc(String(it.sample_mode || "hospital_lab").replace(/_/g, " "))}</div>
+                  </div>
+                `;
+              }
+              if (it.kind === "tumor_board") {
+                return `
+                  <div class="med-row" style="border-color:rgba(109,40,217,0.32);">
+                    <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+                      <strong style="color:#5b21b6;">${esc(it.title)}</strong>
+                      <span class="role-pill" style="background:rgba(109,40,217,0.12);color:#5b21b6;">Tumor Board</span>
+                    </div>
+                    <div style="font-size:0.76rem;color:var(--text-secondary);">${esc(it.consensus_plan || "")}</div>
+                  </div>
+                `;
+              }
               if (it.kind === "surveillance") {
                 return `
                   <div class="med-row">
@@ -461,7 +594,7 @@ window.LanApp = window.LanApp || {};
                       <strong>${esc(it.title)}</strong>
                       ${it.queue_token ? `<span class="ops-token-badge sm">#${esc(it.queue_token)}</span>` : ""}
                     </div>
-                    <span class="triage-badge ${it.status === "completed" ? "green" : it.status === "requested" ? "amber" : "green"}">${esc(it.status)}</span>
+                    <span class="triage-badge ${it.status === "completed" ? "green" : it.status === "requested" || it.status === "rescheduled" ? "amber" : "green"}">${esc(it.status)}</span>
                   </div>
                   <div style="font-size:0.77rem;color:var(--text-secondary);">
                     <strong>${esc(timeStr)}</strong>${it.consultation_mode === "telehealth" ? " · Video Telehealth" : ""}${it.location ? ` · ${esc(it.location)}` : ""}${it.doctor_name ? ` · ${esc(it.doctor_name)}` : ""}
@@ -470,12 +603,17 @@ window.LanApp = window.LanApp || {};
                   <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:2px;">
                     <button type="button" class="btn btn-secondary cal-ics-btn" data-id="${esc(it.id)}" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">📅 .ics Invite</button>
                     ${
-                      mode !== "clinician" && it.consultation_mode !== "telehealth" && it.status !== "completed"
-                        ? `<button type="button" class="btn btn-secondary cal-ride-btn" data-id="${esc(it.id)}" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">🚗 Family Ride</button>`
+                      mode === "patient" && it.consultation_mode !== "telehealth" && it.status !== "completed"
+                        ? `<button type="button" class="btn btn-secondary cal-ride-btn" data-id="${esc(it.id)}" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">🚗 Ask Family Ride</button>`
                         : ""
                     }
                     ${
-                      it.status !== "completed"
+                      mode === "admin" && !it.queue_token && it.status !== "completed"
+                        ? `<button type="button" class="btn btn-primary cal-admin-token-btn" data-id="${esc(it.id)}" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">Confirm &amp; Issue Token</button>`
+                        : ""
+                    }
+                    ${
+                      mode !== "family" && it.status !== "completed"
                         ? `<button type="button" class="btn btn-secondary cal-resched-btn" data-id="${esc(it.id)}" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">Reschedule</button>`
                         : ""
                     }
@@ -484,28 +622,37 @@ window.LanApp = window.LanApp || {};
               `;
             })
             .join("")
-        : `<div class="ux-empty-teach"><strong>Open day · ${esc(selPretty)}</strong><span>Click <strong>Book Slot</strong> below to view open doctor hours on ${esc(selPretty)}.</span></div>`;
+        : `<div class="ux-empty-teach"><strong>${isFamily ? "No support tasks on this date" : `Open day · ${esc(selPretty)}`}</strong><span>${isFamily ? "Click + Offer Support above or pick another highlighted date to claim a ride or meal." : `Click <strong>+ Slot on Day</strong> above to view open doctor hours on ${esc(selPretty)}.`}</span></div>`;
 
       container.innerHTML = `
         <div class="cal-toolbar">
           <div class="cal-month-nav">
-            <button type="button" class="btn btn-secondary cal-prev-month" style="min-height:32px;padding:4px 10px;" aria-label="Previous month">‹</button>
+            <button type="button" class="btn btn-secondary cal-prev-month" style="min-height:32px;padding:4px 10px;" aria-label="Previous">${st.viewType === "week" ? "‹ Wk" : "‹"}</button>
             <strong class="cal-month-title">${esc(monthLabel)}</strong>
-            <button type="button" class="btn btn-secondary cal-next-month" style="min-height:32px;padding:4px 10px;" aria-label="Next month">›</button>
+            <button type="button" class="btn btn-secondary cal-next-month" style="min-height:32px;padding:4px 10px;" aria-label="Next">${st.viewType === "week" ? "Wk ›" : "›"}</button>
             <button type="button" class="btn btn-secondary cal-today-btn" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">Today</button>
+            <div class="checkin-mode-tabs" role="tablist" aria-label="Calendar grid mode">
+              <button type="button" class="checkin-mode-tab cal-grid-mode ${st.viewType === "month" ? "active" : ""}" data-gv="month">Month</button>
+              <button type="button" class="checkin-mode-tab cal-grid-mode ${st.viewType === "week" ? "active" : ""}" data-gv="week">Week</button>
+            </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            ${!isFamily ? `<button type="button" class="btn btn-secondary cal-sync-ics-btn" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">📅 Sync Phone (.ics)</button>` : ""}
             ${mode === "clinician" ? `<button type="button" class="btn btn-secondary cal-set-hours-btn" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">⚙ Clinic Hours</button>` : ""}
-            <button type="button" class="btn btn-primary cal-book-slot-btn craft-magnetic" style="min-height:32px;padding:4px 12px;font-size:0.76rem;">📅 Book Open Slot</button>
+            ${!isFamily ? `<button type="button" class="btn btn-primary cal-book-slot-btn craft-magnetic" style="min-height:32px;padding:4px 12px;font-size:0.76rem;">📅 Book Open Slot</button>` : ""}
           </div>
         </div>
-        <div class="cal-legend">
-          <span><i style="background:#0d9488;"></i>Chemo</span>
-          <span><i style="background:#d97706;"></i>Nadir Days 7–14</span>
-          <span><i style="background:#0284c7;"></i>Pre-Chemo Lab</span>
-          <span><i style="background:#059669;"></i>Doctor Visit</span>
-          <span><i style="background:#7c3aed;"></i>Scan / Surv.</span>
-        </div>
+        ${
+          isFamily
+            ? `<div class="cal-legend"><span><i style="background:#0f766e;"></i>Family Rides, Meals &amp; Errands (Clinical Records Strictly Hidden)</span></div>`
+            : `<div class="cal-legend">
+                <span><i style="background:#0d9488;"></i>Chemo</span>
+                <span><i style="background:#d97706;"></i>Nadir Days 7–14</span>
+                <span><i style="background:#0284c7;"></i>48h Pre-Chemo Lab</span>
+                <span><i style="background:#059669;"></i>Doctor Visit</span>
+                <span><i style="background:#7c3aed;"></i>Tumor Board / Scan</span>
+              </div>`
+        }
         <div class="cal-shell">
           <div class="cal-month-wrap">
             <div class="cal-weekdays">${WEEKDAYS_MON.map((w) => `<span>${w}</span>`).join("")}</div>
@@ -513,8 +660,12 @@ window.LanApp = window.LanApp || {};
           </div>
           <div class="cal-agenda-pane">
             <div class="cal-agenda-head">
-              <strong>Agenda · ${esc(selPretty)}</strong>
-              <button type="button" class="btn btn-secondary cal-book-day-btn" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">+ Slot on Day</button>
+              <strong>${isFamily ? "Support Tasks" : "Agenda"} · ${esc(selPretty)}</strong>
+              ${
+                !isFamily
+                  ? `<button type="button" class="btn btn-secondary cal-book-day-btn" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">+ Slot on Day</button>`
+                  : `<button type="button" class="btn btn-secondary cal-fam-offer-btn" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">+ Offer Support</button>`
+              }
             </div>
             ${
               selMeta.activeNadir
@@ -523,7 +674,12 @@ window.LanApp = window.LanApp || {};
             }
             ${
               selMeta.recLab
-                ? `<div class="nadir-banner" style="margin:0;background:rgba(2,132,199,0.08);border-color:rgba(2,132,199,0.3);color:#0369a1;"><strong>Pre-Chemo CBC Window:</strong> Recommended 24h lab check before ${esc(selMeta.recLab.regimen_name)}.</div>`
+                ? `<div class="nadir-banner" style="margin:0;background:rgba(2,132,199,0.08);border-color:rgba(2,132,199,0.3);color:#0369a1;"><strong>48h Pre-Chemo CBC/RFT Window:</strong> Complete bloodwork before ${esc(selMeta.recLab.regimen_name)}.</div>`
+                : ""
+            }
+            ${
+              selMeta.ind && (selMeta.ind.checkin_count || selMeta.ind.pain_pin_count)
+                ? `<div style="font-size:0.75rem;padding:6px 9px;border-radius:9px;background:var(--bg-chat);border:1px solid var(--border);color:var(--text-secondary);"><strong>Daily Log Activity:</strong> ${selMeta.ind.checkin_count} symptom check-in(s) · ${selMeta.ind.pain_pin_count} 3D Body Map pin(s)${selMeta.ind.max_triage ? ` · Max triage: <strong>${esc(selMeta.ind.max_triage.toUpperCase())}</strong>` : ""}</div>`
                 : ""
             }
             <div class="cal-agenda-list">${agendaHtml}</div>
@@ -532,13 +688,23 @@ window.LanApp = window.LanApp || {};
       `;
 
       container.querySelector(".cal-prev-month")?.addEventListener("click", () => {
-        st.monthKey = shiftMonth(st.monthKey, -1);
-        st.selectedDate = `${st.monthKey}-01`;
+        if (st.viewType === "week") {
+          st.selectedDate = shiftDateKey(st.selectedDate, -7);
+          st.monthKey = st.selectedDate.slice(0, 7);
+        } else {
+          st.monthKey = shiftMonth(st.monthKey, -1);
+          st.selectedDate = `${st.monthKey}-01`;
+        }
         loadAndDraw();
       });
       container.querySelector(".cal-next-month")?.addEventListener("click", () => {
-        st.monthKey = shiftMonth(st.monthKey, 1);
-        st.selectedDate = `${st.monthKey}-01`;
+        if (st.viewType === "week") {
+          st.selectedDate = shiftDateKey(st.selectedDate, 7);
+          st.monthKey = st.selectedDate.slice(0, 7);
+        } else {
+          st.monthKey = shiftMonth(st.monthKey, 1);
+          st.selectedDate = `${st.monthKey}-01`;
+        }
         loadAndDraw();
       });
       container.querySelector(".cal-today-btn")?.addEventListener("click", () => {
@@ -546,6 +712,12 @@ window.LanApp = window.LanApp || {};
         st.monthKey = toMonthKey(now);
         st.selectedDate = toDateKey(now);
         loadAndDraw();
+      });
+      container.querySelectorAll(".cal-grid-mode").forEach((b) => {
+        b.addEventListener("click", () => {
+          st.viewType = b.dataset.gv;
+          render();
+        });
       });
       container.querySelectorAll(".cal-cell").forEach((c) => {
         c.addEventListener("click", () => {
@@ -555,6 +727,7 @@ window.LanApp = window.LanApp || {};
           if (ag) ns.craft?.flashChange?.(ag);
         });
       });
+      container.querySelector(".cal-sync-ics-btn")?.addEventListener("click", () => downloadCircleIcs(circleId));
       container.querySelector(".cal-set-hours-btn")?.addEventListener("click", () => {
         openAvailabilityModal(() => {
           loadAndDraw();
@@ -580,7 +753,7 @@ window.LanApp = window.LanApp || {};
       container.querySelectorAll(".cal-ride-btn").forEach((b) => {
         b.addEventListener("click", () => {
           const item = (cal.events || []).find((x) => x.id === b.dataset.id);
-          if (item) requestFamilyRide(circleId, item);
+          if (item) requestFamilyRide(circleId, item, () => loadAndDraw());
         });
       });
       container.querySelectorAll(".cal-resched-btn").forEach((b) => {
@@ -593,6 +766,62 @@ window.LanApp = window.LanApp || {};
           }
         });
       });
+      container.querySelectorAll(".cal-admin-token-btn").forEach((b) => {
+        b.addEventListener("click", async () => {
+          try {
+            await ns.api.patch(`/api/appointments/${b.dataset.id}/queue`, { queue_stage: "checked_in" });
+            ns.notify.toast("Confirmed & OPD/Chair Token issued", "success");
+            loadAndDraw();
+            onChanged?.();
+          } catch (err) {
+            ns.notify.toast(err.message || "Failed to issue token", "error");
+          }
+        });
+      });
+      container.querySelectorAll(".cal-help-claim").forEach((b) => {
+        b.addEventListener("click", async () => {
+          try {
+            await ns.api.post(`/api/help-requests/${b.dataset.id}/claim`, {});
+            ns.notify.toast("Support slot claimed — thank you!", "success");
+            loadAndDraw();
+            onChanged?.();
+          } catch (err) {
+            ns.notify.toast(err.message || "Could not claim task", "error");
+          }
+        });
+      });
+      container.querySelectorAll(".cal-help-done").forEach((b) => {
+        b.addEventListener("click", async () => {
+          try {
+            await ns.api.post(`/api/help-requests/${b.dataset.id}/complete`, {});
+            ns.notify.toast("Support slot marked completed", "success");
+            loadAndDraw();
+            onChanged?.();
+          } catch (err) {
+            ns.notify.toast(err.message || "Could not complete task", "error");
+          }
+        });
+      });
+      container.querySelector(".cal-fam-offer-btn")?.addEventListener("click", async () => {
+        const titleEl = document.getElementById("fam-help-title");
+        if (titleEl) {
+          titleEl.value = `Support available on ${st.selectedDate}`;
+          titleEl.focus();
+          return;
+        }
+        try {
+          await ns.api.post(`/api/care-circles/${circleId}/help-requests`, {
+            category: "errand",
+            title: `Help offer for ${selPretty}`,
+            needed_at: new Date(`${st.selectedDate}T10:00:00`).toISOString(),
+          });
+          ns.notify.toast("Support slot added", "success");
+          loadAndDraw();
+          onChanged?.();
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
     }
 
     await loadAndDraw();
@@ -603,16 +832,21 @@ window.LanApp = window.LanApp || {};
     const todayIso = toDateKey(new Date());
     let rows = [];
     try {
-      rows = await ns.api.get(`/api/clinician/schedule?date=${encodeURIComponent(todayIso)}`);
+      rows = await ns.api.get(`/api/clinician/calendar?date=${encodeURIComponent(todayIso)}`);
     } catch (_) {
       return;
     }
+    const clrBadge = (st) => {
+      if (st === "cleared") return `<span class="triage-badge green">Cleared</span>`;
+      if (st === "deferred") return `<span class="triage-badge red">Hold</span>`;
+      return `<span class="triage-badge amber">Pending Labs</span>`;
+    };
     container.innerHTML = `
       <div class="hud-card" style="padding:12px 16px;">
         <div class="hud-card-header" style="margin-bottom:6px;flex-wrap:wrap;">
           <div>
-            <h3 class="hud-card-title">Today's Oncology Schedule (${esc(todayIso)})</h3>
-            <div style="font-size:0.74rem;color:var(--text-muted);">${rows.length} patient visit(s) across your Care Circles</div>
+            <h3 class="hud-card-title">Upcoming Oncology Schedule &amp; Clearance (${esc(todayIso)} + 30d)</h3>
+            <div style="font-size:0.74rem;color:var(--text-muted);">${rows.length} visit(s) &amp; Tumor Board date(s) across your patients</div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" id="clin-sched-hours-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.76rem;">⚙ Set Clinic Hours</button>
@@ -620,24 +854,27 @@ window.LanApp = window.LanApp || {};
         </div>
         ${
           rows.length
-            ? `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;">
+            ? `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;">
                 ${rows
                   .map((r) => {
-                    const t = new Date(r.scheduled_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                    const dt = new Date(r.scheduled_at);
+                    const dStr = dt.toLocaleDateString([], { month: "short", day: "numeric" });
+                    const t = dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
                     return `
                       <button type="button" class="cal-sched-pill clin-sched-pick" data-cid="${esc(r.care_circle_id)}">
-                        <div style="display:flex;align-items:center;gap:6px;">
-                          <strong>${esc(t)}</strong>
+                        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                          <strong>${esc(dStr)} · ${esc(t)}</strong>
                           <span>${esc(r.patient_name)}</span>
+                          ${r.kind === "tumor_board" ? `<span class="badge-pill" style="background:#ede9fe;color:#5b21b6;">Board</span>` : clrBadge(r.clearance_status)}
                           ${r.in_nadir_window ? `<span class="badge-pill" style="background:#fef3c7;color:#92400e;">Nadir</span>` : ""}
                         </div>
-                        <span style="font-size:0.72rem;color:var(--text-muted);">${esc(r.title)} · ${esc(r.status)}</span>
+                        <span style="font-size:0.72rem;color:var(--text-muted);">${esc(r.title)}${r.queue_token ? ` · #${esc(r.queue_token)}` : ""}</span>
                       </button>
                     `;
                   })
                   .join("")}
               </div>`
-            : `<div style="font-size:0.78rem;color:var(--text-muted);">No clinic/chemo slots booked for today yet. Configure your clinic hours or book slots inside any patient chart below.</div>`
+            : `<div style="font-size:0.78rem;color:var(--text-muted);">No upcoming clinic/chemo slots booked yet. Configure your clinic hours or book slots inside any patient chart below.</div>`
         }
       </div>
     `;
@@ -655,5 +892,6 @@ window.LanApp = window.LanApp || {};
     openAvailabilityModal,
     renderClinicianScheduleBanner,
     downloadIcs,
+    downloadCircleIcs,
   };
 })(window.LanApp);

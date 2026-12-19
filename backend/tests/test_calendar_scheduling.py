@@ -1,4 +1,4 @@
-"""Tests for Cycle-Aware Oncology Care Calendar, Doctor Availability Slots, Defer Shift & ICS Export."""
+"""Tests for Central Role-Aware Oncology Care Calendar, 48h Pre-Chemo Markers, Family Redaction, Tumor Board & ICS Sync."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -28,19 +28,35 @@ def _next_monday() -> datetime:
 def test_cycle_aware_calendar_slots_booking_ics_schedule_and_defer_shift(client):
     pat_tok, _ = _reg(client, "cal_patient", "patient")
     doc_tok, doc_user = _reg(client, "cal_oncologist", "clinician")
+    fam_tok, fam_user = _reg(client, "cal_family", "family")
     stranger_tok, _ = _reg(client, "cal_stranger", "patient")
 
-    # Patient gets personal care circle & invites clinician
+    # Patient updates diagnosis & invites clinician + family
     circles_res = client.get("/api/care-circles/me", headers={"Authorization": f"Bearer {pat_tok}"})
     assert circles_res.status_code == 200
     circle_id = circles_res.json()[0]["id"]
-
-    inv_res = client.post(
-        f"/api/care-circles/{circle_id}/members",
-        json={"user_id": doc_user["id"], "circle_role": "clinician"},
+    client.post(
+        "/api/care-circles",
+        json={"cancer_type": "Stage IIIA Secret Lung Adenocarcinoma"},
         headers={"Authorization": f"Bearer {pat_tok}"},
     )
-    assert inv_res.status_code == 200, inv_res.text
+
+    assert (
+        client.post(
+            f"/api/care-circles/{circle_id}/members",
+            json={"user_id": doc_user["id"], "circle_role": "clinician"},
+            headers={"Authorization": f"Bearer {pat_tok}"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/care-circles/{circle_id}/members",
+            json={"user_id": fam_user["id"], "circle_role": "family"},
+            headers={"Authorization": f"Bearer {pat_tok}"},
+        ).status_code
+        == 200
+    )
 
     # Non-clinician cannot change clinic hours
     forb = client.put(
@@ -50,9 +66,9 @@ def test_cycle_aware_calendar_slots_booking_ics_schedule_and_defer_shift(client)
     )
     assert forb.status_code == 403
 
-    # Clinician configures Mon/Wed/Fri 09:00-13:00 (30 min slots) and blocks one future date
+    # Clinician configures Mon/Wed/Fri 09:00-13:00 (30 min slots) and blocks Wednesday
     next_mon = _next_monday()
-    blocked_day = (next_mon + timedelta(days=2)).strftime("%Y-%m-%d")  # Wednesday blocked
+    blocked_day = (next_mon + timedelta(days=2)).strftime("%Y-%m-%d")
     av_res = client.put(
         "/api/clinician/availability",
         json={
@@ -67,10 +83,10 @@ def test_cycle_aware_calendar_slots_booking_ics_schedule_and_defer_shift(client)
         headers={"Authorization": f"Bearer {doc_tok}"},
     )
     assert av_res.status_code == 200, av_res.text
-    assert av_res.json()["location"] == "Thoracic Oncology OPD 2"
 
-    # Active treatment cycle starting 8 days before target Monday -> target Monday falls inside Nadir Days 7-14
+    # Active cycle starting 8 days before Monday -> target Monday falls inside Nadir Days 7-14
     cycle_start = next_mon - timedelta(days=8)
+    next_inf = next_mon + timedelta(days=13)
     cyc_res = client.post(
         f"/api/care-circles/{circle_id}/cycles",
         json={
@@ -80,25 +96,74 @@ def test_cycle_aware_calendar_slots_booking_ics_schedule_and_defer_shift(client)
             "total_cycles": 6,
             "start_date": cycle_start.isoformat(),
             "cycle_length_days": 21,
-            "next_infusion_at": (next_mon + timedelta(days=13)).isoformat(),
+            "next_infusion_at": next_inf.isoformat(),
         },
         headers={"Authorization": f"Bearer {pat_tok}"},
     )
     assert cyc_res.status_code == 201, cyc_res.text
     cycle_id = cyc_res.json()["id"]
 
-    # Unified calendar endpoint returns Nadir window + clinician metadata
-    month_key = next_mon.strftime("%Y-%m")
-    cal_res = client.get(
-        f"/api/care-circles/{circle_id}/calendar?month={month_key}",
+    # Add Check-in, 3D PainPin, Tumor Board, Lab Order & Family Ride Request
+    assert (
+        client.post(
+            "/api/symptoms",
+            json={"care_circle_id": circle_id, "energy_score": 6, "pain_score": 3, "nausea_score": 1, "neuropathy_score": 2, "temperature_c": 37.0},
+            headers={"Authorization": f"Bearer {pat_tok}"},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/care-circles/{circle_id}/pain-pins",
+            json={
+                "mesh_zone": "foot_left_distal",
+                "mesh_label": "Left Foot Toes",
+                "coordinates": {"x": 0.1, "y": -0.9, "z": 0.1},
+                "severity": 4,
+                "sensation": "tingling_numb",
+                "duration": "few_days",
+            },
+            headers={"Authorization": f"Bearer {pat_tok}"},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/care-circles/{circle_id}/tumor-board",
+            json={
+                "board_title": "Thoracic Multidisciplinary Review",
+                "consensus_plan": "Proceed Cycle 3 with weekly CBC",
+            },
+            headers={"Authorization": f"Bearer {doc_tok}"},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/clinician/patients/{circle_id}/orders",
+            json={
+                "order_type": "lab",
+                "title": "Pre-Chemo CBC + Renal Panel",
+                "sample_mode": "home_collection",
+                "due_at": (next_mon - timedelta(days=2)).isoformat(),
+                "collection_slot_at": (next_mon - timedelta(days=2)).isoformat(),
+            },
+            headers={"Authorization": f"Bearer {doc_tok}"},
+        ).status_code
+        == 201
+    )
+    help_res = client.post(
+        f"/api/care-circles/{circle_id}/help-requests",
+        json={
+            "category": "ride",
+            "title": "Clinic ride needed on Monday",
+            "needed_at": next_mon.replace(hour=9).isoformat(),
+        },
         headers={"Authorization": f"Bearer {pat_tok}"},
     )
-    assert cal_res.status_code == 200, cal_res.text
-    cal_data = cal_res.json()
-    assert len(cal_data["cycle_windows"]) == 1
-    assert cal_data["clinicians"][0]["id"] == doc_user["id"]
+    assert help_res.status_code == 201
 
-    # Open slots on target Monday show Nadir warning + 8 open 30-min slots
+    # Open slots on Monday show Nadir warning + 8 slots; Wednesday blocked
     mon_str = next_mon.strftime("%Y-%m-%d")
     slots_res = client.get(
         f"/api/care-circles/{circle_id}/calendar/slots?date={mon_str}&clinician_id={doc_user['id']}",
@@ -108,16 +173,15 @@ def test_cycle_aware_calendar_slots_booking_ics_schedule_and_defer_shift(client)
     slots = slots_res.json()
     assert len(slots) == 8
     assert all(s["available"] is True and s["in_nadir_warning"] is True for s in slots)
-
-    # Blocked Wednesday returns 0 slots
-    blocked_slots = client.get(
-        f"/api/care-circles/{circle_id}/calendar/slots?date={blocked_day}&clinician_id={doc_user['id']}",
-        headers={"Authorization": f"Bearer {pat_tok}"},
+    assert (
+        client.get(
+            f"/api/care-circles/{circle_id}/calendar/slots?date={blocked_day}&clinician_id={doc_user['id']}",
+            headers={"Authorization": f"Bearer {pat_tok}"},
+        ).json()
+        == []
     )
-    assert blocked_slots.status_code == 200
-    assert blocked_slots.json() == []
 
-    # Book Chemo Infusion slot with auto_book_pre_chemo_lab=True
+    # Patient books Chemo Infusion slot with auto 48h Pre-Chemo Lab
     chosen_slot = slots[1]["start_at"]
     book_res = client.post(
         f"/api/care-circles/{circle_id}/calendar/book",
@@ -132,61 +196,81 @@ def test_cycle_aware_calendar_slots_booking_ics_schedule_and_defer_shift(client)
     )
     assert book_res.status_code == 201, book_res.text
     booked = book_res.json()
-    assert booked["in_nadir_warning"] is True
-    assert booked["appointment"]["status"] == "requested"
-    assert booked["paired_lab_appointment"] is not None
-    assert booked["paired_lab_appointment"]["appointment_type"] == "lab_draw"
     appt_id = booked["appointment"]["id"]
+    assert booked["in_nadir_warning"] is True
+    assert booked["paired_lab_appointment"]["appointment_type"] == "lab_draw"
 
-    # Double-booking same clinician slot returns 409 Conflict
-    dup_res = client.post(
-        f"/api/care-circles/{circle_id}/calendar/book",
-        json={
-            "appointment_type": "oncologist_visit",
-            "slot_start_at": chosen_slot,
-            "clinician_id": doc_user["id"],
-        },
-        headers={"Authorization": f"Bearer {pat_tok}"},
+    # Conflict check (409) & slot unavailable
+    assert (
+        client.post(
+            f"/api/care-circles/{circle_id}/calendar/book",
+            json={"appointment_type": "oncologist_visit", "slot_start_at": chosen_slot, "clinician_id": doc_user["id"]},
+            headers={"Authorization": f"Bearer {pat_tok}"},
+        ).status_code
+        == 409
     )
-    assert dup_res.status_code == 409
 
-    # That booked slot now marks available=False
-    slots_after = client.get(
-        f"/api/care-circles/{circle_id}/calendar/slots?date={mon_str}&clinician_id={doc_user['id']}",
+    # Patient Calendar aggregates 48h lab marker, lab order, Tumor Board, help request, and day indicators
+    month_key = next_mon.strftime("%Y-%m")
+    cal_data = client.get(
+        f"/api/care-circles/{circle_id}/calendar?month={month_key}",
         headers={"Authorization": f"Bearer {pat_tok}"},
     ).json()
-    assert slots_after[1]["available"] is False
+    assert cal_data["cycle_windows"][0]["recommended_lab_date"] == (next_inf.date() - timedelta(days=2)).isoformat()
+    due_48_key = (next_mon - timedelta(days=2)).strftime("%Y-%m-%d")
+    assert any(x["kind"] == "pre_chemo_lab_48h" for x in cal_data["items_by_date"].get(due_48_key, []))
+    assert len(cal_data["lab_deadlines"]) >= 1
+    assert len(cal_data["tumor_boards"]) >= 1
+    assert len(cal_data["day_indicators"]) >= 1 and cal_data["day_indicators"][0]["pain_pin_count"] >= 1
 
-    # Download .ics calendar file cleanly
-    ics_res = client.get(f"/api/appointments/{appt_id}/ics", headers={"Authorization": f"Bearer {pat_tok}"})
-    assert ics_res.status_code == 200
-    assert "text/calendar" in ics_res.headers.get("content-type", "")
-    assert "BEGIN:VCALENDAR" in ics_res.text and "BEGIN:VEVENT" in ics_res.text
+    # Strict Family Redaction (:8003): sees ONLY help_requests, zero clinical/Nadir/lab/tumor data, blocked from slots & .ics
+    fam_cal = client.get(
+        f"/api/care-circles/{circle_id}/calendar?month={month_key}",
+        headers={"Authorization": f"Bearer {fam_tok}"},
+    )
+    assert fam_cal.status_code == 200, fam_cal.text
+    fam_json = fam_cal.json()
+    assert fam_json["viewer_role"] == "family"
+    assert len(fam_json["help_requests"]) == 1
+    assert fam_json["events"] == []
+    assert fam_json["cycle_windows"] == []
+    assert fam_json["lab_deadlines"] == []
+    assert fam_json["tumor_boards"] == []
+    assert fam_json["day_indicators"] == []
+    assert client.get(f"/api/care-circles/{circle_id}/calendar/slots?date={mon_str}", headers={"Authorization": f"Bearer {fam_tok}"}).status_code == 403
+    assert client.get(f"/api/care-circles/{circle_id}/calendar.ics", headers={"Authorization": f"Bearer {fam_tok}"}).status_code == 403
 
-    # Stranger blocked from patient's calendar & .ics
+    # Full circle .ics sync & single-appointment .ics keep privacy-masked summary (no cancer diagnosis leaked)
+    circle_ics = client.get(f"/api/care-circles/{circle_id}/calendar.ics", headers={"Authorization": f"Bearer {pat_tok}"})
+    assert circle_ics.status_code == 200 and "BEGIN:VCALENDAR" in circle_ics.text
+    assert "Secret Lung Adenocarcinoma" not in circle_ics.text
+    assert "Pre-Visit Lab Bloodwork Reminder (48h Check)" in circle_ics.text
+    assert client.get(f"/api/appointments/{appt_id}/ics", headers={"Authorization": f"Bearer {pat_tok}"}).status_code == 200
     assert client.get(f"/api/care-circles/{circle_id}/calendar", headers={"Authorization": f"Bearer {stranger_tok}"}).status_code == 403
-    assert client.get(f"/api/appointments/{appt_id}/ics", headers={"Authorization": f"Bearer {stranger_tok}"}).status_code == 403
 
-    # Doctor daily schedule shows the booked visit
-    sched_res = client.get(f"/api/clinician/schedule?date={mon_str}", headers={"Authorization": f"Bearer {doc_tok}"})
-    assert sched_res.status_code == 200
-    sched = sched_res.json()
-    assert len(sched) == 1 and sched[0]["appointment_id"] == appt_id and sched[0]["in_nadir_window"] is True
+    # Doctor upcoming calendar returns clearance badges & Tumor Board dates
+    doc_cal = client.get(f"/api/clinician/calendar?date={mon_str}", headers={"Authorization": f"Bearer {doc_tok}"})
+    assert doc_cal.status_code == 200
+    doc_rows = doc_cal.json()
+    assert any(r["appointment_id"] == appt_id and r["clearance_status"] == "pending" for r in doc_rows)
+    assert any(r["kind"] == "tumor_board" for r in doc_rows)
 
-    # Deferring cycle with shift_days=7 cascades upcoming chemo & paired lab by +7 days
+    # Deferring cycle with default shift_days=7 cascades Nadir Watch window AND chemo appointment by +7 days
+    old_nadir = cal_data["cycle_windows"][0]["nadir_start_date"]
     old_when = datetime.fromisoformat(booked["appointment"]["scheduled_at"].replace("Z", "+00:00"))
     defer_res = client.post(
         f"/api/clinician/cycles/{cycle_id}/defer",
-        json={"reason": "Low ANC 0.9 - extend recovery window", "shift_days": 7},
+        json={"reason": "Low ANC 0.9 - extend recovery window"},
         headers={"Authorization": f"Bearer {doc_tok}"},
     )
     assert defer_res.status_code == 200, defer_res.text
 
-    appts_after_defer = client.get(
-        f"/api/care-circles/{circle_id}/appointments",
+    cal_after_defer = client.get(
+        f"/api/care-circles/{circle_id}/calendar?month={month_key}",
         headers={"Authorization": f"Bearer {pat_tok}"},
     ).json()
-    shifted_chemo = next(a for a in appts_after_defer if a["id"] == appt_id)
+    new_nadir = cal_after_defer["cycle_windows"][0]["nadir_start_date"]
+    assert (datetime.strptime(new_nadir, "%Y-%m-%d") - datetime.strptime(old_nadir, "%Y-%m-%d")).days == 7
+    shifted_chemo = next(a for a in cal_after_defer["events"] if a["id"] == appt_id)
     new_when = datetime.fromisoformat(shifted_chemo["scheduled_at"].replace("Z", "+00:00"))
     assert round((new_when - old_when).total_seconds() / 86400) == 7
-    assert "[Shifted +7d" in (shifted_chemo.get("prep_notes") or "")

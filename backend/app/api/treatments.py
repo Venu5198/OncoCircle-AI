@@ -179,6 +179,19 @@ async def book_calendar_slot(
     )
 
 
+@router.get("/care-circles/{circle_id}/calendar.ics")
+async def download_circle_calendar_ics(
+    circle_id: str,
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    filename, ics_text = await CalendarService().build_circle_ics_payload(current_user, circle_id)
+    return Response(
+        content=ics_text,
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/appointments/{appointment_id}/ics")
 async def download_appointment_ics(
     appointment_id: str,
@@ -217,3 +230,13 @@ async def get_clinician_daily_schedule(
     current_user: User = Depends(get_current_user),
 ) -> list[ClinicianScheduleEntryOut]:
     return await CalendarService().get_clinician_daily_schedule(current_user, date_str=date)
+
+
+@router.get("/clinician/calendar", response_model=list[ClinicianScheduleEntryOut])
+async def get_clinician_upcoming_calendar(
+    date: Optional[str] = Query(default=None, description="YYYY-MM-DD anchor date"),
+    current_user: User = Depends(get_current_user),
+) -> list[ClinicianScheduleEntryOut]:
+    return await CalendarService().get_clinician_daily_schedule(
+        current_user, date_str=date, include_upcoming=True
+    )

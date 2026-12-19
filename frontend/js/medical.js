@@ -548,6 +548,17 @@ window.LanApp = window.LanApp || {};
         </section>
 
         <div class="hud-bento-grid">
+          <article class="hud-card bento-span-12">
+            <div class="hud-card-header" style="flex-wrap:wrap;">
+              <div>
+                <h3 class="hud-card-title">Family Support Calendar · Rides, Meals &amp; Errands</h3>
+                <div style="font-size:0.76rem;color:var(--text-muted);">Strict Privacy Filter — shows practical support dates only (zero chemo drugs, lab flags, or medical records).</div>
+              </div>
+              <span class="role-pill">Privacy Protected</span>
+            </div>
+            <div id="fam-cal-host"></div>
+          </article>
+
           <article class="hud-card bento-span-7">
             <div class="hud-card-header">
               <div>
@@ -640,6 +651,15 @@ window.LanApp = window.LanApp || {};
         }
       });
     });
+
+    const famCalHost = document.getElementById("fam-cal-host");
+    if (famCalHost && ns.calendar) {
+      ns.calendar.mount(famCalHost, {
+        circleId: circle.id,
+        mode: "family",
+        onChanged: () => refreshHud(),
+      });
+    }
   }
 
   const PACK_LABELS = {
@@ -3139,6 +3159,9 @@ window.LanApp = window.LanApp || {};
       if (activeSpace !== "chat") refreshHud();
     });
     ns.ws.on("billing.updated", () => {
+      if (activeSpace !== "chat") refreshHud();
+    });
+    ns.ws.on("calendar.updated", () => {
       if (activeSpace !== "chat") refreshHud();
     });
   }

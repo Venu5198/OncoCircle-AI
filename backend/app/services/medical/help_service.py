@@ -42,6 +42,11 @@ class HelpService:
         fam_ids = getattr(circle, "family_ids", []) or []
         recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *fam_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(recipients, WSEventType.HELP_UPDATED, out.model_dump(mode="json"))
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CALENDAR_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "help_request", "status": out.status},
+        )
 
     async def list_requests(self, current_user: User, circle_id: str) -> list[HelpRequestOut]:
         circle = await self.circle_service.require_access(current_user, circle_id, scope="family")

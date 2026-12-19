@@ -659,6 +659,8 @@ class ClinicianService:
         shift_days = int(getattr(payload, "shift_days", 0) or 0)
         shifted_count = 0
         if shift_days > 0:
+            base_start = ensure_utc(cycle.start_date) or utc_now()
+            cycle.start_date = base_start + timedelta(days=shift_days)
             base_inf = ensure_utc(cycle.next_infusion_at) or utc_now()
             cycle.next_infusion_at = base_inf + timedelta(days=shift_days)
             from backend.app.models.medical.appointment import CareAppointment
@@ -708,10 +710,16 @@ class ClinicianService:
                 override_message_type="system",
                 skip_red_flag_scan=True,
             )
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(
-            [str(uid) for uid in {circle.patient_id, *circle.clinician_ids}],
+            recipients,
             WSEventType.CLINICAL_UPDATED,
             {"care_circle_id": str(circle.id), "kind": "clearance"},
+        )
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CALENDAR_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "cycle_deferred", "shift_days": shift_days},
         )
         rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(5).to_list()
         sym_docs = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(10).to_list()
@@ -759,10 +767,16 @@ class ClinicianService:
                 override_message_type="system",
                 skip_red_flag_scan=True,
             )
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(
-            [str(uid) for uid in {circle.patient_id, *circle.clinician_ids}],
+            recipients,
             WSEventType.CLINICAL_UPDATED,
             {"care_circle_id": str(circle.id), "kind": "clearance"},
+        )
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CALENDAR_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "cycle_cleared"},
         )
         rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(5).to_list()
         sym_docs = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(10).to_list()

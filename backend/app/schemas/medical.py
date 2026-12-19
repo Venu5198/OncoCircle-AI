@@ -676,13 +676,53 @@ class CalendarSurveillanceBriefOut(BaseModel):
     status: str
 
 
+class CalendarHelpBriefOut(BaseModel):
+    id: str
+    title: str
+    category: str
+    status: str
+    date_key: str
+    claimed_by_name: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class CalendarLabDeadlineOut(BaseModel):
+    id: str
+    title: str
+    order_type: str
+    tracking_stage: str
+    sample_mode: str
+    due_date: str
+    status: str
+
+
+class CalendarTumorBoardBriefOut(BaseModel):
+    id: str
+    board_title: str
+    consensus_plan: str
+    meeting_date: str
+
+
+class CalendarDayIndicatorOut(BaseModel):
+    date_key: str
+    checkin_count: int = 0
+    max_triage: Optional[str] = None
+    pain_pin_count: int = 0
+
+
 class CareCalendarOut(BaseModel):
     care_circle_id: str
     month: str
+    viewer_role: str = "patient"
     events: list[AppointmentOut] = Field(default_factory=list)
     cycle_windows: list[CalendarCycleWindowOut] = Field(default_factory=list)
     surveillance_items: list[CalendarSurveillanceBriefOut] = Field(default_factory=list)
     clinicians: list[CalendarClinicianBriefOut] = Field(default_factory=list)
+    help_requests: list[CalendarHelpBriefOut] = Field(default_factory=list)
+    lab_deadlines: list[CalendarLabDeadlineOut] = Field(default_factory=list)
+    tumor_boards: list[CalendarTumorBoardBriefOut] = Field(default_factory=list)
+    day_indicators: list[CalendarDayIndicatorOut] = Field(default_factory=list)
+    items_by_date: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
 
 
 class ClinicianScheduleEntryOut(BaseModel):
@@ -697,6 +737,8 @@ class ClinicianScheduleEntryOut(BaseModel):
     consultation_mode: str = "in_person"
     queue_token: Optional[str] = None
     in_nadir_window: bool = False
+    clearance_status: Optional[str] = None
+    kind: Literal["appointment", "tumor_board"] = "appointment"
 
 
 class RtcConfigOut(BaseModel):
