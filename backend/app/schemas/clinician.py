@@ -143,6 +143,7 @@ class ClearanceAssessmentOut(BaseModel):
 
 class CycleDeferRequest(BaseModel):
     reason: str = Field(..., min_length=3, max_length=400)
+    shift_days: int = Field(default=0, ge=0, le=60)
 
 
 class CycleClearRequest(BaseModel):

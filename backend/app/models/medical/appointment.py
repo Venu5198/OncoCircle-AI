@@ -17,6 +17,7 @@ class CareAppointment(Document):
     care_circle_id: PydanticObjectId
     patient_id: PydanticObjectId
     created_by_id: PydanticObjectId
+    clinician_id: Optional[PydanticObjectId] = None
     title: str = Field(..., min_length=1, max_length=140)
     appointment_type: Literal[
         "chemo_infusion",
@@ -27,6 +28,9 @@ class CareAppointment(Document):
         "other",
     ] = "oncologist_visit"
     scheduled_at: datetime
+    slot_duration_min: int = Field(default=30, ge=10, le=360)
+    consultation_mode: Literal["in_person", "telehealth"] = "in_person"
+    cycle_number: Optional[int] = Field(default=None, ge=1, le=99)
     location: Optional[str] = Field(default=None, max_length=140)
     doctor_name: Optional[str] = Field(default=None, max_length=100)
     prep_notes: Optional[str] = Field(default=None, max_length=500)

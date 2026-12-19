@@ -656,6 +656,31 @@ class ClinicianService:
         cycle.cleared_by_name = None
         cycle.cleared_at = None
         cycle.updated_at = utc_now()
+        shift_days = int(getattr(payload, "shift_days", 0) or 0)
+        shifted_count = 0
+        if shift_days > 0:
+            base_inf = ensure_utc(cycle.next_infusion_at) or utc_now()
+            cycle.next_infusion_at = base_inf + timedelta(days=shift_days)
+            from backend.app.models.medical.appointment import CareAppointment
+
+            cutoff = utc_now() - timedelta(hours=12)
+            upcoming = await CareAppointment.find(
+                {
+                    "care_circle_id": circle.id,
+                    "status": {"$in": ["scheduled", "requested", "rescheduled"]},
+                    "scheduled_at": {"$gte": cutoff},
+                    "appointment_type": {"$in": ["chemo_infusion", "lab_draw"]},
+                }
+            ).to_list()
+            for ap in upcoming:
+                cur_dt = ensure_utc(ap.scheduled_at) or utc_now()
+                ap.scheduled_at = cur_dt + timedelta(days=shift_days)
+                if ap.requested_slot_at:
+                    ap.requested_slot_at = (ensure_utc(ap.requested_slot_at) or cur_dt) + timedelta(days=shift_days)
+                note_tag = f"[Shifted +{shift_days}d after cycle deferral]"
+                ap.prep_notes = f"{ap.prep_notes} · {note_tag}".strip(" ·") if ap.prep_notes else note_tag
+                await ap.save()
+                shifted_count += 1
         await cycle.save()
         await self.audit.record(
             actor_id=clinician.id,
@@ -669,11 +694,16 @@ class ClinicianService:
         if circle.clinical_conversation_id:
             from backend.app.services.message_service import MessageService
 
+            shift_note = (
+                f" Calendar updated (+{shift_days}d across {shifted_count} upcoming visit(s))."
+                if shift_days > 0
+                else ""
+            )
             await MessageService().send_message(
                 str(circle.clinical_conversation_id),
                 clinician,
                 SendMessageRequest(
-                    content=f"[CHEMO DEFERRED] {cycle.regimen_name} Cycle #{cycle.cycle_number} paused by {clinician.display_name}: {cycle.defer_reason}"
+                    content=f"[CHEMO DEFERRED] {cycle.regimen_name} Cycle #{cycle.cycle_number} paused by {clinician.display_name}: {cycle.defer_reason}{shift_note}"
                 ),
                 override_message_type="system",
                 skip_red_flag_scan=True,

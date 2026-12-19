@@ -540,6 +540,10 @@ class AppointmentCreateRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=140)
     appointment_type: Literal["chemo_infusion", "oncologist_visit", "lab_draw", "imaging_scan", "radiation", "other"] = "oncologist_visit"
     scheduled_at: datetime
+    clinician_id: Optional[str] = None
+    slot_duration_min: int = Field(default=30, ge=10, le=360)
+    consultation_mode: Literal["in_person", "telehealth"] = "in_person"
+    cycle_number: Optional[int] = Field(default=None, ge=1, le=99)
     location: Optional[str] = Field(default=None, max_length=140)
     doctor_name: Optional[str] = Field(default=None, max_length=100)
     prep_notes: Optional[str] = Field(default=None, max_length=500)
@@ -563,9 +567,13 @@ class AppointmentOut(BaseModel):
     id: str
     care_circle_id: str
     patient_id: str
+    clinician_id: Optional[str] = None
     title: str
     appointment_type: str
     scheduled_at: datetime
+    slot_duration_min: int = 30
+    consultation_mode: str = "in_person"
+    cycle_number: Optional[int] = None
     location: Optional[str] = None
     doctor_name: Optional[str] = None
     prep_notes: Optional[str] = None
@@ -577,6 +585,118 @@ class AppointmentOut(BaseModel):
     chair_or_room: Optional[str] = None
     estimated_wait_min: Optional[int] = None
     created_at: datetime
+
+
+class DoctorAvailabilityUpsertRequest(BaseModel):
+    weekdays: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4], min_length=1, max_length=7)
+    start_hour: int = Field(default=9, ge=6, le=20)
+    end_hour: int = Field(default=17, ge=7, le=22)
+    slot_minutes: int = Field(default=30, ge=15, le=120)
+    location: str = Field(default="Oncology OPD & Daycare Wing", min_length=2, max_length=140)
+    consultation_modes: list[Literal["in_person", "telehealth"]] = Field(
+        default_factory=lambda: ["in_person", "telehealth"], min_length=1
+    )
+    blocked_dates: list[str] = Field(default_factory=list, max_length=60)
+
+
+class DoctorAvailabilityOut(BaseModel):
+    clinician_id: str
+    clinician_name: str
+    specialty: str
+    location: str
+    weekdays: list[int]
+    start_hour: int
+    end_hour: int
+    slot_minutes: int
+    consultation_modes: list[str]
+    blocked_dates: list[str]
+    updated_at: datetime
+
+
+class CalendarSlotOut(BaseModel):
+    start_at: datetime
+    end_at: datetime
+    label: str
+    clinician_id: str
+    clinician_name: str
+    location: str
+    available: bool
+    in_nadir_warning: bool = False
+    consultation_modes: list[str] = Field(default_factory=lambda: ["in_person", "telehealth"])
+
+
+class CalendarSlotBookRequest(BaseModel):
+    title: Optional[str] = Field(default=None, max_length=140)
+    appointment_type: Literal[
+        "chemo_infusion",
+        "oncologist_visit",
+        "lab_draw",
+        "imaging_scan",
+        "radiation",
+        "other",
+    ] = "oncologist_visit"
+    slot_start_at: datetime
+    clinician_id: Optional[str] = None
+    consultation_mode: Literal["in_person", "telehealth"] = "in_person"
+    auto_book_pre_chemo_lab: bool = False
+    prep_notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class CalendarBookResultOut(BaseModel):
+    appointment: AppointmentOut
+    paired_lab_appointment: Optional[AppointmentOut] = None
+    in_nadir_warning: bool = False
+
+
+class CalendarCycleWindowOut(BaseModel):
+    cycle_id: str
+    regimen_name: str
+    cycle_number: int
+    status: str
+    clearance_status: str
+    cycle_start_date: str
+    nadir_start_date: str
+    nadir_end_date: str
+    recommended_lab_date: Optional[str] = None
+    next_infusion_date: Optional[str] = None
+
+
+class CalendarClinicianBriefOut(BaseModel):
+    id: str
+    display_name: str
+    specialty: Optional[str] = None
+    location: str
+
+
+class CalendarSurveillanceBriefOut(BaseModel):
+    id: str
+    title: str
+    modality: str
+    due_date: str
+    status: str
+
+
+class CareCalendarOut(BaseModel):
+    care_circle_id: str
+    month: str
+    events: list[AppointmentOut] = Field(default_factory=list)
+    cycle_windows: list[CalendarCycleWindowOut] = Field(default_factory=list)
+    surveillance_items: list[CalendarSurveillanceBriefOut] = Field(default_factory=list)
+    clinicians: list[CalendarClinicianBriefOut] = Field(default_factory=list)
+
+
+class ClinicianScheduleEntryOut(BaseModel):
+    appointment_id: str
+    care_circle_id: str
+    patient_name: str
+    cancer_type: Optional[str] = None
+    title: str
+    appointment_type: str
+    scheduled_at: datetime
+    status: str
+    consultation_mode: str = "in_person"
+    queue_token: Optional[str] = None
+    in_nadir_window: bool = False
 
 
 class RtcConfigOut(BaseModel):

@@ -25,9 +25,13 @@ class AppointmentService:
             id=str(appt.id),
             care_circle_id=str(appt.care_circle_id),
             patient_id=str(appt.patient_id),
+            clinician_id=str(appt.clinician_id) if getattr(appt, "clinician_id", None) else None,
             title=appt.title,
             appointment_type=appt.appointment_type,
             scheduled_at=ensure_utc(appt.scheduled_at) or utc_now(),
+            slot_duration_min=int(getattr(appt, "slot_duration_min", 30) or 30),
+            consultation_mode=getattr(appt, "consultation_mode", "in_person") or "in_person",
+            cycle_number=getattr(appt, "cycle_number", None),
             location=appt.location,
             doctor_name=appt.doctor_name,
             prep_notes=appt.prep_notes,
@@ -57,13 +61,18 @@ class AppointmentService:
             user, circle_id, scope="hospital_ops", audit_action="create_appointment"
         )
         initial_status = "requested" if getattr(payload, "is_request", False) else "scheduled"
+        clin_oid = parse_object_id(payload.clinician_id, "clinician_id") if getattr(payload, "clinician_id", None) else None
         appt = CareAppointment(
             care_circle_id=circle.id,
             patient_id=circle.patient_id,
             created_by_id=user.id,
+            clinician_id=clin_oid,
             title=payload.title.strip(),
             appointment_type=payload.appointment_type,
             scheduled_at=ensure_utc(payload.scheduled_at) or utc_now(),
+            slot_duration_min=int(getattr(payload, "slot_duration_min", 30) or 30),
+            consultation_mode=getattr(payload, "consultation_mode", "in_person") or "in_person",
+            cycle_number=getattr(payload, "cycle_number", None),
             requested_slot_at=ensure_utc(payload.scheduled_at) if initial_status == "requested" else None,
             location=payload.location.strip() if payload.location else None,
             doctor_name=payload.doctor_name.strip() if payload.doctor_name else None,

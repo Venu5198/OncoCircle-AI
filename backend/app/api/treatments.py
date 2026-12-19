@@ -1,6 +1,8 @@
 """Treatment cycles, chemotherapy timeline, and medication adherence routes."""
 
-from fastapi import APIRouter, Depends, status
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from backend.app.dependencies import get_current_user
 from backend.app.models.user import User
@@ -8,6 +10,13 @@ from backend.app.schemas.medical import (
     AppointmentCreateRequest,
     AppointmentOut,
     AppointmentUpdateRequest,
+    CalendarBookResultOut,
+    CalendarSlotBookRequest,
+    CalendarSlotOut,
+    CareCalendarOut,
+    ClinicianScheduleEntryOut,
+    DoctorAvailabilityOut,
+    DoctorAvailabilityUpsertRequest,
     MedicationCreateRequest,
     MedicationLogCreateRequest,
     MedicationLogOut,
@@ -17,6 +26,7 @@ from backend.app.schemas.medical import (
     TreatmentCycleUpdateRequest,
 )
 from backend.app.services.medical.appointment_service import AppointmentService
+from backend.app.services.medical.calendar_service import CalendarService
 from backend.app.services.medical.medication_service import MedicationService
 
 router = APIRouter(prefix="/api", tags=["treatments-meds"])
@@ -130,3 +140,80 @@ async def delete_appointment(
     current_user: User = Depends(get_current_user),
 ) -> dict[str, str]:
     return await AppointmentService().delete_appointment(current_user, appointment_id)
+
+
+@router.get("/care-circles/{circle_id}/calendar", response_model=CareCalendarOut)
+async def get_care_calendar(
+    circle_id: str,
+    month: Optional[str] = Query(default=None, description="YYYY-MM month"),
+    current_user: User = Depends(get_current_user),
+) -> CareCalendarOut:
+    return await CalendarService().get_circle_calendar(current_user, circle_id, month_str=month)
+
+
+@router.get("/care-circles/{circle_id}/calendar/slots", response_model=list[CalendarSlotOut])
+async def list_calendar_slots(
+    circle_id: str,
+    date: Optional[str] = Query(default=None, description="YYYY-MM-DD date"),
+    clinician_id: Optional[str] = Query(default=None),
+    current_user: User = Depends(get_current_user),
+) -> list[CalendarSlotOut]:
+    return await CalendarService().list_slots_for_date(
+        current_user, circle_id, date_str=date, clinician_id=clinician_id
+    )
+
+
+@router.post(
+    "/care-circles/{circle_id}/calendar/book",
+    response_model=CalendarBookResultOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def book_calendar_slot(
+    circle_id: str,
+    payload: CalendarSlotBookRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> CalendarBookResultOut:
+    return await CalendarService().book_calendar_slot(
+        current_user, circle_id, payload, ip_address=request.client.host if request.client else None
+    )
+
+
+@router.get("/appointments/{appointment_id}/ics")
+async def download_appointment_ics(
+    appointment_id: str,
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    filename, ics_text = await CalendarService().build_ics_payload(current_user, appointment_id)
+    return Response(
+        content=ics_text,
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/clinician/availability", response_model=DoctorAvailabilityOut)
+async def get_clinician_availability(
+    clinician_id: Optional[str] = Query(default=None),
+    current_user: User = Depends(get_current_user),
+) -> DoctorAvailabilityOut:
+    return await CalendarService().get_availability(current_user, clinician_id=clinician_id)
+
+
+@router.put("/clinician/availability", response_model=DoctorAvailabilityOut)
+async def upsert_clinician_availability(
+    payload: DoctorAvailabilityUpsertRequest,
+    clinician_id: Optional[str] = Query(default=None),
+    current_user: User = Depends(get_current_user),
+) -> DoctorAvailabilityOut:
+    return await CalendarService().upsert_availability(
+        current_user, payload, target_clinician_id=clinician_id
+    )
+
+
+@router.get("/clinician/schedule", response_model=list[ClinicianScheduleEntryOut])
+async def get_clinician_daily_schedule(
+    date: Optional[str] = Query(default=None, description="YYYY-MM-DD date"),
+    current_user: User = Depends(get_current_user),
+) -> list[ClinicianScheduleEntryOut]:
+    return await CalendarService().get_clinician_daily_schedule(current_user, date_str=date)

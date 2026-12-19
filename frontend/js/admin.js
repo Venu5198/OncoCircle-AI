@@ -275,6 +275,10 @@ window.LanApp = window.LanApp || {};
                          .join("")
                      : `<div class="muted-state">No lab bookings for ${esc(sel.display_name)}.</div>`
                  }
+               </article>
+               <article class="hud-card" style="margin-top:12px;">
+                 <div class="hud-card-header"><h3 class="hud-card-title">Patient Care Calendar &amp; Open Slot Booking · ${esc(sel.display_name)}</h3></div>
+                 <div id="adm-patient-cal-host"></div>
                </article>`
             : ""
         }
@@ -535,6 +539,14 @@ window.LanApp = window.LanApp || {};
     });
     if (sel && ns.ops?.bindOpsActions) {
       ns.ops.bindOpsActions(hudEl, sel.care_circle_id, () => loadWorkspace(sel.care_circle_id));
+    }
+    const admCalHost = document.getElementById("adm-patient-cal-host");
+    if (sel && admCalHost && ns.calendar) {
+      ns.calendar.mount(admCalHost, {
+        circleId: sel.care_circle_id,
+        mode: "admin",
+        onChanged: () => loadWorkspace(sel.care_circle_id),
+      });
     }
     hudEl.querySelectorAll(".clin-roster-item, .adm-recent-pick").forEach((btn) => {
       btn.addEventListener("click", () => loadWorkspace(btn.dataset.cid));

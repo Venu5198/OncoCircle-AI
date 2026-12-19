@@ -19,6 +19,7 @@ from backend.app.models.medical.activity_log import ActivityLog
 from backend.app.models.medical.appointment import CareAppointment
 from backend.app.models.medical.audit_log import PhiAuditLog
 from backend.app.models.medical.care_circle import CareCircle
+from backend.app.models.medical.doctor_availability import DoctorAvailability
 from backend.app.models.medical.clinical_note import (
     ChemoDoseLog,
     ClinicalNote,
@@ -75,6 +76,7 @@ DOCUMENT_MODELS = [
     HelpRequest,
     ActivityLog,
     CareAppointment,
+    DoctorAvailability,
     ClinicalNote,
     ClinicalOrder,
     ClinicalPhoto,

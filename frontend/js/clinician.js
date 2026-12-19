@@ -270,6 +270,7 @@ window.LanApp = window.LanApp || {};
 
         <!-- Main 12-Column Clinical Workstation Grid -->
         <section class="clin-main-grid" aria-label="Selected patient clinical chart">
+          <div id="clin-today-sched-host" class="clin-span-12"></div>
           <article class="hud-card clin-span-12" style="padding:12px 16px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
               <div style="display:flex;flex-direction:column;gap:2px;">
@@ -711,7 +712,20 @@ window.LanApp = window.LanApp || {};
             </details>
           </article>
 
-          <!-- Row 7 Full: e-Prescriptions, Refills, Discharge Summaries & Care Timeline -->
+          <!-- Row 7 Full: Care Calendar, Doctor Slots & Nadir Map -->
+          <article class="hud-card clin-span-12">
+            <details class="clin-accordion" open>
+              <summary class="hud-card-header clin-acc-summary">
+                <h3 class="hud-card-title">Cycle-Aware Care Calendar &amp; Doctor Slot Scheduler</h3>
+                <span class="badge-pill">Nadir Overlay + .ics</span>
+              </summary>
+              <div class="clin-acc-body">
+                <div id="clin-patient-cal-host"></div>
+              </div>
+            </details>
+          </article>
+
+          <!-- Row 8 Full: e-Prescriptions, Refills, Discharge Summaries & Care Timeline -->
           <article class="hud-card clin-span-12">
             <details class="clin-accordion" open>
               <summary class="hud-card-header clin-acc-summary">
@@ -737,6 +751,20 @@ window.LanApp = window.LanApp || {};
         cancerType: p.cancer_type || null,
         cancerLocalization: p.cancer_localization || null,
         pins: d.pain_pins || [],
+      });
+    }
+    const schedHost = document.getElementById("clin-today-sched-host");
+    if (schedHost && ns.calendar) {
+      ns.calendar.renderClinicianScheduleBanner(schedHost, {
+        onSelectCircle: (cid) => loadWorkspace(cid),
+      });
+    }
+    const clinCalHost = document.getElementById("clin-patient-cal-host");
+    if (clinCalHost && ns.calendar) {
+      ns.calendar.mount(clinCalHost, {
+        circleId: p.care_circle_id,
+        mode: "clinician",
+        onChanged: () => loadWorkspace(selectedCircleId),
       });
     }
     bindDeskListeners(hudEl, d);
@@ -840,19 +868,36 @@ window.LanApp = window.LanApp || {};
         <div class="modal-header"><h3>Defer / Hold Treatment Cycle</h3><button type="button" class="icon-btn" id="df-close">✕</button></div>
         <form id="df-form" style="display:flex;flex-direction:column;gap:10px;">
           <input id="df-reason" class="input" required minlength="3" maxlength="400" placeholder="Reason (e.g. Low ANC 0.9 / febrile recovery)" />
+          <div>
+            <span style="display:block;font-size:0.78rem;font-weight:700;color:var(--text-secondary);margin-bottom:5px;">Auto-Shift Upcoming Chemo &amp; Lab Calendar Dates</span>
+            <div class="flag-chips" id="df-shift-chips">
+              <button type="button" class="flag-chip selected" data-days="7">+7 Days (Recommended)</button>
+              <button type="button" class="flag-chip" data-days="14">+14 Days</button>
+              <button type="button" class="flag-chip" data-days="0">Do Not Shift Dates</button>
+            </div>
+            <input type="hidden" id="df-shift-days" value="7" />
+          </div>
           <button type="submit" class="btn btn-danger">Confirm Deferral &amp; Notify Care Room</button>
         </form>
       `;
       backdrop.classList.remove("hidden");
       document.getElementById("df-close").onclick = () => backdrop.classList.add("hidden");
+      card.querySelectorAll("#df-shift-chips .flag-chip").forEach((b) => {
+        b.onclick = () => {
+          card.querySelectorAll("#df-shift-chips .flag-chip").forEach((x) => x.classList.remove("selected"));
+          b.classList.add("selected");
+          document.getElementById("df-shift-days").value = b.dataset.days;
+        };
+      });
       document.getElementById("df-form").onsubmit = async (ev) => {
         ev.preventDefault();
         try {
           await ns.api.post(`/api/clinician/cycles/${cycleId}/defer`, {
             reason: document.getElementById("df-reason").value.trim(),
+            shift_days: parseInt(document.getElementById("df-shift-days")?.value || "0", 10) || 0,
           });
           backdrop.classList.add("hidden");
-          ns.notify.toast("Treatment cycle deferred & Care Circle notified", "info");
+          ns.notify.toast("Treatment cycle deferred & calendar synced", "info");
           loadWorkspace(selectedCircleId);
         } catch (err) {
           ns.notify.toast(err.message, "error");

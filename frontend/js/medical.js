@@ -34,6 +34,7 @@ window.LanApp = window.LanApp || {};
   let vaultFilter = "all";
   let vaultSubTab = "reports";
   let vaultQuery = "";
+  let apptViewMode = "calendar"; // "calendar" | "list"
   let selectedReportIds = new Set();
   const t = (k) => (ns.i18n ? ns.i18n.t(k) : k);
 
@@ -1066,12 +1067,19 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-12">
             <div class="hud-card-header" style="flex-wrap:wrap;">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>${esc(t("appts_title"))}</h3>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <div class="checkin-mode-tabs" role="tablist" aria-label="Schedule view">
+                  <button type="button" id="appt-view-cal" class="checkin-mode-tab ${apptViewMode === "calendar" ? "active" : ""}">Calendar</button>
+                  <button type="button" id="appt-view-list" class="checkin-mode-tab ${apptViewMode === "list" ? "active" : ""}">Queue &amp; List</button>
+                </div>
                 <button type="button" id="hud-book-lab-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.75rem;">${esc(t("book_lab"))}</button>
                 <button type="button" id="hud-add-appt-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.75rem;">${esc(t("req_appt"))}</button>
               </div>
             </div>
-            ${ns.ops?.renderPatientQueueAndApptsHtml ? ns.ops.renderPatientQueueAndApptsHtml(hudState.appointments, hudState.labOrders) : apptsHtml}
+            <div id="hud-cal-host" class="${apptViewMode === "calendar" ? "" : "hidden"}" style="margin-bottom:10px;"></div>
+            <div id="hud-appts-queue-wrap" class="${apptViewMode === "list" ? "" : "hidden"}">
+              ${ns.ops?.renderPatientQueueAndApptsHtml ? ns.ops.renderPatientQueueAndApptsHtml(hudState.appointments, hudState.labOrders) : apptsHtml}
+            </div>
           </article>
 
           <article class="hud-card bento-span-12">
@@ -1743,6 +1751,37 @@ window.LanApp = window.LanApp || {};
     document.getElementById("hud-add-med-btn")?.addEventListener("click", () => openAddMedModal(circle));
     document.getElementById("hud-log-act-btn")?.addEventListener("click", () => openLogActivityModal(circle));
     document.getElementById("hud-add-appt-btn")?.addEventListener("click", () => openAddAppointmentModal(circle));
+
+    const calHost = document.getElementById("hud-cal-host");
+    const listWrap = document.getElementById("hud-appts-queue-wrap");
+    const syncApptView = () => {
+      document.getElementById("appt-view-cal")?.classList.toggle("active", apptViewMode === "calendar");
+      document.getElementById("appt-view-list")?.classList.toggle("active", apptViewMode === "list");
+      calHost?.classList.toggle("hidden", apptViewMode !== "calendar");
+      listWrap?.classList.toggle("hidden", apptViewMode !== "list");
+      if (apptViewMode === "calendar" && calHost && ns.calendar) {
+        ns.calendar.mount(calHost, {
+          circleId: circle.id,
+          mode: circlePerms(circle).isClinician ? "clinician" : "patient",
+          onChanged: () => refreshHud(),
+        });
+      }
+    };
+    document.getElementById("appt-view-cal")?.addEventListener("click", () => {
+      apptViewMode = "calendar";
+      syncApptView();
+    });
+    document.getElementById("appt-view-list")?.addEventListener("click", () => {
+      apptViewMode = "list";
+      syncApptView();
+    });
+    if (apptViewMode === "calendar" && calHost && ns.calendar) {
+      ns.calendar.mount(calHost, {
+        circleId: circle.id,
+        mode: circlePerms(circle).isClinician ? "clinician" : "patient",
+        onChanged: () => refreshHud(),
+      });
+    }
 
     document.querySelectorAll(".appt-done-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
