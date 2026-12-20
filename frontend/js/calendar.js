@@ -822,6 +822,7 @@ window.LanApp = window.LanApp || {};
           ns.notify.toast(err.message, "error");
         }
       });
+      ns.craft?.bindMagneticButtons?.(container);
     }
 
     await loadAndDraw();

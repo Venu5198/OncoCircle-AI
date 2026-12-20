@@ -783,6 +783,7 @@ window.LanApp = window.LanApp || {};
     ns.craft?.bindElasticScroll?.(hudEl.querySelector(".clin-roster-list"));
     ns.craft?.animateCounters?.(hudEl);
     ns.craft?.bindMagneticButtons?.(hudEl);
+    ns.craft?.initCharLimits?.(hudEl);
     requestAnimationFrame(() => {
       if (hudEl && prevScroll) hudEl.scrollTop = prevScroll;
     });

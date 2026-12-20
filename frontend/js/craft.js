@@ -358,31 +358,40 @@
     }, 340);
   }
 
-  // 7. Calm Care Heart: fills like warm nectar then settles softly for heart reactions
+  // 7. Liquid Heart: fills up like a glass with a sloshing wave crest then settles cleanly
   function spawnCalmHeart(anchorEl) {
     if (!anchorEl || isReducedMotion()) return;
     requestAnimationFrame(() => {
       const rect = anchorEl.getBoundingClientRect();
       if (!rect.width) return;
+      const uid = `ch-${Date.now()}-${Math.floor(Math.random() * 999)}`;
       const heart = document.createElement("span");
       heart.className = "craft-care-heart";
       heart.setAttribute("aria-hidden", "true");
       heart.innerHTML = `
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
           <defs>
-            <linearGradient id="craft-heart-fill" x1="0" y1="1" x2="0" y2="0">
-              <stop offset="0%" stop-color="#e11d48"/>
+            <linearGradient id="${uid}-grad" x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" stop-color="#be123c"/>
+              <stop offset="65%" stop-color="#e11d48"/>
               <stop offset="100%" stop-color="#fb7185"/>
             </linearGradient>
+            <clipPath id="${uid}-clip">
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            </clipPath>
           </defs>
           <path class="craft-heart-outline" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-          <path class="craft-heart-liquid" fill="url(#craft-heart-fill)" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          <g clip-path="url(#${uid}-clip)">
+            <g class="craft-heart-wave-group">
+              <path fill="url(#${uid}-grad)" d="M-12 24 L-12 3 Q-6 0 0 3 T12 3 T24 3 T36 3 L36 26 Z"/>
+            </g>
+          </g>
         </svg>
       `;
-      heart.style.left = `${rect.left + rect.width / 2 - 12}px`;
-      heart.style.top = `${rect.top - 6}px`;
+      heart.style.left = `${rect.left + rect.width / 2 - 14}px`;
+      heart.style.top = `${rect.top - 10}px`;
       document.body.appendChild(heart);
-      setTimeout(() => heart.remove(), 820);
+      setTimeout(() => heart.remove(), 920);
     });
   }
 
@@ -434,6 +443,9 @@
 
     let startX = 0;
     let startY = 0;
+    let lastX = 0;
+    let lastT = 0;
+    let tiltDeg = 0;
     let dragging = false;
     let dx = 0;
 
@@ -442,6 +454,9 @@
       if (ev.target && ev.target.closest && ev.target.closest("button, a, input, textarea, select")) return;
       startX = ev.clientX;
       startY = ev.clientY;
+      lastX = ev.clientX;
+      lastT = performance.now();
+      tiltDeg = 0;
       dx = 0;
       dragging = true;
     });
@@ -454,9 +469,17 @@
         dragging = false;
         return;
       }
+      const now = performance.now();
+      const dt = Math.max(8, now - lastT);
+      const vx = (ev.clientX - lastX) / dt;
+      lastX = ev.clientX;
+      lastT = now;
+      // 09. Velocity Tilt: bubble swings slightly with drag velocity, settling back on release
+      tiltDeg = Math.max(-4.5, Math.min(4.5, tiltDeg * 0.45 + vx * 2.8));
+
       if (moveX <= 6) {
         dx = 0;
-        bubble.style.transform = "";
+        bubble.style.transform = Math.abs(tiltDeg) > 0.25 ? `rotate(${tiltDeg.toFixed(2)}deg)` : "";
         hint.style.opacity = "0";
         rowEl.classList.remove("is-swiping", "swipe-armed");
         return;
@@ -464,7 +487,7 @@
       dx = Math.min(72, moveX * 0.65);
       rowEl.classList.add("is-swiping");
       rowEl.classList.toggle("swipe-armed", dx >= 48);
-      bubble.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0)`;
+      bubble.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0) rotate(${tiltDeg.toFixed(2)}deg)`;
       hint.style.opacity = Math.min(1, dx / 44).toFixed(2);
       hint.style.transform = `translateY(-50%) scale(${(0.78 + Math.min(0.28, dx / 180)).toFixed(2)})`;
     });
@@ -474,14 +497,15 @@
       dragging = false;
       const armed = dx >= 48;
       rowEl.classList.remove("is-swiping", "swipe-armed");
-      bubble.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+      bubble.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
       bubble.style.transform = "";
       hint.style.opacity = "0";
       setTimeout(() => {
         bubble.style.transition = "";
-      }, 250);
+      }, 290);
       if (armed) onTrigger();
       dx = 0;
+      tiltDeg = 0;
     };
 
     rowEl.addEventListener("pointerup", endSwipe);
@@ -658,7 +682,7 @@
     });
   }
 
-  // 05. Magnetic Buttons (Strictly gated to fine-pointer desktop, disabled in Big-Tap / reduced-motion)
+  // 03. Magnetic Buttons (Button leans toward cursor; inner label leans further — gated to fine pointer)
   function isFinePointer() {
     return Boolean(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
   }
@@ -668,19 +692,145 @@
     rootEl.querySelectorAll(".craft-magnetic").forEach((btn) => {
       if (btn.dataset.craftMagBound === "1") return;
       btn.dataset.craftMagBound = "1";
+      if (!btn.querySelector(".craft-mag-label") && !btn.querySelector("input, select")) {
+        const span = document.createElement("span");
+        span.className = "craft-mag-label";
+        while (btn.firstChild) span.appendChild(btn.firstChild);
+        btn.appendChild(span);
+      }
+      const labelEl = btn.querySelector(".craft-mag-label");
       btn.addEventListener("pointermove", (e) => {
         if (isReducedMotion()) {
           btn.style.transform = "";
+          if (labelEl) labelEl.style.transform = "";
           return;
         }
         const r = btn.getBoundingClientRect();
         if (!r.width || !r.height) return;
-        const dx = ((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * 3.0;
-        const dy = ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * 2.5;
+        const nx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+        const ny = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+        const dx = nx * 2.8;
+        const dy = ny * 2.2;
         btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+        if (labelEl) {
+          labelEl.style.transform = `translate3d(${(nx * 2.2).toFixed(1)}px, ${(ny * 1.6).toFixed(1)}px, 0)`;
+        }
       });
       btn.addEventListener("pointerleave", () => {
         btn.style.transform = "";
+        if (labelEl) labelEl.style.transform = "";
+      });
+    });
+  }
+
+  // 09b. Velocity Tilt helper for horizontal swipe/drag cards
+  function bindVelocityTilt(el, maxDeg = 4.2) {
+    if (!el || el.dataset.craftVelTilt === "1") return;
+    el.dataset.craftVelTilt = "1";
+    let dragging = false;
+    let lastX = 0;
+    let lastT = 0;
+    let angle = 0;
+    el.addEventListener("pointerdown", (ev) => {
+      if (isReducedMotion() || (ev.button !== undefined && ev.button !== 0)) return;
+      if (ev.target?.closest?.("button, a, input, textarea, select")) return;
+      dragging = true;
+      lastX = ev.clientX;
+      lastT = performance.now();
+      angle = 0;
+      el.style.transition = "none";
+    });
+    el.addEventListener("pointermove", (ev) => {
+      if (!dragging) return;
+      const now = performance.now();
+      const dt = Math.max(8, now - lastT);
+      const vx = (ev.clientX - lastX) / dt;
+      lastX = ev.clientX;
+      lastT = now;
+      angle = Math.max(-maxDeg, Math.min(maxDeg, angle * 0.5 + vx * 2.4));
+      el.style.transform = `rotate(${angle.toFixed(2)}deg)`;
+    });
+    const resetTilt = () => {
+      if (!dragging) return;
+      dragging = false;
+      el.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+      el.style.transform = "";
+    };
+    el.addEventListener("pointerup", resetTilt);
+    el.addEventListener("pointercancel", resetTilt);
+  }
+
+  // Clinical Rating Meanings: give every numeric slider score an immediate plain-English anchor
+  function formatRatingMeaning(kind, rawValue) {
+    const val = Number(rawValue);
+    if (!Number.isFinite(val)) return String(rawValue);
+    if (kind === "energy") {
+      if (val <= 3) return `${val} · Low`;
+      if (val <= 6) return `${val} · Steady`;
+      return `${val} · Good`;
+    }
+    if (kind === "distress") {
+      if (val === 0) return "0 · Calm";
+      if (val <= 3) return `${val} · Mild`;
+      if (val <= 6) return `${val} · Moderate`;
+      return `${val} · High (MD alert)`;
+    }
+    if (kind === "neuro") {
+      if (val === 0) return "0 · None";
+      if (val <= 3) return `${val} · Mild tingling`;
+      if (val <= 6) return `${val} · Moderate`;
+      return `${val} · Severe`;
+    }
+    // pain, nausea, severity (0-10 or 1-10)
+    if (val === 0) return "0 · None";
+    if (val <= 3) return `${val} · Mild`;
+    if (val <= 6) return `${val} · Moderate`;
+    return `${val} · Severe`;
+  }
+
+  // Show character limits BEFORE users start typing on clinical & patient fields
+  function initCharLimits(rootEl = document) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    rootEl.querySelectorAll("input[maxlength], textarea[maxlength]").forEach((el) => {
+      const maxLen = parseInt(el.getAttribute("maxlength") || "0", 10);
+      if (!maxLen || (maxLen < 120 && el.dataset.charLimit !== "1")) return;
+      if (el.dataset.craftLimitBound === "1") return;
+      el.dataset.craftLimitBound = "1";
+      const counter = document.createElement("div");
+      counter.className = "ux-char-limit";
+      counter.setAttribute("aria-live", "polite");
+      const update = () => {
+        const len = (el.value || "").length;
+        counter.textContent = `${len} / ${maxLen} characters max`;
+        counter.classList.toggle("is-warn", len >= maxLen * 0.85 && len < maxLen);
+        counter.classList.toggle("is-full", len >= maxLen);
+      };
+      el.addEventListener("input", update);
+      update();
+      el.insertAdjacentElement("afterend", counter);
+    });
+  }
+
+  // Clear ON/OFF state badges next to every squash toggle switch
+  function bindToggleStates(rootEl = document) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    rootEl.querySelectorAll('input[type="checkbox"].craft-switch, .toggle-row input[type="checkbox"]').forEach((chk) => {
+      if (chk.dataset.craftToggleStateBound === "1") {
+        const existing = chk.previousElementSibling;
+        if (existing?.classList?.contains("craft-toggle-badge")) {
+          existing.textContent = chk.checked ? "ON" : "OFF";
+          existing.classList.toggle("is-on", chk.checked);
+        }
+        return;
+      }
+      chk.dataset.craftToggleStateBound = "1";
+      const badge = document.createElement("span");
+      badge.className = `craft-toggle-badge${chk.checked ? " is-on" : ""}`;
+      badge.textContent = chk.checked ? "ON" : "OFF";
+      chk.parentNode?.insertBefore(badge, chk);
+      chk.addEventListener("change", () => {
+        badge.textContent = chk.checked ? "ON" : "OFF";
+        badge.classList.toggle("is-on", chk.checked);
       });
     });
   }
@@ -1213,6 +1363,10 @@
         const isHidden = backdrop.classList.contains("hidden");
         if (wasHidden && !isHidden) {
           applyOriginPop(card, lastAnchor);
+          setTimeout(() => {
+            initCharLimits(card);
+            bindToggleStates(card);
+          }, 0);
         }
         wasHidden = isHidden;
       });
@@ -1262,5 +1416,9 @@
     flashChange,
     initTooltipDelayGroups,
     bindSpringBackSheet,
+    bindVelocityTilt,
+    formatRatingMeaning,
+    initCharLimits,
+    bindToggleStates,
   };
 })(window.LanApp = window.LanApp || {});

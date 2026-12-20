@@ -733,6 +733,7 @@ window.LanApp = window.LanApp || {};
     ns.craft?.playFlip?.("adm-roster", hudEl.querySelector(".clin-roster-list"));
     ns.craft?.animateCounters?.(hudEl);
     ns.craft?.bindMagneticButtons?.(hudEl);
+    ns.craft?.initCharLimits?.(hudEl);
 
     hudEl.querySelectorAll(".adm-sync-meds-btn").forEach((b) => {
       b.addEventListener("click", async () => {

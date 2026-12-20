@@ -704,7 +704,7 @@ window.LanApp = window.LanApp || {};
                 <div class="flag-chips" id="bm3d-dur-chips">
                   ${DURATIONS.map(([k, lbl]) => `<button type="button" class="flag-chip ${k === selectedDuration ? "selected" : ""}" data-dur="${k}">${lbl}</button>`).join("")}
                 </div>
-                <input id="bm3d-note" class="input" maxlength="300" placeholder="Optional note (e.g. worse when touching cold items)" />
+                <input id="bm3d-note" class="input" maxlength="300" data-char-limit="1" placeholder="Optional note (e.g. worse when touching cold items)" />
                 <button type="button" id="bm3d-save-btn" class="btn btn-primary btn-full">Save 3D Symptom Pin</button>
               </div>
             </div>`
@@ -1679,8 +1679,13 @@ window.LanApp = window.LanApp || {};
     const sevSlider = container.querySelector("#bm3d-sev");
     const sevVal = container.querySelector("#bm3d-sev-v");
     if (sevSlider && sevVal) {
-      sevSlider.oninput = () => (sevVal.textContent = sevSlider.value);
+      const syncSev = () => {
+        sevVal.textContent = ns.craft?.formatRatingMeaning?.("severity", sevSlider.value) || sevSlider.value;
+      };
+      syncSev();
+      sevSlider.oninput = syncSev;
     }
+    ns.craft?.initCharLimits?.(container);
 
     container.querySelectorAll("#bm3d-sens-chips .flag-chip").forEach((b) => {
       b.addEventListener("click", () => {

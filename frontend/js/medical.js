@@ -1708,16 +1708,22 @@ window.LanApp = window.LanApp || {};
       renderTodayHud(circle);
     });
 
-    // Guided Step listeners
+    // Guided Step listeners with plain-English clinical rating meanings
     [
-      ["g-energy", "g-energy-v"],
-      ["g-pain", "g-pain-v"],
-      ["g-nausea", "g-nausea-v"],
-      ["g-neuro", "g-neuro-v"],
-    ].forEach(([i, o]) => {
+      ["g-energy", "g-energy-v", "energy"],
+      ["g-pain", "g-pain-v", "pain"],
+      ["g-nausea", "g-nausea-v", "nausea"],
+      ["g-neuro", "g-neuro-v", "neuro"],
+    ].forEach(([i, o, kind]) => {
       const inp = document.getElementById(i);
       const out = document.getElementById(o);
-      if (inp && out) inp.addEventListener("input", () => (out.textContent = inp.value));
+      if (inp && out) {
+        const sync = () => {
+          out.textContent = ns.craft?.formatRatingMeaning?.(kind, inp.value) || inp.value;
+        };
+        sync();
+        inp.addEventListener("input", sync);
+      }
     });
     document.querySelectorAll(".g-nut-opt").forEach((b) => {
       b.addEventListener("click", () => {
@@ -1936,16 +1942,25 @@ window.LanApp = window.LanApp || {};
     }
 
     [
-      ["dc-energy", "dc-energy-v"],
-      ["dc-pain", "dc-pain-v"],
-      ["dc-nausea", "dc-nausea-v"],
-      ["dc-neuro", "dc-neuro-v"],
-      ["dc-distress", "dc-distress-v"],
-    ].forEach(([i, o]) => {
+      ["dc-energy", "dc-energy-v", "energy"],
+      ["dc-pain", "dc-pain-v", "pain"],
+      ["dc-nausea", "dc-nausea-v", "nausea"],
+      ["dc-neuro", "dc-neuro-v", "neuro"],
+      ["dc-distress", "dc-distress-v", "distress"],
+    ].forEach(([i, o, kind]) => {
       const inp = document.getElementById(i);
       const out = document.getElementById(o);
-      if (inp && out) inp.addEventListener("input", () => (out.textContent = inp.value));
+      if (inp && out) {
+        const sync = () => {
+          out.textContent = ns.craft?.formatRatingMeaning?.(kind, inp.value) || inp.value;
+        };
+        sync();
+        inp.addEventListener("input", sync);
+      }
     });
+    const todayRootEl = document.getElementById("medical-hud-view") || document;
+    ns.craft?.initCharLimits?.(todayRootEl);
+    ns.craft?.bindMagneticButtons?.(todayRootEl);
 
     document.querySelectorAll("#dc-flags .flag-chip, #dc-distress-factors .distress-chip").forEach((b) => {
       b.addEventListener("click", () => b.classList.toggle("selected"));
@@ -2962,7 +2977,11 @@ window.LanApp = window.LanApp || {};
         <div style="font-size:0.78rem;color:var(--text-muted);">Medical metadata, team additions, and privacy consents are managed by the patient or assigned clinician.</div>
       </div>`}
       ${isPatient ? `
-      <div style="display:flex;flex-direction:column;gap:6px;margin:10px 0;">
+      <div class="ux-settings-group">
+        <div class="ux-settings-group-hdr">
+          <strong>Privacy &amp; Role Visibility</strong>
+          <span>Saved automatically · logged to PHI audit</span>
+        </div>
         <label class="toggle-row"><span>Caregivers can view lab reports</span><input class="cc-consent craft-switch" data-key="caregiver_reports" type="checkbox" ${circle.consent_settings.caregiver_reports ? "checked" : ""} /></label>
         <label class="toggle-row"><span>Caregivers can view symptom logs</span><input class="cc-consent craft-switch" data-key="caregiver_symptoms" type="checkbox" ${circle.consent_settings.caregiver_symptoms ? "checked" : ""} /></label>
         <label class="toggle-row"><span>Caregivers receive medication alerts</span><input class="cc-consent craft-switch" data-key="caregiver_meds" type="checkbox" ${circle.consent_settings.caregiver_meds ? "checked" : ""} /></label>
@@ -2974,6 +2993,8 @@ window.LanApp = window.LanApp || {};
       </div>
     `;
     backdrop.classList.remove("hidden");
+    ns.craft?.bindToggleStates?.(card);
+    ns.craft?.initCharLimits?.(card);
     document.getElementById("team-close").onclick = () => backdrop.classList.add("hidden");
     const userSel = document.getElementById("cc-add-user");
     const roleSel = document.getElementById("cc-add-role");
@@ -2985,9 +3006,10 @@ window.LanApp = window.LanApp || {};
       syncRole();
       userSel.addEventListener("change", syncRole);
     }
-    document.getElementById("cc-save-meta")?.addEventListener("click", async () => {
+    const saveMetaBtn = document.getElementById("cc-save-meta");
+    saveMetaBtn?.addEventListener("click", async () => {
       const allergies = (document.getElementById("cc-allergies").value || "").split(",").map((s) => s.trim()).filter(Boolean);
-      try {
+      const runSaveMeta = async () => {
         await ns.api.patch(`/api/care-circles/${circle.id}`, {
           cancer_type: document.getElementById("cc-cancer-type").value.trim() || null,
           allergies,
@@ -2996,6 +3018,13 @@ window.LanApp = window.LanApp || {};
         });
         ns.notify.toast("Care Circle profile updated", "success");
         refreshHud();
+      };
+      try {
+        if (ns.craft?.withButtonProgress) {
+          await ns.craft.withButtonProgress(saveMetaBtn, runSaveMeta, { loadingLabel: "Saving…", doneLabel: "Saved" });
+        } else {
+          await runSaveMeta();
+        }
       } catch (err) {
         ns.notify.toast(err.message, "error");
       }
