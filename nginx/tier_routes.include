@@ -1,0 +1,130 @@
+# Tier 4 (LOW): Static UI, Sculpted 3D GLB Models & Zero-Secret Assets served directly from Nginx
+location = / {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+    add_header Pragma "no-cache" always;
+    try_files /index.html =404;
+}
+
+location = /login {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+    add_header Pragma "no-cache" always;
+    try_files /login.html =404;
+}
+
+location = /login.html {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+    add_header Pragma "no-cache" always;
+    try_files /login.html =404;
+}
+
+location = /welcome {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+    add_header Pragma "no-cache" always;
+    try_files /welcome.html =404;
+}
+
+location = /welcome.html {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+    add_header Pragma "no-cache" always;
+    try_files /welcome.html =404;
+}
+
+location ~ ^/(css|js)/ {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+    add_header Pragma "no-cache" always;
+}
+
+location ~ ^/(static|assets)/ {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "public, max-age=604800" always;
+}
+
+# Zero-Trust Gateway Block: never expose internal service-to-service APIs externally
+location ^~ /internal/ {
+    return 403;
+}
+
+# WebSocket Hub (Tier 3 MEDIUM: ops-chat :9003)
+location /ws {
+    proxy_pass http://ops-chat:9003/ws;
+    include /etc/nginx/proxy_params.include;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+}
+
+# Tier 1 (CRITICAL: phi-vault :9001) — Identity, Encrypted Vault Reports, Attachments, Consent & PHI Audit
+location ~ ^/api/(auth|users|reports|attachments|help-requests)(/|$) {
+    proxy_pass http://phi-vault:9001;
+    include /etc/nginx/proxy_params.include;
+}
+
+location = /api/rtc-config {
+    proxy_pass http://phi-vault:9001;
+    include /etc/nginx/proxy_params.include;
+}
+
+location = /api/health {
+    proxy_pass http://phi-vault:9001;
+    include /etc/nginx/proxy_params.include;
+}
+
+location = /api/architecture/tiers {
+    proxy_pass http://phi-vault:9001;
+    include /etc/nginx/proxy_params.include;
+}
+
+location ~ ^/api/care-circles/?$ {
+    proxy_pass http://phi-vault:9001;
+    include /etc/nginx/proxy_params.include;
+}
+
+location ~ ^/api/care-circles/(me|peer-buddies|peer-buddy)(/.*)?$ {
+    proxy_pass http://phi-vault:9001;
+    include /etc/nginx/proxy_params.include;
+}
+
+location ~ ^/api/care-circles/[^/]+/?$ {
+    proxy_pass http://phi-vault:9001;
+    include /etc/nginx/proxy_params.include;
+}
+
+location ~ ^/api/care-circles/[^/]+/(reports|members|consent|status|onboarding|help-requests|audit-logs)(/.*)?$ {
+    proxy_pass http://phi-vault:9001;
+    include /etc/nginx/proxy_params.include;
+}
+
+# Tier 3 explicit overrides on /api/clinician/* calendar/availability (ops-chat :9003) BEFORE general clinician routing
+location ~ ^/api/clinician/(calendar|availability|schedule)/?$ {
+    proxy_pass http://ops-chat:9003;
+    include /etc/nginx/proxy_params.include;
+}
+
+# Tier 2 (HIGH: clinical-ai :9002) — Clinician Desk, Symptoms, 3D Pain Pins, SOS Alerts & PII-Scrubbed OncoGuide AI
+location ~ ^/api/(clinician|symptoms|sos|alerts|agent|pain-pins|surveillance)(/|$) {
+    proxy_pass http://clinical-ai:9002;
+    include /etc/nginx/proxy_params.include;
+}
+
+location = /api/triage-alerts {
+    proxy_pass http://clinical-ai:9002;
+    include /etc/nginx/proxy_params.include;
+}
+
+location ~ ^/api/care-circles/[^/]+/(symptoms|pain-pins|photos|surveillance)(/.*)?$ {
+    proxy_pass http://clinical-ai:9002;
+    include /etc/nginx/proxy_params.include;
+}
+
+# Tier 3 (MEDIUM: ops-chat :9003) — Smart Calendar, Hospital Ops, Admin Intake, Treatments & Care Rooms
+location /api/ {
+    proxy_pass http://ops-chat:9003;
+    include /etc/nginx/proxy_params.include;
+}

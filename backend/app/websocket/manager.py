@@ -91,8 +91,18 @@ class WebSocketManager:
             logger.debug("Removing stale WebSocket connection %s for user %s", entry.connection_id, entry.user_id)
             return False
 
-    async def send_to_user(self, user_id: str, event: str, data: dict[str, Any]) -> None:
-        """Send an event to all active devices/tabs of a single user."""
+    async def send_to_user(
+        self, user_id: str, event: str, data: dict[str, Any], *, _skip_remote_bridge: bool = False
+    ) -> None:
+        """Send an event to all active devices/tabs of a single user (and relay via REST in split-tier mode)."""
+        if not _skip_remote_bridge:
+            from backend.app.config import get_settings
+            from backend.app.services.service_client import InternalServiceClient
+
+            settings = get_settings()
+            if settings.ops_chat_url.strip() and settings.service_tier in ("critical", "high"):
+                await InternalServiceClient(settings).dispatch_ws_events([user_id], event, data)
+
         async with self._lock:
             entries = list(self._connections.get(user_id, {}).values())
         if not entries:
@@ -127,7 +137,14 @@ class WebSocketManager:
         targets = {uid for uid in user_ids if uid != exclude_user_id}
         if not targets:
             return
-        await asyncio.gather(*(self.send_to_user(uid, event, data) for uid in targets))
+        from backend.app.config import get_settings
+        from backend.app.services.service_client import InternalServiceClient
+
+        settings = get_settings()
+        if settings.ops_chat_url.strip() and settings.service_tier in ("critical", "high"):
+            await InternalServiceClient(settings).dispatch_ws_events(targets, event, data)
+            return
+        await asyncio.gather(*(self.send_to_user(uid, event, data, _skip_remote_bridge=True) for uid in targets))
 
     async def broadcast_presence(self, user_id: str, is_online: bool, last_seen: datetime) -> None:
         """Broadcast user.online or user.offline to all connected users."""

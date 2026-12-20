@@ -3,7 +3,7 @@
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 
 from backend.app.dependencies import get_current_user, rate_limit
 from backend.app.models.user import User
@@ -40,16 +40,10 @@ async def download_attachment(
     attachment_id: str,
     download: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
-) -> FileResponse:
-    att, disk_path = await AttachmentService().authorize_and_get(attachment_id, current_user)
-    disposition_type = "attachment" if download else "inline"
-    return FileResponse(
-        path=str(disk_path),
-        media_type=att.mime_type,
-        filename=att.original_filename,
-        content_disposition_type=disposition_type,
-        headers={"X-Content-Type-Options": "nosniff"},
-    )
+) -> Response:
+    service = AttachmentService()
+    att, disk_path = await service.authorize_and_get(attachment_id, current_user)
+    return service.build_decrypted_download_response(att, disk_path, download=download)
 
 
 @router.delete("/{attachment_id}")

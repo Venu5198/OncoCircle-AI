@@ -75,6 +75,23 @@ class Settings(BaseSettings):
     rtc_turn_username: str = ""
     rtc_turn_credential: str = ""
 
+    # 4-Tier Security Microservice Topology (all | critical | high | medium)
+    service_tier: str = "all"
+    phi_encryption_key: str = ""
+    phi_vault_url: str = ""
+    clinical_ai_url: str = ""
+    ops_chat_url: str = ""
+    internal_service_token: str = ""
+
+    @property
+    def resolved_internal_service_token(self) -> str:
+        """Return explicit internal service token or deterministic HMAC secret derived from SECRET_KEY."""
+        import hashlib
+
+        if self.internal_service_token.strip():
+            return self.internal_service_token.strip()
+        return hashlib.sha256(f"onco-internal:{self.secret_key}".encode("utf-8")).hexdigest()
+
     @property
     def resolved_storage_path(self) -> Path:
         """Resolve storage directory relative to the project root."""

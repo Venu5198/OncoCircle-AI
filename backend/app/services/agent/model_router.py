@@ -7,6 +7,7 @@ from typing import Any, Optional
 import httpx
 
 from backend.app.config import get_settings
+from backend.app.services.crypto_service import scrub_pii_for_ai
 
 logger = logging.getLogger(__name__)
 
@@ -61,11 +62,19 @@ class ModelRouter:
             model = preferred_model or self.settings.grok_model
             if "groq.com" in base_url and model.startswith("grok-"):
                 model = self.settings.grok_model
+            scrubbed_messages: list[dict[str, Any]] = []
+            for m in messages:
+                content = m.get("content")
+                if isinstance(content, str):
+                    clean_txt, _ = scrub_pii_for_ai(content)
+                    scrubbed_messages.append({**m, "content": clean_txt})
+                else:
+                    scrubbed_messages.append(m)
             return await self._call_openai_compatible(
                 base_url=base_url,
                 api_key=api_key,
                 model=model,
-                messages=messages,
+                messages=scrubbed_messages,
                 tools=tools,
             )
 

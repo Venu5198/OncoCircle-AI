@@ -23,6 +23,7 @@ from backend.app.api import (
     clinician,
     conversations,
     hospital_ops,
+    internal,
     messages,
     reactions,
     reports,
@@ -137,19 +138,23 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     logger.info("Connected to MongoDB database '%s'", settings.mongodb_database)
 
     stop_event = asyncio.Event()
-    cleanup_task = asyncio.create_task(
-        _expiration_cleanup_loop(stop_event, settings.expiration_cleanup_interval_seconds)
-    )
-    reminder_task = asyncio.create_task(
-        _reminder_worker_loop(stop_event, settings.task_check_interval_seconds)
-    )
-    scheduler_task = asyncio.create_task(_scheduled_messages_loop(stop_event, 5))
-    med_task = asyncio.create_task(_medication_worker_loop(stop_event, 15))
+    tier = (settings.service_tier or "all").lower().strip()
+    bg_tasks: list[asyncio.Task[None]] = []
+    if tier in ("all", "medium"):
+        bg_tasks.extend(
+            [
+                asyncio.create_task(_expiration_cleanup_loop(stop_event, settings.expiration_cleanup_interval_seconds)),
+                asyncio.create_task(_scheduled_messages_loop(stop_event, 5)),
+                asyncio.create_task(_medication_worker_loop(stop_event, 15)),
+            ]
+        )
+    if tier in ("all", "high"):
+        bg_tasks.append(asyncio.create_task(_reminder_worker_loop(stop_event, settings.task_check_interval_seconds)))
     try:
         yield
     finally:
         stop_event.set()
-        for bg in (cleanup_task, reminder_task, scheduler_task, med_task):
+        for bg in bg_tasks:
             bg.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await bg
@@ -157,10 +162,15 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         logger.info("Shutdown complete")
 
 
-def create_app() -> FastAPI:
-    """Create and configure the FastAPI application instance."""
+def create_app(service_tier: str | None = None) -> FastAPI:
+    """Create and configure the FastAPI application instance (monolith or sensitivity tier)."""
     settings = get_settings()
-    app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
+    tier = (service_tier or settings.service_tier or "all").lower().strip()
+    if tier not in ("all", "critical", "high", "medium"):
+        tier = "all"
+
+    app = FastAPI(title=f"{settings.app_name} [{tier.upper()}]", version="1.0.0", lifespan=lifespan)
+    app.state.service_tier = tier
     app.add_middleware(GZipMiddleware, minimum_size=500)
 
     origins = settings.cors_origin_list
@@ -184,61 +194,71 @@ def create_app() -> FastAPI:
             response.headers.setdefault("Cache-Control", "public, max-age=604800")
         return response
 
-    # API routers (register search & starred before /{message_id} dynamic routes!)
-    app.include_router(auth.router)
-    app.include_router(users.router)
-    app.include_router(conversations.router)
-    app.include_router(search.router)
-    app.include_router(messages.router)
-    app.include_router(reactions.router)
-    app.include_router(attachments.router)
-    app.include_router(agent.router)
-    app.include_router(care_circles.router)
-    app.include_router(symptoms.router)
-    app.include_router(sos.router)
-    app.include_router(treatments.router)
-    app.include_router(reports.router)
-    app.include_router(activities.router)
-    app.include_router(care_pack.router)
-    app.include_router(clinician.router)
-    app.include_router(clinician.extensions_router)
-    app.include_router(hospital_ops.router)
-    app.include_router(admin.router)
+    # API routers mounted by sensitivity tier (Critical / High / Medium / All)
+    app.include_router(internal.router)
+    if tier in ("all", "critical"):
+        app.include_router(auth.router)
+        app.include_router(users.router)
+        app.include_router(reports.router)
+        app.include_router(attachments.router)
+        app.include_router(care_circles.router)
+
+    if tier in ("all", "high"):
+        app.include_router(clinician.router)
+        app.include_router(clinician.extensions_router)
+        app.include_router(symptoms.router)
+        app.include_router(sos.router)
+        app.include_router(agent.router)
+
+    if tier in ("all", "medium"):
+        app.include_router(treatments.router)
+        app.include_router(activities.router)
+        app.include_router(care_pack.router)
+        app.include_router(hospital_ops.router)
+        app.include_router(admin.router)
+        app.include_router(conversations.router)
+        app.include_router(search.router)
+        app.include_router(messages.router)
+        app.include_router(reactions.router)
 
     @app.get("/api/health", tags=["health"])
     async def health_check() -> dict[str, object]:
         mongo_ok = await db_manager.ping()
         return {
             "status": "ok" if mongo_ok else "degraded",
+            "service_tier": tier,
+            "encryption_at_rest": "AES-256-GCM",
             "mongodb": "connected" if mongo_ok else "disconnected",
             "active_ws_connections": ws_manager.connection_count(),
             "online_users": len(ws_manager.online_user_ids()),
         }
 
-    @app.websocket("/ws")
-    async def websocket_endpoint(websocket: WebSocket) -> None:
-        await handle_websocket_connection(websocket)
+    if tier in ("all", "medium"):
+        @app.websocket("/ws")
+        async def websocket_endpoint(websocket: WebSocket) -> None:
+            await handle_websocket_connection(websocket)
 
-    frontend_dir = settings.frontend_dir
-    if frontend_dir.is_dir():
-        for subdir in ("css", "js", "assets", "static"):
-            subpath = frontend_dir / subdir
-            if subpath.is_dir():
-                app.mount(f"/{subdir}", StaticFiles(directory=str(subpath)), name=f"frontend_{subdir}")
+    if tier == "all":
+        frontend_dir = settings.frontend_dir
+        if frontend_dir.is_dir():
+            for subdir in ("css", "js", "assets", "static"):
+                subpath = frontend_dir / subdir
+                if subpath.is_dir():
+                    app.mount(f"/{subdir}", StaticFiles(directory=str(subpath)), name=f"frontend_{subdir}")
 
-        @app.get("/", include_in_schema=False)
-        async def serve_index() -> FileResponse:
-            return FileResponse(str(frontend_dir / "index.html"))
+            @app.get("/", include_in_schema=False)
+            async def serve_index() -> FileResponse:
+                return FileResponse(str(frontend_dir / "index.html"))
 
-        @app.get("/login", include_in_schema=False)
-        @app.get("/login.html", include_in_schema=False)
-        async def serve_login() -> FileResponse:
-            return FileResponse(str(frontend_dir / "login.html"))
+            @app.get("/login", include_in_schema=False)
+            @app.get("/login.html", include_in_schema=False)
+            async def serve_login() -> FileResponse:
+                return FileResponse(str(frontend_dir / "login.html"))
 
-        @app.get("/welcome", include_in_schema=False)
-        @app.get("/welcome.html", include_in_schema=False)
-        async def serve_welcome() -> FileResponse:
-            return FileResponse(str(frontend_dir / "welcome.html"))
+            @app.get("/welcome", include_in_schema=False)
+            @app.get("/welcome.html", include_in_schema=False)
+            async def serve_welcome() -> FileResponse:
+                return FileResponse(str(frontend_dir / "welcome.html"))
 
     return app
 

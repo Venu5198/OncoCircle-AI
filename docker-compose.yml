@@ -13,12 +13,13 @@ services:
       timeout: 5s
       retries: 5
 
-  backend:
+  # Tier 1 — CRITICAL: Identity, Auth, Consent, PHI Audit Logs & AES-256-GCM Encrypted Vault (:9001)
+  phi-vault:
     build:
       context: .
       dockerfile: Dockerfile
     image: lan-messenger-backend:latest
-    container_name: lan-messenger-backend
+    container_name: oncocircle-phi-vault
     restart: unless-stopped
     depends_on:
       mongodb:
@@ -29,19 +30,89 @@ services:
     environment:
       MONGODB_URL: mongodb://mongodb:27017
       STORAGE_PATH: /app/storage
+      SERVICE_TIER: critical
+      OPS_CHAT_URL: http://ops-chat:9003
       HOST: 0.0.0.0
-      PORT: "8000"
+      PORT: "9001"
+    command: ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "9001", "--workers", "1"]
     ports:
-      - "8000:8000"
+      - "9001:9001"
     volumes:
       - ./storage:/app/storage
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9001/api/health', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 15s
 
+  # Tier 2 — HIGH: Clinician Desk, Triage Red-Flag Engine, 3D Pain Pins, SOS & PII-Scrubbed OncoGuide AI (:9002)
+  clinical-ai:
+    image: lan-messenger-backend:latest
+    container_name: oncocircle-clinical-ai
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      phi-vault:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MONGODB_URL: mongodb://mongodb:27017
+      STORAGE_PATH: /app/storage
+      SERVICE_TIER: high
+      PHI_VAULT_URL: http://phi-vault:9001
+      OPS_CHAT_URL: http://ops-chat:9003
+      HOST: 0.0.0.0
+      PORT: "9002"
+    command: ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "9002", "--workers", "1"]
+    ports:
+      - "9002:9002"
+    volumes:
+      - ./storage:/app/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9002/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # Tier 3 — MEDIUM: Smart Calendar, Hospital Ops, Admin Intake & Real-Time Care Rooms / WebSocket Hub (:9003)
+  ops-chat:
+    image: lan-messenger-backend:latest
+    container_name: oncocircle-ops-chat
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      phi-vault:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MONGODB_URL: mongodb://mongodb:27017
+      STORAGE_PATH: /app/storage
+      SERVICE_TIER: medium
+      PHI_VAULT_URL: http://phi-vault:9001
+      CLINICAL_AI_URL: http://clinical-ai:9002
+      HOST: 0.0.0.0
+      PORT: "9003"
+    command: ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "9003", "--workers", "1"]
+    ports:
+      - "9003:9003"
+    volumes:
+      - ./storage:/app/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9003/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # Tier 4 — LOW: Zero-Secret Static Frontend + 3D Anatomy Assets + Tier Reverse-Proxy Gateway (:8000-8005, :8443)
   https-proxy:
     build:
       context: .
@@ -50,7 +121,11 @@ services:
     container_name: lan-messenger-https
     restart: unless-stopped
     depends_on:
-      backend:
+      phi-vault:
+        condition: service_healthy
+      clinical-ai:
+        condition: service_healthy
+      ops-chat:
         condition: service_healthy
     env_file:
       - path: .env
@@ -58,6 +133,7 @@ services:
     environment:
       LAN_IP: ${LAN_IP:-127.0.0.1}
     ports:
+      - "8000:8000"
       - "8443:8443"
       - "8001:8001"
       - "8002:8002"

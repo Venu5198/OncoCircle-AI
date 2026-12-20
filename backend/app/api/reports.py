@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 
 from backend.app.dependencies import get_current_user, rate_limit
 from backend.app.models.user import User
@@ -60,12 +60,12 @@ async def download_medical_report(
     report_id: str,
     request: Request,
     current_user: User = Depends(get_current_user),
-) -> FileResponse:
+) -> Response:
     ip = request.client.host if request.client else None
-    path, mime, orig_name = await ReportService().get_report_file(
+    raw_bytes, mime, orig_name = await ReportService().get_report_file_bytes(
         current_user, report_id, ip_address=ip
     )
-    return FileResponse(path=str(path), media_type=mime, filename=orig_name)
+    return ReportService.build_download_response(raw_bytes, mime, orig_name)
 
 
 @router.post("/reports/{report_id}/review", response_model=MedicalReportOut)

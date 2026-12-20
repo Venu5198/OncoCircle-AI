@@ -9,12 +9,15 @@ import uuid
 import wave
 from pathlib import Path
 from typing import Literal, Optional
+from urllib.parse import quote
 
 import aiofiles
 from beanie import PydanticObjectId
 from fastapi import HTTPException, UploadFile, status
+from fastapi.responses import Response
 
 from backend.app.config import get_settings
+from backend.app.services.crypto_service import decrypt_bytes, encrypt_bytes
 from backend.app.models.attachment import Attachment
 from backend.app.models.user import User
 from backend.app.repositories.attachment_repository import AttachmentRepository
@@ -139,7 +142,7 @@ class AttachmentService:
     def compute_waveform_peaks(disk_path: Path, mime_type: str, count: int = 28) -> list[float]:
         """Extract normalized amplitude peaks from WAV PCM or smooth byte envelope for compressed audio."""
         try:
-            raw = disk_path.read_bytes()
+            raw = decrypt_bytes(disk_path.read_bytes())
         except Exception:
             return []
         if not raw:
@@ -246,40 +249,39 @@ class AttachmentService:
         relative_path = f"{subdir}/{stored_filename}"
         disk_path = self.resolve_safe_disk_path(relative_path)
 
+        buf = bytearray()
         total_bytes = 0
         max_bytes = self.settings.max_upload_size
         try:
-            async with aiofiles.open(disk_path, "wb") as out_file:
-                while True:
-                    chunk = await upload.read(_CHUNK_SIZE)
-                    if not chunk:
-                        break
-                    total_bytes += len(chunk)
-                    if total_bytes > max_bytes:
-                        raise HTTPException(
-                            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                            detail=f"File exceeds maximum allowed upload size of {max_bytes} bytes",
-                        )
-                    await out_file.write(chunk)
-        except HTTPException:
-            if disk_path.exists():
-                disk_path.unlink(missing_ok=True)
-            raise
-        except Exception as exc:
-            if disk_path.exists():
-                disk_path.unlink(missing_ok=True)
-            logger.exception("Failed writing uploaded attachment")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to store uploaded file",
-            ) from exc
+            while True:
+                chunk = await upload.read(_CHUNK_SIZE)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=f"File exceeds maximum allowed upload size of {max_bytes} bytes",
+                    )
+                buf.extend(chunk)
         finally:
             await upload.close()
 
         if total_bytes == 0:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty")
+
+        encrypted_blob = encrypt_bytes(bytes(buf), self.settings)
+        try:
+            async with aiofiles.open(disk_path, "wb") as out_file:
+                await out_file.write(encrypted_blob)
+        except Exception as exc:
             if disk_path.exists():
                 disk_path.unlink(missing_ok=True)
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty")
+            logger.exception("Failed writing encrypted attachment")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to store uploaded file",
+            ) from exc
 
         waveform_peaks = self.compute_waveform_peaks(disk_path, mime) if (kind == "voice" or mime.startswith("audio/")) else []
 
@@ -324,6 +326,16 @@ class AttachmentService:
         if not disk_path.is_file():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment file missing on server")
         return att, disk_path
+
+    def build_decrypted_download_response(self, att: Attachment, disk_path: Path, *, download: bool = False) -> Response:
+        raw_plain = decrypt_bytes(disk_path.read_bytes(), self.settings)
+        disp = "attachment" if download else "inline"
+        safe_ascii = re.sub(r'[^A-Za-z0-9._ -]+', "_", att.original_filename or "file").strip() or "file"
+        headers = {
+            "Content-Disposition": f'{disp}; filename="{safe_ascii}"; filename*=UTF-8\'\'{quote(att.original_filename or safe_ascii)}',
+            "X-Content-Type-Options": "nosniff",
+        }
+        return Response(content=raw_plain, media_type=att.mime_type, headers=headers)
 
     async def delete_attachment(self, attachment_id_str: str, current_user: User) -> None:
         att_oid = parse_object_id(attachment_id_str, "attachment_id")

@@ -9,9 +9,12 @@ from typing import Optional
 
 import aiofiles
 from fastapi import HTTPException, UploadFile, status
+from fastapi.responses import Response
 from pypdf import PdfReader
+from urllib.parse import quote
 
 from backend.app.config import get_settings
+from backend.app.services.crypto_service import decrypt_bytes, encrypt_bytes
 from backend.app.models.medical.clinical_note import ClinicalOrder
 from backend.app.models.medical.medical_report import BiomarkerItem, MedicalReport, SuggestedMedicationItem
 from backend.app.models.medical.medication import Medication
@@ -708,29 +711,32 @@ class ReportService:
 
         buf = bytearray()
         try:
-            async with aiofiles.open(disk_path, "wb") as f:
-                while True:
-                    chunk = await upload.read(65536)
-                    if not chunk:
-                        break
-                    if len(buf) + len(chunk) > self.settings.max_upload_size:
-                        raise HTTPException(
-                            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                            detail="Report exceeds max upload size",
-                        )
-                    buf.extend(chunk)
-                    await f.write(chunk)
-        except HTTPException:
-            disk_path.unlink(missing_ok=True)
-            raise
+            while True:
+                chunk = await upload.read(65536)
+                if not chunk:
+                    break
+                if len(buf) + len(chunk) > self.settings.max_upload_size:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail="Report exceeds max upload size",
+                    )
+                buf.extend(chunk)
         finally:
             await upload.close()
 
         if len(buf) == 0:
-            disk_path.unlink(missing_ok=True)
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded report file is empty")
 
-        extracted_text = self.extract_text_from_bytes(bytes(buf), mime)
+        raw_plain = bytes(buf)
+        encrypted_blob = encrypt_bytes(raw_plain, self.settings)
+        try:
+            async with aiofiles.open(disk_path, "wb") as f:
+                await f.write(encrypted_blob)
+        except Exception as exc:
+            disk_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed storing encrypted report") from exc
+
+        extracted_text = self.extract_text_from_bytes(raw_plain, mime)
         if notes and notes.strip():
             clean_notes = notes.strip()[:10000]
             extracted_text = f"{extracted_text}\n{clean_notes}".strip()[:20000]
@@ -868,6 +874,22 @@ class ReportService:
         if not disk_path.is_relative_to(root) or not disk_path.is_file():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report file missing")
         return disk_path, rep.mime_type, rep.original_filename
+
+    async def get_report_file_bytes(
+        self, current_user: User, report_id: str, *, ip_address: Optional[str] = None
+    ) -> tuple[bytes, str, str]:
+        disk_path, mime, orig_name = await self.get_report_file(current_user, report_id, ip_address=ip_address)
+        plain = decrypt_bytes(disk_path.read_bytes(), self.settings)
+        return plain, mime, orig_name
+
+    @staticmethod
+    def build_download_response(content: bytes, mime: str, filename: str) -> Response:
+        safe_ascii = re.sub(r'[^A-Za-z0-9._ -]+', "_", filename or "report.pdf").strip() or "report.pdf"
+        headers = {
+            "Content-Disposition": f'inline; filename="{safe_ascii}"; filename*=UTF-8\'\'{quote(filename or safe_ascii)}',
+            "X-Content-Type-Options": "nosniff",
+        }
+        return Response(content=content, media_type=mime, headers=headers)
 
     async def delete_report(
         self, current_user: User, report_id: str, *, ip_address: Optional[str] = None
