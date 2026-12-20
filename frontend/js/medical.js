@@ -929,7 +929,7 @@ window.LanApp = window.LanApp || {};
             ${a.prep_notes ? `<div style="font-size:0.76rem;color:var(--text-muted);">${highlightClinicalPhrases(a.prep_notes)}</div>` : ""}
             <div style="display:flex;gap:6px;margin-top:2px;flex-wrap:wrap;">
               ${a.status === "scheduled" ? `<button type="button" class="btn btn-primary appt-done-btn" data-id="${a.id}" style="min-height:30px;padding:4px 10px;font-size:0.76rem;">Mark Done</button>` : ""}
-              <button type="button" class="btn btn-secondary appt-del-btn" data-id="${a.id}" style="min-height:30px;padding:4px 10px;font-size:0.76rem;color:var(--danger);">Delete</button>
+              <button type="button" class="btn btn-secondary appt-del-btn" data-id="${a.id}" style="min-height:30px;padding:4px 10px;font-size:0.76rem;color:var(--danger);">Cancel Visit</button>
             </div>
           </div>`;
           })
@@ -1159,9 +1159,60 @@ window.LanApp = window.LanApp || {};
 
       if (!q) return true;
       const bioText = (r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.flag}`).join(" ");
-      const blob = `${r.title} ${r.category} ${r.ai_plain_summary || ""} ${r.extracted_text_preview || ""} ${r.clinician_note || ""} ${bioText}`.toLowerCase();
-      return blob.includes(q);
+      const blob = `${r.title} ${r.category} ${r.ai_plain_summary || ""} ${r.extracted_text_preview || ""} ${r.clinician_note || ""} ${bioText}`;
+      return ns.notify?.fuzzyMatch ? ns.notify.fuzzyMatch(blob, q) : blob.toLowerCase().includes(q);
     });
+  }
+
+  const VAULT_RECENT_KEY = "oncocircle_vault_recent_searches";
+  function getVaultRecentSearches() {
+    try {
+      return JSON.parse(localStorage.getItem(VAULT_RECENT_KEY) || "[]").slice(0, 4);
+    } catch (_) {
+      return [];
+    }
+  }
+  function pushVaultRecentSearch(term) {
+    const clean = String(term || "").trim();
+    if (clean.length < 2) return;
+    try {
+      const next = [clean, ...getVaultRecentSearches().filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, 4);
+      localStorage.setItem(VAULT_RECENT_KEY, JSON.stringify(next));
+    } catch (_) {}
+  }
+
+  function renderVaultSuggestionsHtml() {
+    const recents = getVaultRecentSearches();
+    const popular = ["ANC", "Creatinine", "Pathology", "Hemoglobin"];
+    const merged = [...recents.map((t) => ({ term: t, recent: true })), ...popular.filter((p) => !recents.some((r) => r.toLowerCase() === p.toLowerCase())).map((t) => ({ term: t, recent: false }))].slice(0, 6);
+    const esc = ns.api.escapeHtml;
+    return `<div class="recent-chips-row ux-vault-suggestions" aria-label="Recent and popular vault searches">
+      <span style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">Suggestions:</span>
+      ${merged.map((m) => `<button type="button" class="recent-chip vault-suggest-chip" data-q="${esc(m.term)}">${m.recent ? "↺ " : ""}${esc(m.term)}</button>`).join("")}
+    </div>`;
+  }
+
+  function renderActiveVaultFilterChipsHtml() {
+    const esc = ns.api.escapeHtml;
+    const labels = {
+      flagged: "Flagged",
+      unreviewed: "Pending Review",
+      cbc: "CBC",
+      cmp: "CMP",
+      pathology: "Pathology",
+      imaging: "Imaging",
+      discharge: "Discharge",
+      prescription: "Rx",
+    };
+    const chips = [];
+    if (vaultFilter !== "all") {
+      chips.push(`<button type="button" class="ux-active-chip" data-clear="filter">Filter: ${esc(labels[vaultFilter] || vaultFilter)} <span aria-hidden="true">×</span></button>`);
+    }
+    if (vaultQuery.trim()) {
+      chips.push(`<button type="button" class="ux-active-chip" data-clear="query">Search: “${esc(vaultQuery.trim())}” <span aria-hidden="true">×</span></button>`);
+    }
+    if (!chips.length) return "";
+    return `<div class="ux-active-filters" aria-label="Active report filters">${chips.join("")}<button type="button" class="ux-active-clear-all" data-clear="all">Clear all</button></div>`;
   }
 
   function renderReportCardsHtml(reports, circle) {
@@ -1215,7 +1266,7 @@ window.LanApp = window.LanApp || {};
                     : ""
                 }
                 <button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download</button>
-                ${canDeleteRep ? `<button type="button" class="btn btn-secondary report-del-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:var(--danger);">Delete</button>` : ""}
+                ${canDeleteRep ? `<button type="button" class="btn btn-secondary report-del-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:var(--danger);">Delete Report</button>` : ""}
               </div>`
               }
             </div>
@@ -1404,6 +1455,8 @@ window.LanApp = window.LanApp || {};
             <input id="vault-search-input" class="input craft-search-input" type="search" value="${esc(vaultQuery)}" placeholder="Search title, marker..." aria-label="Search health reports" />
           </div>
         </div>
+        <div id="vault-suggestions-host">${renderVaultSuggestionsHtml()}</div>
+        <div id="vault-active-chips-host">${renderActiveVaultFilterChipsHtml()}</div>
       </div>`
         : "";
 
@@ -2146,16 +2199,53 @@ window.LanApp = window.LanApp || {};
       }
       ns.craft?.captureFlip?.("vault-reports", listEl);
       listEl.innerHTML = renderReportCardsHtml(filterVaultReports(hudState.reports || []), circle);
+      const activeHost = document.getElementById("vault-active-chips-host");
+      if (activeHost) {
+        activeHost.innerHTML = renderActiveVaultFilterChipsHtml();
+        bindActiveVaultChipListeners();
+      }
       bindReportCardActions(circle);
       syncVaultStackBar(circle);
       ns.craft?.playFlip?.("vault-reports", listEl);
     };
+    const syncVaultFilterPillUI = () => {
+      document.querySelectorAll(".vault-filter-pill[data-vfilter]").forEach((p) => {
+        p.classList.toggle("active", (p.dataset.vfilter || "all") === vaultFilter);
+      });
+    };
+    function bindActiveVaultChipListeners() {
+      document.querySelectorAll("#vault-active-chips-host [data-clear]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const kind = btn.dataset.clear;
+          if (kind === "filter" || kind === "all") vaultFilter = "all";
+          if (kind === "query" || kind === "all") {
+            vaultQuery = "";
+            const si = document.getElementById("vault-search-input");
+            if (si) si.value = "";
+          }
+          syncVaultFilterPillUI();
+          applyVaultReportFilter();
+        });
+      });
+    }
+    bindActiveVaultChipListeners();
+    document.querySelectorAll(".vault-suggest-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const q = chip.dataset.q || "";
+        vaultQuery = q;
+        const si = document.getElementById("vault-search-input");
+        if (si) {
+          si.value = q;
+          document.getElementById("vault-search-wrap")?.classList.add("is-expanded");
+        }
+        pushVaultRecentSearch(q);
+        applyVaultReportFilter();
+      });
+    });
     document.querySelectorAll(".vault-filter-pill[data-vfilter]").forEach((pill) => {
       pill.addEventListener("click", () => {
         vaultFilter = pill.dataset.vfilter || "all";
-        document.querySelectorAll(".vault-filter-pill[data-vfilter]").forEach((p) => {
-          p.classList.toggle("active", p === pill);
-        });
+        syncVaultFilterPillUI();
         applyVaultReportFilter();
       });
     });
@@ -2169,6 +2259,13 @@ window.LanApp = window.LanApp || {};
         applyVaultReportFilter();
       };
       searchEl.addEventListener("input", ns.craft?.debounce ? ns.craft.debounce(runVaultSearch, 170) : runVaultSearch);
+      searchEl.addEventListener("change", () => {
+        if (searchEl.value.trim().length >= 2) {
+          pushVaultRecentSearch(searchEl.value);
+          const sh = document.getElementById("vault-suggestions-host");
+          if (sh) sh.innerHTML = renderVaultSuggestionsHtml();
+        }
+      });
     }
     document.getElementById("vault-stack-clear-btn")?.addEventListener("click", () => {
       selectedReportIds.clear();
@@ -2969,7 +3066,7 @@ window.LanApp = window.LanApp || {};
         <div style="display:flex;gap:6px;">
           <select id="cc-add-user" class="input">${candidates.map((u) => `<option value="${u.id}" data-role="${esc(u.role)}">${esc(u.display_name)} (${esc(u.role)})</option>`).join("")}</select>
           <select id="cc-add-role" class="input" style="max-width:125px;"><option value="caregiver">Caregiver</option><option value="family">Family</option><option value="clinician">Clinician</option></select>
-          <button type="button" id="cc-add-btn" class="btn btn-primary">Add</button>
+          <button type="button" id="cc-add-btn" class="btn btn-primary">Add Member</button>
         </div>
       </div>` : `<div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:10px;">No unlinked caregiver or clinician accounts available yet.</div>`}` : `
       <div class="med-row" style="margin-bottom:10px;">

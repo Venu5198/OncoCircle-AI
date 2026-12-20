@@ -1138,7 +1138,7 @@ window.LanApp = window.LanApp || {};
                 <label for="group-name-input">Group Name</label>
                 <div style="display:flex;gap:6px;">
                   <input id="group-name-input" class="input" value="${ns.api.escapeHtml(conv.name || "")}" required maxlength="100" />
-                  <button type="submit" class="btn btn-primary">Save</button>
+                  <button type="submit" class="btn btn-primary">Save Name</button>
                 </div>
               </form>`
             : ""
@@ -1171,7 +1171,7 @@ window.LanApp = window.LanApp || {};
           conv.type === "group" && isAdmin
             ? `<form id="add-member-form" style="display:flex;gap:6px;">
                 <select id="add-member-select" class="input"></select>
-                <button type="submit" class="btn btn-primary">Add</button>
+                <button type="submit" class="btn btn-primary">Add Member</button>
               </form>`
             : ""
         }

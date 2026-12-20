@@ -196,15 +196,59 @@ window.LanApp = window.LanApp || {};
     });
   }
 
+  function _editDistLe1(a, b) {
+    if (a === b) return true;
+    const la = a.length;
+    const lb = b.length;
+    if (Math.abs(la - lb) > 1) return false;
+    if (la === lb) {
+      let diff = 0;
+      for (let i = 0; i < la; i++) {
+        if (a[i] !== b[i]) {
+          // Single adjacent transposition (e.g. "paitent" -> "patient")
+          if (diff === 0 && i + 1 < la && a[i] === b[i + 1] && a[i + 1] === b[i]) {
+            i++;
+            diff++;
+          } else {
+            diff++;
+          }
+          if (diff > 1) return false;
+        }
+      }
+      return diff <= 1;
+    }
+    const [shortStr, longStr] = la < lb ? [a, b] : [b, a];
+    let i = 0;
+    let j = 0;
+    let skipped = false;
+    while (i < shortStr.length && j < longStr.length) {
+      if (shortStr[i] === longStr[j]) {
+        i++;
+        j++;
+      } else if (skipped) {
+        return false;
+      } else {
+        skipped = true;
+        j++;
+      }
+    }
+    return true;
+  }
+
   function fuzzyMatch(haystack, query) {
     const q = String(query || "").trim().toLowerCase();
     if (!q) return true;
     const rawHay = String(haystack || "").toLowerCase();
     const normHay = rawHay.replace(/[\s\-_\/\.]+/g, "");
+    const hayWords = rawHay.split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
     const tokens = q.split(/\s+/).filter(Boolean);
     return tokens.every((tok) => {
       const nt = tok.replace(/[\s\-_\/\.]+/g, "");
-      return rawHay.includes(tok) || (nt && normHay.includes(nt));
+      if (rawHay.includes(tok) || (nt && normHay.includes(nt))) return true;
+      if (nt.length >= 4) {
+        return hayWords.some((w) => _editDistLe1(nt, w) || (w.length > nt.length && _editDistLe1(nt, w.slice(0, nt.length + 1))));
+      }
+      return false;
     });
   }
 

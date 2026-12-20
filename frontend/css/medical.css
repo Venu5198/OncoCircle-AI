@@ -4266,4 +4266,76 @@ body.neuropathy-mode .craft-heart-wave-group {
   font-size: 0.76rem;
 }
 
+/* Vault Search Suggestions, Removable Filter Pills & Tactile Tap Feedback */
+.ux-vault-suggestions {
+  margin-top: 8px;
+  margin-bottom: 2px;
+}
+
+.ux-active-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.ux-active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #99f6e4;
+  background: #f0fdfa;
+  color: #0f766e;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ux-active-chip:hover {
+  background: #ccfbf1;
+}
+
+.ux-active-clear-all {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+  text-decoration: underline;
+}
+
+.btn:active:not(:disabled),
+.quick-pill:active,
+.flag-chip:active,
+.vault-filter-pill:active,
+.recent-chip:active,
+.cal-cell:active {
+  transform: scale(0.97);
+}
+
+body.neuropathy-mode .btn:active:not(:disabled),
+body.neuropathy-mode .quick-pill:active,
+body.neuropathy-mode .flag-chip:active,
+body.neuropathy-mode .vault-filter-pill:active,
+body.neuropathy-mode .recent-chip:active,
+body.neuropathy-mode .cal-cell:active {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled),
+  .quick-pill:active,
+  .flag-chip:active,
+  .vault-filter-pill:active,
+  .recent-chip:active,
+  .cal-cell:active {
+    transform: none;
+  }
+}
+
 

@@ -89,7 +89,7 @@ window.LanApp = window.LanApp || {};
             <div style="display:flex;gap:6px;margin-top:2px;flex-wrap:wrap;">
               ${a.status === "scheduled" ? `<button type="button" class="btn btn-primary appt-done-btn" data-id="${esc(a.id)}" style="min-height:28px;padding:3px 9px;font-size:0.74rem;">Mark Done</button>` : ""}
               ${a.status !== "completed" && a.status !== "cancelled" ? `<button type="button" class="btn btn-secondary appt-resched-btn" data-id="${esc(a.id)}" style="min-height:28px;padding:3px 9px;font-size:0.74rem;">${esc(t("req_reschedule"))}</button>` : ""}
-              <button type="button" class="btn btn-secondary appt-del-btn" data-id="${esc(a.id)}" style="min-height:28px;padding:3px 9px;font-size:0.74rem;color:var(--danger);">Delete</button>
+              <button type="button" class="btn btn-secondary appt-del-btn" data-id="${esc(a.id)}" style="min-height:28px;padding:3px 9px;font-size:0.74rem;color:var(--danger);">Cancel Visit</button>
             </div>
           </div>`;
           })
