@@ -51,7 +51,7 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 
 | Clinician Command Desk, 3D CTCAE & AI SOAP Draft | Responsive Mobile (`375×812`) & Big-Tap Mode |
 | :----------------------------------------------: | :---------------------------------------------: |
-|                                                  |                                                |
+| <img src="docs/screenshots/v3_07_clinician_desk.png" alt="Clinician Command Desk" width="520" /> | <img src="docs/screenshots/v3_08_mobile_big_tap.png" alt="Mobile Big-Tap Mode" width="165" /> |
 
 ---
 
@@ -109,7 +109,7 @@ Each core module below includes a **live screen-recorded demo** captured directl
 
 ### 4. Vault, 10-Sec Clinical Snapshot, HL7 FHIR `mCODE` & Digital ER Card
 
-- **10-Second Clinical Snapshot & Translator:** Aggregates latest lab flags (`WBC`, `ANC`, `Hemoglobin`, `Platelets`, `Creatinine`, `ALT`) above plain-English biomarker translations (`No Diagnosis` guardrails), multi-report comparison stacking, and immutable `phi_audit_logs`.
+- **10-Second Clinical Snapshot & Typo-Tolerant Search:** Aggregates latest lab flags (`WBC`, `ANC`, `Hemoglobin`, `Platelets`, `Creatinine`, `ALT`) above plain-English biomarker translations (`No Diagnosis` guardrails), multi-report comparison stacking, typo-tolerant fuzzy search (`fuzzyMatch`), recent/popular suggestions, removable `×` active filter pills, and immutable `phi_audit_logs`.
 - **Global Standards (`FHIR R4 mCODE`, `NHS Hold`, `Digital Twin`, `Distress`):** Exports standardized **HL7 FHIR R4 / mCODE** JSON bundles (`GET /api/care-circles/{id}/fhir-export`), tracks `0–100` Digital Twin readiness + `0–10` psycho-oncology distress, enforces UK NHS clinician hold (`403` until MD walkthrough), and provides a printable **Digital ER Card** + 28-Day Visit Summary.
 
 <details open>
@@ -128,7 +128,7 @@ Each core module below includes a **live screen-recorded demo** captured directl
 - **`fill-if-empty` Sync & Pre-Chemo Safety Flags:** Populates blank intake fields safely without overwriting doctor-confirmed values, advances open lab bookings (`report_ready`), flags out-of-range pre-chemo `ANC / Creatinine / Platelets`, and enables 1-click **`💊 Sync Med(s)`**.
 
 <details open>
-<summary><b> Drop Pathology PDF → Instant Pre-Check Dx, Stage & 3D Lobe Localization (Port :8005)</b></summary>
+<summary><b>Drop Pathology PDF → Instant Pre-Check Dx, Stage & 3D Lobe Localization (Port :8005)</b></summary>
 <br/>
 <div align="center">
   <img src="docs/demos/05_batch_doc_extraction.gif" alt="Live Demo: Automated Batch Document Extraction & Instant Pre-Check" width="860" />
@@ -170,7 +170,7 @@ Each core module below includes a **live screen-recorded demo** captured directl
 ### 8. Family Support Privacy Redaction, Structured Care Rooms & Craft UI
 
 - **Strict Family Privacy Firewall (`:8003`):** Extended family see only practical **Help Requests** (rides, warm meals, groceries) on a `PRIVACY PROTECTED` **Family Support Calendar** and **Family Room** (`❤️` Care Hearts) — **zero** chemo drugs, Nadir bands, labs, Clinical Room messages, or Vault access (`events: []`, server-enforced).
-- **Accessible Craft UI & Real-Time Messenger:** `11+` accessible micro-interactions (including **Hold-to-Confirm** safety protection, live urgent-phrase detection, **`Big Tap >= 48px`**, `A+` Easy-Read, Voice Dictation, 28-bar voice notes, encrypted files, and 1:1 WebRTC consults) auto-reduced when `Big Tap` or `prefers-reduced-motion` is enabled.
+- **Accessible Craft UI, Clear Effortless UX & Real-Time Messenger:** Implements `10+` physical micro-interactions (**Toggle Squash** + `ON/OFF` badges, **Hold-to-Confirm**, dual-layer **Magnetic Buttons**, **Tab Pill Glide**, **Skeleton Handoff**, **Button-to-Progress**, **Origin-Aware Menus**, **Search Expand**, **Velocity Tilt** swipe bubbles, and **Liquid Heart** SVG wave reactions), plain-English rating scales (`5 · Moderate`), pre-typing character counters (`0 / N`), `Verb + Object` button labels, undoable quick actions, **`Big Tap >= 48px`**, `A+` Easy-Read, Voice Dictation, 28-bar voice notes, encrypted attachments, and 1:1 WebRTC consults — automatically flattened under `Big Tap` or `prefers-reduced-motion`.
 
 <details open>
 <summary><b>Family Privacy Filter (`events: []`), Support Calendar & Family Room Care Hearts (Port :8003)</b></summary>
@@ -184,16 +184,21 @@ Each core module below includes a **live screen-recorded demo** captured directl
 
 ## Architecture Overview
 
-- **Backend Modular Monolith** (`backend/app/`):
-  - `api/` — `auth`, `users`, `conversations`, `search`, `messages`, `reactions`, `attachments`, `agent`, `care_circles`, `care_pack`, `activities`, `symptoms`, `treatments`, `reports`, `sos`, `clinician`, `hospital_ops`, `admin` (**19 routers**)
-  - `services/` & `services/medical/` — `AdminService`, `HospitalOpsService`, `CareCircleService`, `ClinicianService`, `CalendarService`, `PainPinService`, `TriageService`, `ActivityService`, `CarePackService`, `TreatmentService`, `AppointmentService`, `MedicationService`, `ReportService`, `DocumentExtractor`, `AnatomyLocalization`, `ComfortService`, `HelpService`, `AuditService`, plus messaging & WebRTC services
-  - `services/agent/` & `agent_tools/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `PermissionEngine`, `TaskManager`, `ModelRouter`, and `ToolRegistry` (`18` tools)
-  - `database/mongodb.py` — **37** Beanie ODM collections on PyMongo `AsyncMongoClient` (`9` messaging, `6` OncoGuide AI, `22` oncology, clinician, hospital-ops & tumor-board models including immutable `PhiAuditLog`)
+- **4-Tier Security Microservice Topology (`docker-compose.yml` + `nginx/tier_routes.include`):**
+  - **Tier 1 — `CRITICAL` (`phi-vault :9001`, `SERVICE_TIER=critical`):** Auth, Users, Vault Reports (`AES-256-GCM` encrypted `./storage`), Attachments, CareCircle Consent & `phi_audit_logs`, plus HMAC-authenticated internal REST checks (`/internal/v1/circles/{id}/access-check`, `/internal/v1/security-status`).
+  - **Tier 2 — `HIGH` (`clinical-ai :9002`, `SERVICE_TIER=high`):** Clinician Desk, Symptoms, 3D Pain Pins, SOS Alerts & PII-scrubbed OncoGuide AI (`scrub_pii_for_ai`).
+  - **Tier 3 — `MEDIUM` (`ops-chat :9003`, `SERVICE_TIER=medium`):** Smart Oncology Calendar (`.ics`), Treatments, Activities, Hospital Ops, Admin Intake & Real-Time Care Rooms `/ws` hub (receives cross-tier broadcasts over REST via `/internal/v1/ws/dispatch`).
+  - **Tier 4 — `LOW` (`https-proxy` Nginx `:8000`–`:8005`, `:8443`):** Serves static UI & 3D `.glb` assets directly from `/usr/share/nginx/html` with zero DB secrets, proxies `/api/*` by sensitivity tier, and blocks external `/internal/` requests (`403`). *(Run `SERVICE_TIER=all` cleanly for local single-process Uvicorn dev & `pytest`.)*
+- **Backend Modules (`backend/app/`):**
+  - `api/` — `auth`, `users`, `conversations`, `search`, `messages`, `reactions`, `attachments`, `agent`, `care_circles`, `care_pack`, `activities`, `symptoms`, `treatments`, `reports`, `sos`, `clinician` (`2` routers), `hospital_ops`, `admin`, `internal` (**19 API modules / 20 mounted routers**)
+  - `services/` & `services/medical/` — `CryptoService`, `InternalServiceClient`, `AdminService`, `HospitalOpsService`, `CareCircleService`, `ClinicianService`, `CalendarService`, `PainPinService`, `TriageService`, `ActivityService`, `CarePackService`, `TreatmentService`, `AppointmentService`, `MedicationService`, `ReportService`, `DocumentExtractor`, `AnatomyLocalization`, `ComfortService`, `HelpService`, `AuditService`, plus messaging & WebRTC services
+  - `services/agent/` & `agent_tools/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `PermissionEngine`, `TaskManager`, `ModelRouter` (with PII scrubber), and `ToolRegistry` (`18` tools)
+  - `database/mongodb.py` — **38** Beanie ODM collections on PyMongo `AsyncMongoClient` (`9` messaging, `6` OncoGuide AI, `23` oncology, calendar, clinician, hospital-ops & tumor-board models including immutable `PhiAuditLog`)
   - `websocket/` — Live event delivery (`sos.triggered`, `triage.alert`, `activity.updated`, `calendar.updated`, `circle.status_updated`, `rx.updated`, `queue.updated`, `billing.updated`, `message.*`, `agent.reminder_due`, WebRTC signaling)
 - **Frontend** (`frontend/`):
-  - Zero-build HTML5/CSS3/Vanilla JS (`welcome.html`, `login.html`, `index.html`, `medical.js`, `calendar.js`, `clinician.js`, `admin.js`, `hospital_ops_ui.js`, `i18n.js`, `bodymap3d.js`, `craft.js`, `agent.js`, `chat.js`, `medical.css`, `responsive.css`, `welcome.css`)
-- **Protected Storage** (`storage/`):
-  - Lab reports, attachments, clinical photos, voice notes, and avatars saved outside static directories behind role, Care Circle, consent, and PHI audit verification.
+  - Zero-build HTML5/CSS3/Vanilla JS (`welcome.html`, `login.html`, `index.html`, `medical.js`, `calendar.js`, `clinician.js`, `admin.js`, `hospital_ops_ui.js`, `i18n.js`, `bodymap3d.js`, `craft.js`, `notifications.js`, `agent.js`, `chat.js`, `medical.css`, `responsive.css`, `welcome.css`)
+- **Encrypted Protected Storage** (`storage/`):
+  - Lab reports and chat/voice attachments encrypted at rest (`AES-256-GCM`, `ONCOENC1` envelope) outside static directories behind role, Care Circle, consent, and PHI audit verification.
 
 ---
 
@@ -204,46 +209,42 @@ Each core module below includes a **live screen-recorded demo** captured directl
 ```mermaid
 flowchart LR
     subgraph Clients["Clients (LAN / Mobile)"]
-        D["Desktop UI\n(HUD, 3D Map, Rooms,\nVault, AI, Doctor Desk)"]
-        M["Mobile / Tablet\n(Big Tap >= 48px,\nDictate, WebRTC)"]
+        D["Desktop UI\n(5 Role Portals :8001-:8005)"]
+        M["Mobile / Tablet\n(Big Tap >= 48px, Dictate, WebRTC)"]
     end
 
-    subgraph Edge["Network Edge"]
-        NGINX["Nginx HTTPS\n(:8443 / cloudflared)"]
-        HTTP["LAN HTTP\n(:8000)"]
+    subgraph Edge["LOW Tier — Nginx Gateway (:8000 / :8443 / :8001-:8005)"]
+        STATIC["Static HTML/CSS/JS\n& 3D .glb Models"]
+        PROXY["Tier Router\n(Blocks external /internal -> 403)"]
     end
 
-    subgraph Backend["FastAPI Monolith (1 Worker)"]
-        API["REST API\n(Auth, Chat, Oncology,\nReports, SOS, Agent)"]
-        WS["WebSocketManager\n(/ws Live Alerts & Calls)"]
-        SVC["Domain Services\n(Triage, Clinician, 3D Pins,\nActivity, Vault, Audit)"]
-        AI["OncoGuide AI\n(18 Tools + ModelRouter)"]
-        WORKERS["Async Loops\n(Reminders & Expiry)"]
+    subgraph Backend["4-Tier FastAPI Services (REST + /ws)"]
+        CRIT["CRITICAL :9001 (phi-vault)\nAuth, Vault Reports, Consent, Audit"]
+        HIGH["HIGH :9002 (clinical-ai)\nDoctor Desk, 3D Pins, Triage, AI"]
+        MED["MEDIUM :9003 (ops-chat)\nCalendar, Hospital Ops, Admin, /ws Hub"]
     end
 
-    subgraph Store["Local Persistence"]
-        MONGO[("MongoDB 7\n37 Collections")]
-        DISK[("./storage\nEncrypted Files")]
-        LLM["LLM / Rules\n(Grok / Groq / Ollama)"]
+    subgraph Store["Local Persistence & Security"]
+        MONGO[("MongoDB 7\n38 Collections")]
+        DISK[("./storage\nAES-256-GCM Files")]
+        LLM["LLM / Rules\n(PII-Scrubbed Cloud / Local Ollama)"]
     end
 
-    D --> NGINX
-    M --> NGINX
-    D --> HTTP
-    NGINX --> API
-    NGINX --> WS
-    HTTP --> API
-    HTTP --> WS
-    API --> SVC
-    API --> AI
-    SVC --> WS
-    WORKERS --> SVC
-    WORKERS --> WS
-    SVC --> MONGO
-    SVC --> DISK
-    AI --> SVC
-    AI --> MONGO
-    AI --> LLM
+    D --> Edge
+    M --> Edge
+    Edge --> STATIC
+    Edge --> PROXY
+    PROXY --> CRIT
+    PROXY --> HIGH
+    PROXY --> MED
+    CRIT <-->|"REST X-Internal-Token"| MED
+    HIGH -->|"REST /ws dispatch"| MED
+    HIGH <-->|"REST consent verify"| CRIT
+    CRIT --> MONGO
+    CRIT --> DISK
+    HIGH --> MONGO
+    HIGH --> LLM
+    MED --> MONGO
 ```
 
 ---
@@ -353,7 +354,7 @@ sequenceDiagram
 
 ## Setup & Running Locally
 
-### Option 1: Docker Compose (Recommended: MongoDB + FastAPI + Nginx HTTPS Proxy)
+### Option 1: Docker Compose (Recommended: MongoDB + 4-Tier FastAPI Services + Nginx Gateway)
 
 Copy `.env.example` to `.env`, set a random `SECRET_KEY` (plus optional `LAN_IP` for HTTPS certificate SAN and optional `GROK_API_KEY` / `OLLAMA_BASE_URL`), then run:
 
@@ -402,7 +403,7 @@ chmod +x scripts/run_linux.sh
 
 ## Automated Tests & CI/CD Pipeline
 
-Run all **61** automated tests across **19** test files covering authentication, role-dedicated ports, Smart Oncology Care Calendar & `.ics` sync, automated document extraction & batch sync, e-Rx/queue/lab pipelines, billing/pre-auth/discharge/timeline, expanded BP/output vitals, HL7 FHIR mCODE / NHS release-hold / distress / tumor-board / digital twin, messaging, attachments/waveforms, WebSockets, OncoGuide AI, Hospital Admin intake, Unified 3D Atlas localization, clinician workspace, and 3D pain pins:
+Run all **63** automated tests across **20** test files covering authentication, role-dedicated ports, **4-tier isolation & AES-256-GCM encryption + PII scrubbing**, Smart Oncology Care Calendar & `.ics` sync, automated document extraction & batch sync, e-Rx/queue/lab pipelines, billing/pre-auth/discharge/timeline, expanded BP/output vitals, HL7 FHIR mCODE / NHS release-hold / distress / tumor-board / digital twin, messaging, attachments/waveforms, WebSockets, OncoGuide AI, Hospital Admin intake, Unified 3D Atlas localization, clinician workspace, and 3D pain pins:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v
@@ -420,9 +421,10 @@ Workflow [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) runs automat
 ## Security & Clinical Guardrails
 
 1. **No-Diagnosis Guardrail:** Every Lab translation, 3D symptom explanation, Comfort Tip, and OncoGuide AI response explicitly clarifies it is educational support only and never modifies prescribed medications.
-2. **PHI Consent & Audit Trail:** Caregivers only access clinical labs, symptoms, or meds permitted by the patient's consent settings; file uploads and Vault views log immutable entries in `phi_audit_logs`.
-3. **Human-Approval AI Gate:** OncoGuide AI pauses external `send_message` tool executions until explicitly approved by the authenticated user.
-4. **Single-Worker WebSocket Scope:** Keep Uvicorn at `--workers 1` for local/LAN usage because live room presence and WebRTC signaling run in memory.
+2. **AES-256-GCM Storage Encryption & Cloud LLM PII Scrubber:** Medical Vault reports and chat/voice attachments are encrypted at rest (`ONCOENC1` AES-256-GCM via `crypto_service.py`) and decrypted only after authorized role/consent verification; outbound cloud LLM calls automatically scrub emails, phone numbers, MRNs, 12-digit IDs, and patient names (`scrub_pii_for_ai`).
+3. **4-Tier Trust Isolation & PHI Audit Trail:** Nginx blocks external `/internal/` requests (`403`), Caregivers see only patient-consented tabs, Family (`:8003`) stays isolated from clinical files, and Vault/Admin reads log immutable entries in `phi_audit_logs`.
+4. **Human-Approval AI Gate:** OncoGuide AI pauses external `send_message`, `log_hydration`, and `update_status` executions until explicitly approved by the authenticated user.
+5. **WebSocket Hub Scope:** In Docker 4-tier mode, `ops-chat` (`:9003`) owns live WebSocket connections (`--workers 1`) while `phi-vault` (`:9001`) and `clinical-ai` (`:9002`) relay live broadcasts over authenticated `/internal/v1/ws/dispatch` REST calls.
 
 ---
 
