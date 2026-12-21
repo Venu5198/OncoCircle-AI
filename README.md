@@ -4,7 +4,7 @@
 
 Built with **FastAPI**, **MongoDB + Beanie ODM (`AsyncMongoClient`)**, **WebSockets**, **Three.js (local sculpted 3D anatomy)**, **WebRTC**, **Docker Compose**, and a zero-build **Clinical White Vanilla JS** interface — running securely over your local computer, LAN Wi-Fi (`:8000` HTTP / `:8443` HTTPS), or Cloudflare tunnel without mandatory cloud messaging dependencies.
 
-[Live Feature Demos](#key-capabilities--live-feature-demos) · [Visual Tour](#visual-feature-tour) · [Why OncoCircle AI](#why-oncocircle-ai-real-oncology-friction--calm-solutions) · [Who Uses OncoCircle](#who-it-is-designed-for) · [Architecture & Workflows](#high-level-architecture-hla--low-level-workflows-lla) · [5-Minute Setup](#setup--running-locally) · [Complete Guide](COMPLETE_APPLICATION_GUIDE.md) · [E2E Demo Use Cases](END_TO_END_DEMO_USE_CASES.md)
+[Live Feature Demos](#key-capabilities--live-feature-demos) · [Visual Tour](#visual-feature-tour) · [Why OncoCircle AI](#why-oncocircle-ai-real-oncology-friction--calm-solutions) · [Who Uses OncoCircle](#who-it-is-designed-for) · [Architecture &amp; Workflows](#high-level-architecture-hla--low-level-workflows-lla) · [5-Minute Setup](#setup--running-locally) · [Complete Guide](COMPLETE_APPLICATION_GUIDE.md) · [E2E Demo Use Cases](END_TO_END_DEMO_USE_CASES.md)
 
 ---
 
@@ -12,46 +12,46 @@ Built with **FastAPI**, **MongoDB + Beanie ODM (`AsyncMongoClient`)**, **WebSock
 
 Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab reports, and exhausting side effects — and ordinary group chat apps create noise and missed warnings.
 
-| Everyday Oncology Challenge | How OncoCircle AI Solves It |
-| :--- | :--- |
-| **Messy group chats mixing clinical symptoms & errands** | Automatically splits communication into **Clinical Room**, **Family & Friends Room**, and 1-on-1 **Peer Buddy Chat**, backed by strict room-level isolation. |
-| **Patients don't know which side effects are emergencies** | **Deterministic Safety Engine** monitors fever (`>= 38.0°C / 100.4°F`), chest pain, breathing trouble, bleeding, and Days 7–14 **Nadir Watch**, broadcasting live RED/AMBER SOS banners. |
-| **"Chemo brain" & hand tingling make typing hard** | **1-Min Guided Check-In**, inline chat buttons (`+250ml Water`, `+ Took Med`, `+ Pain 1-10`), **Voice Dictation**, **`A+` Easy-Read**, and **`Big Tap` (`>= 48px`)** neuropathy mode. |
-| **Hard to explain *where* pain or tingling feels** | **Interactive 3D X-Ray Body Map** lets patients tap the exact 3D spot to generate calm comfort tips for them and precise anatomical/CTCAE notes for doctors. |
-| **Confusing blood test PDFs before 10-min doctor visits** | **Vault & ER** translates labs into calm plain English, aggregates a **10-Second Clinical Snapshot**, prepares a **28-Day Visit Summary**, and maintains a 1-tap **Digital ER Card**. |
-| **Doctors drown in scattered patient texts** | **Clinician Desk** prioritizes an **Urgency Roster (`RED / AMBER / Labs`)**, Pre-Chemo Clearance gates, CTCAE vitals sparklines, and **AI-assisted SOAP drafts**. |
+| Everyday Oncology Challenge                                      | How OncoCircle AI Solves It                                                                                                                                                                                               |
+| :--------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Messy group chats mixing clinical symptoms & errands**   | Automatically splits communication into **Clinical Room**, **Family & Friends Room**, and 1-on-1 **Peer Buddy Chat**, backed by strict room-level isolation.                                            |
+| **Patients don't know which side effects are emergencies** | **Deterministic Safety Engine** monitors fever (`>= 38.0°C / 100.4°F`), chest pain, breathing trouble, bleeding, and Days 7–14 **Nadir Watch**, broadcasting live RED/AMBER SOS banners.                 |
+| **"Chemo brain" & hand tingling make typing hard**         | **1-Min Guided Check-In**, inline chat buttons (`+250ml Water`, `+ Took Med`, `+ Pain 1-10`), **Voice Dictation**, **`A+` Easy-Read**, and **`Big Tap` (`>= 48px`)** neuropathy mode. |
+| **Hard to explain *where* pain or tingling feels**       | **Interactive 3D X-Ray Body Map** lets patients tap the exact 3D spot to generate calm comfort tips for them and precise anatomical/CTCAE notes for doctors.                                                        |
+| **Confusing blood test PDFs before 10-min doctor visits**  | **Vault & ER** translates labs into calm plain English, aggregates a **10-Second Clinical Snapshot**, prepares a **28-Day Visit Summary**, and maintains a 1-tap **Digital ER Card**.             |
+| **Doctors drown in scattered patient texts**               | **Clinician Desk** prioritizes an **Urgency Roster (`RED / AMBER / Labs`)**, Pre-Chemo Clearance gates, CTCAE vitals sparklines, and **AI-assisted SOAP drafts**.                                     |
 
 ---
 
 ## Who It Is Designed For
 
-| Role | Dedicated Port | Access Scope | Key Capabilities |
-| :--- | :--- | :--- | :--- |
-| **Hospital Admin** (`hospital_admin`) | **`:8005`** | **Hospital Intake Desk** (admin-only portal) | Onboards patients, issues 8-char one-time claim codes, links care teams, batch-drops up to 8 PDF/lab files with **Instant Pre-Check** preview, **`fill-if-empty` chart/cycle auto-fill**, automatic **3D cancerous organ localization**, lab order auto-advance (`report_ready`), Pre-Chemo `ANC/Cr` flagging, 1-click Rx sync, and PHI intake auditing. |
-| **Patient** (`patient`) | **`:8001`** | Full personal Care Circle + consent toggles | Daily check-ins, hydration & meds tracking, 3D multi-organ X-Ray & symptom pinning, lab vault (with multi-report AI comparison stacking) & ER card, Care Rooms + **Peer Buddy**, OncoGuide AI, and granular PHI consent switches. |
-| **Primary Caregiver** (`caregiver`) | **`:8002`** | Authorized Care Rooms + consent-gated clinical tabs | **Caregiver Proxy Posting** (`Post on behalf of patient` when resting), Status Broadcast updates, live SOS alerts, delegated tracking & appointment prep. |
-| **Family & Friends** (`family`) | **`:8003`** | Isolated to **Family Support** & **Family Room** only | Emotional support, `❤️` care reactions, claiming practical **Help Requests** (rides, meals, groceries) — zero access to sensitive Clinical Room chats, 3D pins, or Vault labs. |
-| **Clinician / Oncologist** (`clinician`) | **`:8004`** | **Clinician Desk** + Clinical Rooms + authorized Vault | **Urgency Roster (`RED / AMBER / Labs`)**, **Pre-Chemo Clearance** (`Sign Off` / Hold-to-Defer), 3D Doctor View (CTCAE pins + organ isolation + cycle scrub), Quick Report Sign-Off, Private **SOAP Notes** (+ AI Draft), BSA/CrCl calculators, and Clinical Orders. |
+| Role                                             | Dedicated Port      | Access Scope                                                      | Key Capabilities                                                                                                                                                                                                                                                                                                                                                                 |
+| :----------------------------------------------- | :------------------ | :---------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hospital Admin** (`hospital_admin`)    | **`:8005`** | **Hospital Intake Desk** (admin-only portal)                | Onboards patients, issues 8-char one-time claim codes, links care teams, batch-drops up to 8 PDF/lab files with **Instant Pre-Check** preview, **`fill-if-empty` chart/cycle auto-fill**, automatic **3D cancerous organ localization**, lab order auto-advance (`report_ready`), Pre-Chemo `ANC/Cr` flagging, 1-click Rx sync, and PHI intake auditing. |
+| **Patient** (`patient`)                  | **`:8001`** | Full personal Care Circle + consent toggles                       | Daily check-ins, hydration & meds tracking, 3D multi-organ X-Ray & symptom pinning, lab vault (with multi-report AI comparison stacking) & ER card, Care Rooms + **Peer Buddy**, OncoGuide AI, and granular PHI consent switches.                                                                                                                                          |
+| **Primary Caregiver** (`caregiver`)      | **`:8002`** | Authorized Care Rooms + consent-gated clinical tabs               | **Caregiver Proxy Posting** (`Post on behalf of patient` when resting), Status Broadcast updates, live SOS alerts, delegated tracking & appointment prep.                                                                                                                                                                                                                |
+| **Family & Friends** (`family`)          | **`:8003`** | Isolated to **Family Support** & **Family Room** only | Emotional support, `❤️` care reactions, claiming practical **Help Requests** (rides, meals, groceries) — zero access to sensitive Clinical Room chats, 3D pins, or Vault labs.                                                                                                                                                                                        |
+| **Clinician / Oncologist** (`clinician`) | **`:8004`** | **Clinician Desk** + Clinical Rooms + authorized Vault      | **Urgency Roster (`RED / AMBER / Labs`)**, **Pre-Chemo Clearance** (`Sign Off` / Hold-to-Defer), 3D Doctor View (CTCAE pins + organ isolation + cycle scrub), Quick Report Sign-Off, Private **SOAP Notes** (+ AI Draft), BSA/CrCl calculators, and Clinical Orders.                                                                                       |
 
 ---
 
 ## Visual Feature Tour
 
-| Welcome Showcase (`/welcome`) | Role-Based Sign In (`/login`) |
-| :---: | :---: |
+|             Welcome Showcase (`/welcome`)             |         Role-Based Sign In (`/login`)         |
+| :-----------------------------------------------------: | :---------------------------------------------: |
 | ![Welcome Showcase](docs/screenshots/v3_01_welcome.png) | ![Role Login](docs/screenshots/v3_02_login.png) |
 
-| Patient 3D X-Ray Body Map & Cancer Auto-Focus | Structured Care Rooms, Care Hearts & Help Board |
-| :---: | :---: |
+|          Patient 3D X-Ray Body Map & Cancer Auto-Focus          |          Structured Care Rooms, Care Hearts & Help Board          |
+| :--------------------------------------------------------------: | :---------------------------------------------------------------: |
 | ![3D X-Ray Body Map](docs/screenshots/v3_03_patient_3d_xray.png) | ![Care Rooms & Help Board](docs/screenshots/v3_04_care_rooms.png) |
 
-| OncoGuide AI Clinical Companion Drawer | Vault, 10-Sec Snapshot & Expandable Search |
-| :---: | :---: |
+|               OncoGuide AI Clinical Companion Drawer               |         Vault, 10-Sec Snapshot & Expandable Search         |
+| :----------------------------------------------------------------: | :---------------------------------------------------------: |
 | ![OncoGuide AI Assistant](docs/screenshots/v3_05_oncoguide_ai.png) | ![Vault & ER Snapshot](docs/screenshots/v3_06_vault_er.png) |
 
 | Clinician Command Desk, 3D CTCAE & AI SOAP Draft | Responsive Mobile (`375×812`) & Big-Tap Mode |
-| :---: | :---: |
-| <img src="docs/screenshots/v3_07_clinician_desk.png" alt="Clinician Command Desk" width="520" /> | <img src="docs/screenshots/v3_08_mobile_big_tap.png" alt="Mobile Big-Tap Mode" width="165" /> |
+| :----------------------------------------------: | :---------------------------------------------: |
+|                                                  |                                                |
 
 ---
 
@@ -62,12 +62,13 @@ Each core module below includes a **live screen-recorded demo** captured directl
 ---
 
 ### 1. Unified Multi-Organ 3D Atlas & Dual AI Localization
+
 - **Local Sculpted Anatomy (`human_body.glb` + `anatomy_atlas.glb`):** Zero-CDN Three.js viewer combining the outer sculpted human mesh (`54` meshes) and the segmented **Unified Multi-Organ 3D Atlas** (`38` anatomical sub-meshes, `171,773` triangles across `lungs`, `breast`, `liver`, `gi_upper`, `colon`, `pelvic_gu`, `neuro_hn`, and `hematologic`) with an interactive **Anatomical Layer Slider** (`Skin 0%` → `X-Ray` → `Deep 100%` + **`Organ Only`** isolation).
 - **Report-to-Organ Cancer Highlighting (`anatomy_localization.py`):** Diagnosis metadata and uploaded CT/PET/MRI/Pathology reports automatically isolate the affected organ in `Organ Only` mode, pulse the cancerous sub-mesh (e.g., `right_upper_lobe`, `right_hepatic_lobe`, `sigmoid_colon`) in crimson, and add **`🔬 View Highlighted Organ in 3D`** on Vault & Clinician cards.
 - **One Pin → Two Tailored Explanations:** A single tap places a surface-normal pin and generates calm comfort guidance for the patient plus anatomical zone + **CTCAE grade considerations** for the oncologist (with automatic RED alerts on high-risk zones such as chest pain, port heat/redness, or calf swelling).
 
 <details open>
-<summary><b>🎬 Live Demo 1 — 3D X-Ray Slider, Organ-Only Lungs Isolation & Surface Pinning (Port :8001)</b></summary>
+<summary><b>3D X-Ray Slider, Organ-Only Lungs Isolation & Surface Pinning (Port :8001)</b></summary>
 <br/>
 <div align="center">
   <img src="docs/demos/01_3d_xray_atlas.gif" alt="Live Demo: Unified Multi-Organ 3D X-Ray Atlas & Organ Isolation" width="860" />
@@ -77,11 +78,12 @@ Each core module below includes a **live screen-recorded demo** captured directl
 ---
 
 ### 2. Smart Oncology Care Calendar & Phone `.ics` Sync
+
 - **Unified Clinical Schedule (`calendar_service.py` + `calendar.js`):** Connects chemo cycles, automatic **Days 7–14 Nadir Watch** amber windows, automatic **48h Pre-Chemo CBC/RFT Lab markers**, live OPD Queue tokens (`#OPD-04`), Virtual Tumor Board dates, and daily check-in/3D-pin dots onto one `Month | Week` grid.
 - **Cycle Deferral Auto-Shift & `.ics` Sync:** When a clinician defers a cycle (`+7d`), downstream infusions, Nadir bands, and upcoming appointments shift automatically while broadcasting `calendar.updated` via WebSockets; patients can request reschedules, ask family for a ride in 1 tap, or export privacy-masked **Phone Calendar `.ics`** invites (`GET /api/care-circles/{id}/calendar.ics`).
 
 <details open>
-<summary><b>🎬 Live Demo 2 — Month/Week Toggle, Nadir Watch Band, 48h Lab Markers & Ride/ICS Actions (Port :8001)</b></summary>
+<summary><b>Month/Week Toggle, Nadir Watch Band, 48h Lab Markers & Ride/ICS Actions (Port :8001)</b></summary>
 <br/>
 <div align="center">
   <img src="docs/demos/02_smart_calendar.gif" alt="Live Demo: Smart Oncology Care Calendar" width="860" />
@@ -91,11 +93,12 @@ Each core module below includes a **live screen-recorded demo** captured directl
 ---
 
 ### 3. Hospital Portal Operations Suite (OPD Queue, e-Rx, Billing & Multi-Language)
+
 - **OPD / Chemo Chair Queue & Lab Sample Pipeline:** Patients request slots or reschedules and track home phlebotomy / counter labs (`Ordered → Scheduled → Sample Collected → Processing → Report Ready`); Hospital Admin (`:8005`) issues live **OPD / Infusion Chair Queue Tokens** (`Token #OPD-04 · Est. Wait`) synced over WebSockets.
 - **Digital e-Prescriptions (`e-Rx`) & Billing / TPA Pre-Auth:** Oncologists issue `1-0-1` e-Rx PDFs with allergy checks and 1-tap refills alongside itemized cycle estimates, Smart Card receipts (`RCPT-...`), cashless TPA pre-authorization (`Submitted → Query → Approved`), discharge summaries, and 4-language UI switching (**English**, **हिन्दी**, **తెలుగు**, **தமிழ்**).
 
 <details open>
-<summary><b>🎬 Live Demo 3 — Hospital OPD Queue Tokens, Admin Bookings Calendar & Cashless TPA Billing (Port :8005)</b></summary>
+<summary><b>Hospital OPD Queue Tokens, Admin Bookings Calendar & Cashless TPA Billing (Port :8005)</b></summary>
 <br/>
 <div align="center">
   <img src="docs/demos/03_hospital_ops_suite.gif" alt="Live Demo: Hospital Operations Queue, Calendar & Billing" width="860" />
@@ -105,11 +108,12 @@ Each core module below includes a **live screen-recorded demo** captured directl
 ---
 
 ### 4. Vault, 10-Sec Clinical Snapshot, HL7 FHIR `mCODE` & Digital ER Card
+
 - **10-Second Clinical Snapshot & Translator:** Aggregates latest lab flags (`WBC`, `ANC`, `Hemoglobin`, `Platelets`, `Creatinine`, `ALT`) above plain-English biomarker translations (`No Diagnosis` guardrails), multi-report comparison stacking, and immutable `phi_audit_logs`.
 - **Global Standards (`FHIR R4 mCODE`, `NHS Hold`, `Digital Twin`, `Distress`):** Exports standardized **HL7 FHIR R4 / mCODE** JSON bundles (`GET /api/care-circles/{id}/fhir-export`), tracks `0–100` Digital Twin readiness + `0–10` psycho-oncology distress, enforces UK NHS clinician hold (`403` until MD walkthrough), and provides a printable **Digital ER Card** + 28-Day Visit Summary.
 
 <details open>
-<summary><b>🎬 Live Demo 4 — 10-Second Snapshot, Digital ER Card & HL7 FHIR R4 mCODE JSON Export (Port :8001)</b></summary>
+<summary><b>Digital ER Card & HL7 FHIR R4 mCODE JSON Export (Port :8001)</b></summary>
 <br/>
 <div align="center">
   <img src="docs/demos/04_vault_fhir_er.gif" alt="Live Demo: Vault Snapshot, Digital ER Card & HL7 FHIR mCODE Export" width="860" />
@@ -119,11 +123,12 @@ Each core module below includes a **live screen-recorded demo** captured directl
 ---
 
 ### 5. Automated Batch Document Extraction & Instant Pre-Check (`document_extractor.py`)
+
 - **Multi-File Dropzone (`POST /api/admin/reports/preview-extract`):** Drag-and-drop up to 8 PDFs, text reports, or lab images onto the Hospital Admin desk to auto-fill title/category and preview extracted `Dx`, `Stage` (clinical or pathology `pT1b / pT2b pN2`), **`3D Target` organ/lobe**, and biomarker counts before uploading.
 - **`fill-if-empty` Sync & Pre-Chemo Safety Flags:** Populates blank intake fields safely without overwriting doctor-confirmed values, advances open lab bookings (`report_ready`), flags out-of-range pre-chemo `ANC / Creatinine / Platelets`, and enables 1-click **`💊 Sync Med(s)`**.
 
 <details open>
-<summary><b>🎬 Live Demo 5 — Drop Pathology PDF → Instant Pre-Check Dx, Stage & 3D Lobe Localization (Port :8005)</b></summary>
+<summary><b> Drop Pathology PDF → Instant Pre-Check Dx, Stage & 3D Lobe Localization (Port :8005)</b></summary>
 <br/>
 <div align="center">
   <img src="docs/demos/05_batch_doc_extraction.gif" alt="Live Demo: Automated Batch Document Extraction & Instant Pre-Check" width="860" />
@@ -133,11 +138,12 @@ Each core module below includes a **live screen-recorded demo** captured directl
 ---
 
 ### 6. Dedicated Clinician / Oncologist Command Desk (`:8004`)
+
 - **Urgency Roster (`RED / AMBER / Labs`) & Clearance Board:** Real-time left triage queue, **Upcoming Oncology Schedule & Clearance** banner (`Cleared / Pending Labs / Hold`), CTCAE vitals sparklines, and guarded **Hold-to-Defer** (`+7d` automatic calendar shift).
 - **Doctor 3D Anatomy, Private SOAP Drafts & Tumor Board:** Renders anatomical site + CTCAE pins alongside **`✨ AI Draft`** private S/O/A/P notes, Clinical Orders, BSA/CrCl calculators, and **TMC-Navya Multidisciplinary Virtual Tumor Board** consensus plans.
 
 <details open>
-<summary><b>🎬 Live Demo 6 — Urgency Roster, Clearance Board, Doctor 3D Lungs View & AI SOAP Draft (Port :8004)</b></summary>
+<summary><b>Urgency Roster, Clearance Board, Doctor 3D Lungs View & AI SOAP Draft (Port :8004)</b></summary>
 <br/>
 <div align="center">
   <img src="docs/demos/06_clinician_desk.gif" alt="Live Demo: Clinician Command Desk, 3D CTCAE & AI SOAP Draft" width="860" />
@@ -147,11 +153,12 @@ Each core module below includes a **live screen-recorded demo** captured directl
 ---
 
 ### 7. OncoGuide AI (Approval-Gated, Patient-Safe Companion)
+
 - **18 Controlled Tools (`11` messaging/task + `7` oncology tools):** Summarizes symptom trends, explains lab reports with guardrails, builds visit briefs, logs hydration, and updates patient status — running locally via **Ollama**, via **Grok/Groq**, or deterministic rules.
 - **Explicit Human-Approval Gate:** OncoGuide AI pauses before executing any write action (`log_hydration`, `update_status`, `send_message`), presenting interactive **Approve / Reject** confirmation cards that update the live HUD only after explicit user consent.
 
 <details open>
-<summary><b>🎬 Live Demo 7 — Natural-Language Prompt → Human-Approval Confirmation Gate → Live HUD Sync (Port :8001)</b></summary>
+<summary><b>Natural-Language Prompt → Human-Approval Confirmation Gate → Live HUD Sync (Port :8001)</b></summary>
 <br/>
 <div align="center">
   <img src="docs/demos/07_oncoguide_ai.gif" alt="Live Demo: OncoGuide AI Human-Approval Gate" width="860" />
@@ -161,11 +168,12 @@ Each core module below includes a **live screen-recorded demo** captured directl
 ---
 
 ### 8. Family Support Privacy Redaction, Structured Care Rooms & Craft UI
+
 - **Strict Family Privacy Firewall (`:8003`):** Extended family see only practical **Help Requests** (rides, warm meals, groceries) on a `PRIVACY PROTECTED` **Family Support Calendar** and **Family Room** (`❤️` Care Hearts) — **zero** chemo drugs, Nadir bands, labs, Clinical Room messages, or Vault access (`events: []`, server-enforced).
 - **Accessible Craft UI & Real-Time Messenger:** `11+` accessible micro-interactions (including **Hold-to-Confirm** safety protection, live urgent-phrase detection, **`Big Tap >= 48px`**, `A+` Easy-Read, Voice Dictation, 28-bar voice notes, encrypted files, and 1:1 WebRTC consults) auto-reduced when `Big Tap` or `prefers-reduced-motion` is enabled.
 
 <details open>
-<summary><b>🎬 Live Demo 8 — Family Privacy Filter (`events: []`), Support Calendar & Family Room Care Hearts (Port :8003)</b></summary>
+<summary><b>Family Privacy Filter (`events: []`), Support Calendar & Family Room Care Hearts (Port :8003)</b></summary>
 <br/>
 <div align="center">
   <img src="docs/demos/08_family_privacy_care.gif" alt="Live Demo: Family Support Privacy Isolation & Care Rooms" width="860" />
@@ -378,6 +386,7 @@ chmod +x scripts/run_linux.sh
 ```
 
 **Access URLs (Shared + Dedicated Role-Locked Ports):**
+
 - **Dedicated Role Portals (Run all 5 simultaneously in normal Chrome tabs — isolated `lan_session_<role>` cookies, strict `403` role lock + shared live WebSockets & MongoDB):**
   - `http://localhost:8001` — **Patient Portal** (`patient`)
   - `http://localhost:8002` — **Caregiver Portal** (`caregiver`)
