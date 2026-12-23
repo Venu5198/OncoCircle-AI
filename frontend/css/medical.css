@@ -640,15 +640,19 @@ body.easy-read-mode .hud-card:hover {
 
 .slider-row {
   display: grid;
-  grid-template-columns: 96px 1fr 28px;
+  grid-template-columns: minmax(86px, 108px) minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
+  width: 100%;
+  max-width: 100%;
   font-size: 0.83rem;
   font-variant-numeric: tabular-nums;
 }
 
 .slider-row input[type="range"] {
   width: 100%;
+  min-width: 0;
+  margin: 0;
   accent-color: var(--accent);
   height: 22px;
 }
@@ -2270,6 +2274,25 @@ body.easy-read-mode .auth-subtitle {
 .bodymap-zone:hover { fill: #99f6e4; }
 .bodymap-zone.selected { fill: #0d9488; stroke: #0f766e; }
 
+.bodymap-zone.bm2d-body-zone {
+  fill: rgba(13, 148, 136, 0.06);
+  stroke: rgba(15, 118, 110, 0.34);
+  stroke-width: 1.1;
+  stroke-dasharray: 2.5 2;
+}
+
+.bodymap-zone.bm2d-body-zone:hover {
+  fill: rgba(20, 184, 166, 0.24);
+  stroke: #0d9488;
+}
+
+.bodymap-zone.bm2d-body-zone.selected {
+  fill: rgba(2, 132, 199, 0.26);
+  stroke: #0284c7;
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
 /* 3D Dual-Explanation Body Map Widget */
 .bm3d-shell {
   display: grid;
@@ -2462,14 +2485,82 @@ body.easy-read-mode .auth-subtitle {
 
 .bm2d-fallback-grid {
   display: flex;
-  justify-content: center;
-  padding: 10px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 12px;
 }
 
 .bm2d-svg {
   width: 100%;
-  max-width: 240px;
+  max-width: 480px;
   height: auto;
+  display: block;
+}
+
+.bm2d-atlas-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bm2d-legend-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.bm2d-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bm2d-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.bm2d-organ-part {
+  cursor: pointer;
+  transition: fill 180ms ease, stroke 180ms ease, filter 180ms ease;
+}
+
+.bm2d-organ-part:hover {
+  filter: brightness(0.96);
+}
+
+.bm2d-organ-part.is-lesion {
+  filter: drop-shadow(0 0 6px rgba(225, 29, 72, 0.35));
+}
+
+@keyframes bm2dPulseRing {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.bm2d-lesion-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bm2dPulseRing 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @media (max-width: 780px) {
@@ -4261,7 +4352,10 @@ body.neuropathy-mode .craft-heart-wave-group {
 .slider-row strong {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  min-width: 96px;
+  min-width: 58px;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: right;
   font-size: 0.76rem;
 }

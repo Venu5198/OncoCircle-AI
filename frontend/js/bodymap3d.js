@@ -568,6 +568,281 @@ window.LanApp = window.LanApp || {};
     }
   }
 
+  const ORGAN_2D_META = {
+    lungs: {
+      locator: [130, 82],
+      regionLabel: "Chest · Airways",
+      backdrop:
+        '<ellipse cx="230" cy="154" rx="136" ry="120" fill="none" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 4" /><path d="M126 112 Q230 96 334 112 M118 148 Q230 132 342 148 M122 184 Q230 170 338 184 M130 220 Q230 206 330 220" fill="none" stroke="#e2e8f0" stroke-width="1.6" stroke-linecap="round" /><path d="M106 244 Q170 218 230 224 Q290 218 354 244" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5 4" />',
+      parts: [
+        { subsite: "trachea_bronchi", zone: "chest_central", label: "Trachea", lx: 230, ly: 50, d: "M219 36 L241 36 L241 112 L272 138 L262 148 L230 124 L198 148 L188 138 L219 112 Z" },
+        { subsite: "right_upper_lobe", zone: "chest_port_right", label: "Right Upper Lobe", lx: 162, ly: 94, d: "M196 58 C164 56 130 82 120 122 L202 124 C205 100 204 72 196 58 Z" },
+        { subsite: "right_middle_lobe", zone: "chest_port_right", label: "Right Middle Lobe", lx: 158, ly: 150, d: "M120 122 C116 142 117 162 124 176 L202 152 L202 124 Z" },
+        { subsite: "right_lower_lobe", zone: "chest_port_right", label: "Right Lower Lobe", lx: 164, ly: 198, d: "M124 176 C132 206 164 226 196 220 C206 218 206 184 202 152 Z" },
+        { subsite: "left_upper_lobe", zone: "chest_port_left", label: "Left Upper Lobe", lx: 300, ly: 102, d: "M264 58 C296 56 330 82 340 126 L266 172 C256 154 256 132 260 112 C256 90 256 70 264 58 Z" },
+        { subsite: "left_lower_lobe", zone: "chest_port_left", label: "Left Lower Lobe", lx: 304, ly: 196, d: "M340 126 C348 164 334 218 274 222 C258 223 256 196 266 172 Z" },
+      ],
+    },
+    breast: {
+      locator: [130, 82],
+      regionLabel: "Chest Wall · Axilla",
+      backdrop:
+        '<path d="M98 70 Q168 46 230 62 Q292 46 362 70 L376 238 L84 238 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4" /><line x1="230" y1="62" x2="230" y2="232" stroke="#cbd5e1" stroke-width="1.4" stroke-dasharray="4 4" />',
+      parts: [
+        { subsite: "chest_port", zone: "chest_port_right", label: "Subclavicular Port", lx: 168, ly: 82, d: "M154 78 A14 14 0 1 0 182 78 A14 14 0 1 0 154 78 M182 78 Q216 80 226 116 L220 118 Q210 86 180 84 Z" },
+        { subsite: "right_breast_uoq", zone: "chest_port_right", label: "Right Breast UOQ", lx: 142, ly: 140, d: "M108 118 C98 148 112 192 152 204 L164 156 L164 106 C136 106 116 110 108 118 Z" },
+        { subsite: "right_breast_inner", zone: "chest_port_right", label: "Right Breast Inner", lx: 192, ly: 156, d: "M164 106 L164 206 C198 206 218 182 216 148 C214 120 192 106 164 106 Z" },
+        { subsite: "left_breast_inner", zone: "chest_port_left", label: "Left Breast Inner", lx: 268, ly: 156, d: "M296 106 C268 106 246 120 244 148 C242 182 262 206 296 206 Z" },
+        { subsite: "left_breast_uoq", zone: "chest_port_left", label: "Left Breast UOQ", lx: 318, ly: 140, d: "M296 106 L296 156 L308 204 C348 192 362 148 352 118 C344 110 324 106 296 106 Z" },
+        { subsite: "axillary_lymph_nodes", zone: "chest_port_left", label: "Axillary Nodes", lx: 356, ly: 96, d: "M342 78 C362 72 374 88 370 112 C366 126 350 124 342 110 Z" },
+      ],
+    },
+    liver: {
+      locator: [122, 108],
+      regionLabel: "Right Upper Abdomen",
+      backdrop: '<path d="M98 112 Q230 78 360 112" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4" />',
+      parts: [
+        { subsite: "right_hepatic_lobe", zone: "ruq_abdomen", label: "Right Hepatic Lobe", lx: 176, ly: 140, d: "M232 76 C168 74 106 108 104 176 C102 214 128 228 164 214 C194 202 222 186 242 178 Z" },
+        { subsite: "left_hepatic_lobe", zone: "luq_abdomen", label: "Left Hepatic Lobe", lx: 286, ly: 120, d: "M232 76 L242 178 C276 164 328 136 346 112 C354 100 320 78 232 76 Z" },
+        { subsite: "gallbladder_biliary", zone: "ruq_abdomen", label: "Gallbladder & Biliary", lx: 208, ly: 208, d: "M186 206 C186 226 206 234 222 222 C232 214 234 192 226 184 C210 184 186 194 186 206 Z" },
+      ],
+    },
+    gi_upper: {
+      locator: [134, 108],
+      regionLabel: "Upper GI · Epigastric",
+      backdrop: '<path d="M180 42 L180 72" fill="none" stroke="#d99294" stroke-width="10" stroke-linecap="round" /><path d="M168 188 C134 192 128 242 170 250 L206 250" fill="none" stroke="#e2a898" stroke-width="14" stroke-linecap="round" />',
+      parts: [
+        { subsite: "stomach_fundus_body", zone: "luq_abdomen", label: "Stomach Fundus & Body", lx: 254, ly: 106, d: "M190 66 C236 48 310 68 316 122 C320 156 290 186 250 188 L208 158 C202 124 186 96 190 66 Z" },
+        { subsite: "stomach_antrum", zone: "luq_abdomen", label: "Stomach Antrum", lx: 214, ly: 178, d: "M208 158 L250 188 C222 198 188 198 168 184 C162 170 184 156 208 158 Z" },
+        { subsite: "pancreas_head", zone: "ruq_abdomen", label: "Pancreatic Head", lx: 194, ly: 218, d: "M172 204 C172 232 206 244 226 232 L226 198 C206 194 172 192 172 204 Z" },
+        { subsite: "pancreas_body_tail", zone: "luq_abdomen", label: "Pancreatic Body & Tail", lx: 284, ly: 204, d: "M226 198 L226 232 C268 232 320 218 336 196 C340 186 290 184 226 198 Z" },
+      ],
+    },
+    colon: {
+      locator: [130, 126],
+      regionLabel: "Abdomen · Colorectal",
+      backdrop: '<ellipse cx="230" cy="166" rx="54" ry="44" fill="#fef3c7" stroke="#f59e0b" stroke-opacity="0.35" stroke-width="1.5" />',
+      parts: [
+        { subsite: "ascending_colon", zone: "ruq_abdomen", label: "Ascending Colon", lx: 138, ly: 162, d: "M124 222 C112 196 114 134 128 96 L162 104 C152 138 152 192 158 218 Z" },
+        { subsite: "transverse_colon", zone: "ruq_abdomen", label: "Transverse Colon", lx: 230, ly: 92, d: "M128 96 C166 72 294 72 332 96 L318 126 C282 108 178 108 142 126 Z" },
+        { subsite: "descending_colon", zone: "luq_abdomen", label: "Descending Colon", lx: 322, ly: 162, d: "M332 96 C346 134 348 194 334 224 L302 214 C312 186 312 142 302 108 Z" },
+        { subsite: "sigmoid_colon", zone: "pelvis_lower_abdomen", label: "Sigmoid Colon", lx: 282, ly: 236, d: "M334 224 C324 254 276 262 246 244 L246 220 C272 230 296 226 302 214 Z" },
+        { subsite: "rectum", zone: "pelvis_lower_abdomen", label: "Rectum", lx: 230, ly: 266, d: "M216 238 L244 238 L242 284 L218 284 Z" },
+      ],
+    },
+    pelvic_gu: {
+      locator: [130, 134],
+      regionLabel: "Renal & Pelvic GU",
+      backdrop: '<path d="M172 110 L214 190 M288 110 L246 190" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-dasharray="4 3" />',
+      parts: [
+        { subsite: "kidney_right", zone: "ruq_abdomen", label: "Right Kidney", lx: 166, ly: 98, d: "M168 68 C140 68 136 128 168 128 C186 128 188 112 178 98 C188 84 186 68 168 68 Z" },
+        { subsite: "kidney_left", zone: "luq_abdomen", label: "Left Kidney", lx: 294, ly: 98, d: "M292 68 C320 68 324 128 292 128 C274 128 272 112 282 98 C272 84 274 68 292 68 Z" },
+        { subsite: "uterus_ovaries", zone: "pelvis_lower_abdomen", label: "Uterus & Ovaries", lx: 230, ly: 170, d: "M180 156 C198 148 262 148 280 156 L246 192 L214 192 Z" },
+        { subsite: "bladder", zone: "pelvis_lower_abdomen", label: "Urinary Bladder", lx: 230, ly: 214, d: "M196 206 C196 184 264 184 264 206 C264 232 246 244 230 244 C214 244 196 232 196 206 Z" },
+        { subsite: "prostate", zone: "pelvis_lower_abdomen", label: "Prostate Gland", lx: 230, ly: 260, d: "M212 248 C212 240 248 240 248 248 C248 268 236 274 230 274 C224 274 212 268 212 248 Z" },
+      ],
+    },
+    neuro_hn: {
+      locator: [130, 50],
+      regionLabel: "Brain · Thyroid & Neck",
+      backdrop: '<path d="M188 214 L188 282 M272 214 L272 282" fill="none" stroke="#cbd5e1" stroke-width="1.6" />',
+      parts: [
+        { subsite: "brain_frontal", zone: "head_neck", label: "Frontal Lobe", lx: 168, ly: 96, d: "M138 134 C132 92 162 56 206 52 L210 124 L148 140 Z" },
+        { subsite: "brain_parietal", zone: "head_neck", label: "Parietal Lobe", lx: 244, ly: 82, d: "M206 52 C248 48 286 64 300 96 L246 122 L210 124 Z" },
+        { subsite: "brain_temporal", zone: "head_neck", label: "Temporal Lobe", lx: 220, ly: 144, d: "M148 140 L246 122 L262 158 C236 172 178 172 156 154 Z" },
+        { subsite: "brain_occipital", zone: "head_neck", label: "Occipital Lobe", lx: 298, ly: 122, d: "M300 96 C324 114 326 146 306 164 L262 158 L246 122 Z" },
+        { subsite: "cerebellum", zone: "head_neck", label: "Cerebellum", lx: 288, ly: 184, d: "M256 166 L306 166 C312 186 294 204 268 200 C254 198 250 180 256 166 Z" },
+        { subsite: "thyroid", zone: "head_neck", label: "Thyroid Gland", lx: 220, ly: 246, d: "M198 232 C206 226 214 238 220 242 C226 238 234 226 242 232 C246 248 238 264 226 258 L214 258 C202 264 194 248 198 232 Z" },
+        { subsite: "cervical_lymph_nodes", zone: "head_neck", label: "Cervical Nodes", lx: 266, ly: 244, d: "M256 224 C272 222 280 242 272 262 C264 268 252 254 256 224 Z" },
+      ],
+    },
+    hematologic: {
+      locator: [130, 102],
+      regionLabel: "Spleen & Lymphatics",
+      backdrop: '<path d="M180 54 L280 54 L296 248 L164 248 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4" />',
+      parts: [
+        { subsite: "lymphatic_chain", zone: "chest_central", label: "Lymphatic Chain", lx: 214, ly: 112, d: "M218 68 C228 68 232 82 222 86 C234 102 236 132 222 152 C232 172 228 204 218 224 L208 224 C200 202 198 172 208 152 C196 132 198 102 208 86 C200 82 204 68 218 68 Z" },
+        { subsite: "spleen", zone: "luq_abdomen", label: "Spleen", lx: 288, ly: 146, d: "M264 126 C294 114 322 138 312 172 C304 192 276 192 264 170 C256 154 254 134 264 126 Z" },
+      ],
+    },
+  };
+
+  function build2dOrganSvg(effLoc, pinsList, selectedZoneId) {
+    const organKey = effLoc?.target_organ || "lungs";
+    const spec = ORGAN_2D_META[organKey] || ORGAN_2D_META.lungs;
+    const subsite = effLoc?.cancer_subsite || null;
+    const matchedPart =
+      spec.parts.find((p) => p.subsite === subsite) ||
+      (!subsite ? spec.parts[0] : null);
+    const activeTargetTitle = matchedPart
+      ? matchedPart.label
+      : formatSubsiteName(subsite) || ORGAN_GROUP_TITLES[organKey] || organKey;
+    const [locX, locY] = spec.locator;
+
+    const partsMarkup = spec.parts
+      .map((part) => {
+        const isLesion = matchedPart ? matchedPart.subsite === part.subsite : false;
+        const isPicked = selectedZoneId && selectedZoneId === part.zone;
+        const fill = isLesion ? "#fda4af" : isPicked ? "#bae6fd" : "#f8d5dc";
+        const stroke = isLesion ? "#e11d48" : isPicked ? "#0284c7" : "#be7b8a";
+        const sw = isLesion ? "2.4" : isPicked ? "2.1" : "1.4";
+        return `<path class="bm2d-organ-part bm2d-zone ${isLesion ? "is-lesion" : ""} ${isPicked ? "selected" : ""}" data-zone="${part.zone}" data-subsite="${part.subsite}" data-label="${esc(part.label)}" d="${part.d}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"><title>${esc(part.label)} (Tap to pin symptom)</title></path>`;
+      })
+      .join("");
+
+    const labelsMarkup = spec.parts
+      .map((part) => {
+        const isLesion = matchedPart && matchedPart.subsite === part.subsite;
+        if (isLesion) return "";
+        return `<text x="${part.lx}" y="${part.ly}" text-anchor="middle" font-size="9.2" font-weight="600" fill="#6b3440" pointer-events="none">${esc(part.label)}</text>`;
+      })
+      .join("");
+
+    let lesionOverlay = "";
+    if (matchedPart) {
+      const tx = matchedPart.lx;
+      const ty = matchedPart.ly;
+      const leftSlot = tx < 235;
+      const bx = leftSlot ? 14 : 262;
+      const by = 260;
+      const pillW = 184;
+      const lineEndX = bx + pillW / 2;
+      const lineEndY = by;
+      const badgeLabel = `Tumor Site: ${activeTargetTitle}`;
+      const shortBadge = badgeLabel.length > 31 ? `${badgeLabel.slice(0, 30)}…` : badgeLabel;
+      lesionOverlay = `
+        <g pointer-events="none">
+          <circle class="bm2d-lesion-pulse" cx="${tx}" cy="${ty}" r="16" fill="rgba(225, 29, 72, 0.22)" stroke="#e11d48" stroke-width="1.6" />
+          <circle cx="${tx}" cy="${ty}" r="11" fill="none" stroke="#9f1239" stroke-width="1.2" stroke-dasharray="3 2" />
+          <circle cx="${tx}" cy="${ty}" r="6.5" fill="#e11d48" stroke="#ffffff" stroke-width="2" />
+          <path d="M${tx} ${ty + 11} L${lineEndX} ${lineEndY}" stroke="#9f1239" stroke-width="1.5" stroke-dasharray="3 2" />
+          <rect x="${bx}" y="${by}" width="${pillW}" height="28" rx="8" fill="#881337" stroke="#fda4af" stroke-width="1.2" />
+          <text x="${bx + pillW / 2}" y="${by + 17.5}" text-anchor="middle" font-size="9.4" font-weight="700" fill="#ffffff">${esc(shortBadge)}</text>
+        </g>
+      `;
+    }
+
+    const pinsCount = (pinsList || []).length;
+    return `
+      <svg viewBox="0 0 460 306" class="bm2d-svg" role="img" aria-label="${esc(ORGAN_GROUP_TITLES[organKey] || "Organ")} 2D Tumor Localization Diagram">
+        <defs>
+          <radialGradient id="bm2dOrganGlow" cx="50%" cy="46%" r="54%">
+            <stop offset="0%" stop-color="#fff1f2" />
+            <stop offset="100%" stop-color="#f8fafc" />
+          </radialGradient>
+        </defs>
+        <rect x="4" y="4" width="452" height="298" rx="14" fill="url(#bm2dOrganGlow)" stroke="#e2e8f0" stroke-width="1.2" />
+
+        <!-- Spatial Body Context Mini-Locator -->
+        <g transform="translate(14, 14)" pointer-events="none">
+          <rect x="0" y="0" width="66" height="92" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+          <circle cx="33" cy="18" r="6.5" fill="#cbd5e1" />
+          <path d="M21 28 C21 25 45 25 45 28 L47 54 L41 54 L40 80 L34 80 L33 58 L32 80 L26 80 L25 54 L19 54 Z" fill="#cbd5e1" />
+          <circle cx="${33 + (locX - 130) * 0.25}" cy="${18 + (locY - 50) * 0.45}" r="8" fill="rgba(225, 29, 72, 0.28)" stroke="#e11d48" stroke-width="1.3" />
+          <text x="33" y="88" text-anchor="middle" font-size="6.8" font-weight="700" fill="#475569">BODY SITE</text>
+        </g>
+
+        <text x="442" y="24" text-anchor="end" font-size="10" font-weight="700" fill="#64748b">${esc(spec.regionLabel)} · ${pinsCount} Pin(s)</text>
+        ${spec.backdrop}
+        ${partsMarkup}
+        ${labelsMarkup}
+        ${lesionOverlay}
+      </svg>
+    `;
+  }
+
+  const BODY_2D_FRONT_ZONES = [
+    { zone: "head_neck", cx: 120, cy: 36, r: 15, label: "Head & Neck" },
+    { zone: "chest_port_right", cx: 99, cy: 82, r: 12, label: "Right Chest / Port" },
+    { zone: "chest_central", cx: 120, cy: 86, r: 13, label: "Central Chest" },
+    { zone: "chest_port_left", cx: 141, cy: 82, r: 12, label: "Left Chest / Port" },
+    { zone: "ruq_abdomen", cx: 103, cy: 118, r: 12, label: "Right Upper Abdomen" },
+    { zone: "luq_abdomen", cx: 137, cy: 118, r: 12, label: "Left Upper Abdomen" },
+    { zone: "pelvis_lower_abdomen", cx: 120, cy: 148, r: 15, label: "Pelvis / Lower Abdomen" },
+    { zone: "arm_right", cx: 74, cy: 102, r: 10, label: "Right Arm" },
+    { zone: "arm_left", cx: 166, cy: 102, r: 10, label: "Left Arm" },
+    { zone: "hand_right_distal", cx: 64, cy: 156, r: 11, label: "Right Hand" },
+    { zone: "hand_left_distal", cx: 176, cy: 156, r: 11, label: "Left Hand" },
+    { zone: "thigh_right", cx: 104, cy: 194, r: 12, label: "Right Thigh" },
+    { zone: "thigh_left", cx: 136, cy: 194, r: 12, label: "Left Thigh" },
+    { zone: "calf_right", cx: 104, cy: 244, r: 11, label: "Right Calf" },
+    { zone: "calf_left", cx: 136, cy: 244, r: 11, label: "Left Calf" },
+    { zone: "foot_right_distal", cx: 102, cy: 282, r: 11, label: "Right Foot" },
+    { zone: "foot_left_distal", cx: 138, cy: 282, r: 11, label: "Left Foot" },
+  ];
+
+  const BODY_2D_BACK_ZONES = [
+    { zone: "lumbar_spine", cx: 340, cy: 124, r: 16, label: "Lower Back / Lumbar Spine" },
+  ];
+
+  const BODY_2D_PIN_ANCHORS = Object.fromEntries(
+    [...BODY_2D_FRONT_ZONES, ...BODY_2D_BACK_ZONES].map((z) => [z.zone, { cx: z.cx, cy: z.cy }])
+  );
+
+  function build2dBodySvg(preset, layerPct, effLoc, pinsList, selectedZoneId) {
+    const xrayAlpha = Math.max(0, Math.min(0.92, (Number(layerPct) || 0) / 100));
+    const targetOrgan = effLoc?.target_organ || null;
+    const isOrganGlow = (k) => (targetOrgan === k && xrayAlpha > 0.05 ? "#e11d48" : "#c084fc");
+    const torsoPath =
+      "M120 18 C131 18 137 26 136 37 C135 46 129 52 127 55 L154 62 C164 65 170 74 173 94 L182 146 C183 155 176 164 171 163 C166 162 164 152 162 142 L154 96 L151 154 L151 224 L148 278 C148 286 137 288 133 283 C129 278 131 268 130 250 L125 174 L120 174 L115 174 L110 250 C109 268 111 278 107 283 C103 288 92 286 92 278 L89 224 L89 154 L86 96 L78 142 C76 152 74 162 69 163 C64 164 57 155 58 146 L67 94 C70 74 76 65 86 62 L113 55 C111 52 105 46 104 37 C103 26 109 18 120 18 Z";
+    const backTorsoPath =
+      "M340 18 C351 18 357 26 356 37 C355 46 349 52 347 55 L374 62 C384 65 390 74 393 94 L402 146 C403 155 396 164 391 163 C386 162 384 152 382 142 L374 96 L371 154 L371 224 L368 278 C368 286 357 288 353 283 C349 278 351 268 350 250 L345 174 L340 174 L335 174 L330 250 C329 268 331 278 327 283 C323 288 312 286 312 278 L309 224 L309 154 L306 96 L298 142 C296 152 294 162 289 163 C284 164 277 155 278 146 L287 94 C290 74 296 65 306 62 L333 55 C331 52 325 46 324 37 C323 26 329 18 340 18 Z";
+
+    const spotRing =
+      preset === "hands"
+        ? '<circle cx="64" cy="156" r="18" fill="none" stroke="#0d9488" stroke-width="1.6" stroke-dasharray="3 2" /><circle cx="176" cy="156" r="18" fill="none" stroke="#0d9488" stroke-width="1.6" stroke-dasharray="3 2" /><ellipse cx="120" cy="282" rx="34" ry="16" fill="none" stroke="#0d9488" stroke-width="1.6" stroke-dasharray="3 2" />'
+        : preset === "chest"
+          ? '<ellipse cx="120" cy="84" rx="38" ry="22" fill="none" stroke="#0d9488" stroke-width="1.6" stroke-dasharray="3 2" />'
+          : preset === "back"
+            ? '<ellipse cx="340" cy="124" rx="32" ry="38" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="3 2" />'
+            : "";
+
+    const xrayOrgans =
+      xrayAlpha > 0.04
+        ? `<g opacity="${xrayAlpha.toFixed(2)}" pointer-events="none">
+            <path d="M116 66 C103 66 96 76 96 92 C96 102 106 104 116 102 Z M124 66 C137 66 144 76 144 92 C144 102 134 104 124 102 Z" fill="${isOrganGlow("lungs")}" fill-opacity="0.38" stroke="${isOrganGlow("lungs")}" stroke-width="1.2" />
+            <path d="M100 108 C114 106 128 109 130 116 C122 122 106 126 98 122 Z" fill="${isOrganGlow("liver")}" fill-opacity="0.36" stroke="${isOrganGlow("liver")}" stroke-width="1" />
+            <ellipse cx="129" cy="122" rx="10" ry="7" fill="${isOrganGlow("gi_upper")}" fill-opacity="0.34" stroke="${isOrganGlow("gi_upper")}" stroke-width="1" />
+            <rect x="100" y="132" width="40" height="24" rx="8" fill="none" stroke="${isOrganGlow("colon")}" stroke-width="2" stroke-opacity="0.45" />
+          </g>`
+        : "";
+
+    const zonesMarkup = [...BODY_2D_FRONT_ZONES, ...BODY_2D_BACK_ZONES]
+      .map((z) => {
+        const isSel = selectedZoneId === z.zone;
+        return `<circle class="bodymap-zone bm2d-body-zone bm2d-zone ${isSel ? "selected" : ""}" data-zone="${z.zone}" data-label="${esc(z.label)}" cx="${z.cx}" cy="${z.cy}" r="${z.r}"><title>${esc(z.label)} (Tap to pin)</title></circle>`;
+      })
+      .join("");
+
+    const pinsMarkup = (pinsList || [])
+      .map((p, idx) => {
+        const anchor = BODY_2D_PIN_ANCHORS[p.mesh_zone];
+        if (!anchor) return "";
+        const offset = (idx % 3) * 5 - 5;
+        const fill = p.triage_level === "red" ? "#dc2626" : p.triage_level === "amber" ? "#d97706" : "#0d9488";
+        return `<g pointer-events="none"><circle cx="${anchor.cx + offset}" cy="${anchor.cy - 4}" r="6.5" fill="${fill}" stroke="#ffffff" stroke-width="1.6" /><text x="${anchor.cx + offset}" y="${anchor.cy - 1.5}" text-anchor="middle" font-size="7.2" font-weight="800" fill="#ffffff">${esc(String(p.severity || ""))}</text></g>`;
+      })
+      .join("");
+
+    return `
+      <svg viewBox="0 0 460 314" class="bm2d-svg" role="img" aria-label="2D Front & Back Anatomical Body Map">
+        <rect x="4" y="4" width="452" height="306" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2" />
+        <text x="120" y="21" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b">FRONT VIEW</text>
+        <text x="340" y="21" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b">BACK / SPINE VIEW</text>
+        <line x1="230" y1="16" x2="230" y2="298" stroke="#e2e8f0" stroke-width="1.2" stroke-dasharray="4 4" />
+        <g transform="translate(0, 12)">
+          <path d="${torsoPath}" fill="#f1e4dc" stroke="#cbd5e1" stroke-width="1.6" />
+          <path d="${backTorsoPath}" fill="#f1e4dc" stroke="#cbd5e1" stroke-width="1.6" />
+          <line x1="340" y1="62" x2="340" y2="160" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="3 3" />
+          ${xrayOrgans}
+          ${spotRing}
+          ${zonesMarkup}
+          ${pinsMarkup}
+        </g>
+      </svg>
+    `;
+  }
+
   function mount(container, opts) {
     if (!container) return;
     const prev = activeInstances.get(container);
@@ -785,7 +1060,11 @@ window.LanApp = window.LanApp || {};
     function updateOrganCalloutOverlay() {
       const callout = container.querySelector(".bm3d-organ-callout");
       if (!callout) return;
-      const canIsolate = Boolean(organOnlyMode && effectiveLoc && atlasGroups.has(effectiveLoc.target_organ));
+      const canIsolate = Boolean(
+        organOnlyMode &&
+          effectiveLoc &&
+          (use2dFallback ? ORGAN_GROUP_TITLES[effectiveLoc.target_organ] : atlasGroups.has(effectiveLoc.target_organ))
+      );
       if (!canIsolate) {
         callout.classList.add("hidden");
         return;
@@ -817,10 +1096,27 @@ window.LanApp = window.LanApp || {};
     }
 
     function applyOrganIsolationState(shouldFrame = false) {
-      const canIsolate = Boolean(organOnlyMode && effectiveLoc && atlasGroups.has(effectiveLoc.target_organ));
+      const canIsolate = Boolean(
+        organOnlyMode &&
+          effectiveLoc &&
+          (use2dFallback ? ORGAN_GROUP_TITLES[effectiveLoc.target_organ] : atlasGroups.has(effectiveLoc.target_organ))
+      );
       const organBtn = container.querySelector("#bm3d-organ-only-btn");
       if (organBtn) {
         organBtn.classList.toggle("active", canIsolate);
+      }
+
+      if (use2dFallback) {
+        const readout = container.querySelector("#bm3d-layer-readout");
+        if (canIsolate && readout) {
+          readout.textContent = `Organ Only · ${ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ}`;
+        } else if (organOnlyMode && !canIsolate) {
+          organOnlyMode = false;
+          if (organBtn) organBtn.classList.remove("active");
+        }
+        updateOrganCalloutOverlay();
+        mount2DFallback();
+        return canIsolate;
       }
 
       if (canIsolate) {
@@ -872,6 +1168,11 @@ window.LanApp = window.LanApp || {};
         b.classList.toggle("active", !isolatedNow && Number(b.dataset.layer) === layerPct);
       });
       if (isolatedNow) return;
+      if (use2dFallback) {
+        mount2DFallback();
+        saveCameraState();
+        return;
+      }
 
       const t = layerPct / 100;
       if (skinMaterial) {
@@ -907,6 +1208,10 @@ window.LanApp = window.LanApp || {};
     }
 
     function syncPreviewPin() {
+      if (use2dFallback) {
+        mount2DFallback();
+        return;
+      }
       if (!previewPinGroup || !window.OncoThree) return;
       disposeGroupChildren(previewPinGroup);
       if (!selectedZone) return;
@@ -1014,6 +1319,10 @@ window.LanApp = window.LanApp || {};
     }
 
     function sync3dPinMarkers() {
+      if (use2dFallback) {
+        mount2DFallback();
+        return;
+      }
       if (!pinGroup || !window.OncoThree) return;
       disposeGroupChildren(pinGroup);
       const T = window.OncoThree;
@@ -1039,31 +1348,41 @@ window.LanApp = window.LanApp || {};
     }
 
     function mount2DFallback() {
+      const canShowOrgan2D = Boolean(organOnlyMode && effectiveLoc && ORGAN_GROUP_TITLES[effectiveLoc.target_organ]);
+      const svgMarkup = canShowOrgan2D
+        ? build2dOrganSvg(effectiveLoc, visiblePins(), selectedZone?.zone)
+        : build2dBodySvg(activePreset, layerPct, effectiveLoc, visiblePins(), selectedZone?.zone);
       host.innerHTML = `
         <div class="bm2d-fallback-grid">
-          <svg viewBox="0 0 220 260" class="bm2d-svg" role="img" aria-label="2D Anatomical Fallback Map">
-            <circle class="bodymap-zone bm2d-zone" data-zone="head_neck" cx="110" cy="24" r="16" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="chest_port_right" x="72" y="48" width="22" height="32" rx="5" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="chest_central" x="96" y="48" width="28" height="36" rx="5" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="chest_port_left" x="126" y="48" width="22" height="32" rx="5" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="ruq_abdomen" x="74" y="86" width="34" height="24" rx="5" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="luq_abdomen" x="112" y="86" width="34" height="24" rx="5" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="pelvis_lower_abdomen" x="78" y="114" width="64" height="24" rx="6" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="lumbar_spine" x="170" y="86" width="36" height="40" rx="6" />
-            <text x="188" y="80" text-anchor="middle" font-size="9" fill="#64748b">Back</text>
-            <rect class="bodymap-zone bm2d-zone" data-zone="arm_right" x="42" y="52" width="20" height="52" rx="8" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="arm_left" x="158" y="52" width="20" height="52" rx="8" />
-            <circle class="bodymap-zone bm2d-zone" data-zone="hand_right_distal" cx="52" cy="116" r="12" />
-            <circle class="bodymap-zone bm2d-zone" data-zone="hand_left_distal" cx="168" cy="116" r="12" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="thigh_right" x="78" y="142" width="26" height="44" rx="8" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="thigh_left" x="116" y="142" width="26" height="44" rx="8" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="calf_right" x="80" y="190" width="22" height="42" rx="7" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="calf_left" x="118" y="190" width="22" height="42" rx="7" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="foot_right_distal" x="76" y="236" width="28" height="14" rx="5" />
-            <rect class="bodymap-zone bm2d-zone" data-zone="foot_left_distal" x="116" y="236" width="28" height="14" rx="5" />
-          </svg>
+          <div class="bm2d-atlas-header">
+            <div class="bm2d-legend-strip">
+              ${
+                canShowOrgan2D
+                  ? `<span class="bm2d-legend-item"><span class="bm2d-legend-swatch" style="background:#f8d5dc;border:1px solid #be7b8a;"></span>Healthy Organ</span>
+                     <span class="bm2d-legend-item"><span class="bm2d-legend-swatch" style="background:#e11d48;"></span>Cancer / Tumor Site</span>`
+                  : `<span class="bm2d-legend-item"><span class="bm2d-legend-swatch" style="background:#0d9488;"></span>Tap Zone to Pin</span>
+                     <span class="bm2d-legend-item"><span class="bm2d-legend-swatch" style="background:#e11d48;"></span>Target Organ (X-Ray)</span>`
+              }
+            </div>
+            ${
+              effectiveLoc
+                ? `<button type="button" class="btn btn-secondary bm2d-switch-scope" style="min-height:24px;padding:2px 9px;font-size:0.71rem;">${canShowOrgan2D ? "Show Full Body" : "Zoom Organ Tumor Site"}</button>`
+                : ""
+            }
+          </div>
+          ${svgMarkup}
         </div>
       `;
+      host.querySelector(".bm2d-switch-scope")?.addEventListener("click", () => {
+        organOnlyMode = !canShowOrgan2D;
+        activePreset = organOnlyMode ? "primary" : "front";
+        container.querySelectorAll(".bm3d-snap").forEach((b) => b.classList.toggle("active", b.dataset.snap === activePreset));
+        if (organOnlyMode) {
+          applyOrganIsolationState(true);
+        } else {
+          applyLayerDepth(Math.max(layerPct, 55));
+        }
+      });
       host.querySelectorAll(".bm2d-zone").forEach((el) => {
         el.addEventListener("click", () => {
           const z = ZONE_BY_ID[el.dataset.zone];
@@ -1543,6 +1862,20 @@ window.LanApp = window.LanApp || {};
     }
 
     function snapCamera(preset) {
+      if (use2dFallback) {
+        if (preset === "primary" && effectiveLoc && ORGAN_GROUP_TITLES[effectiveLoc.target_organ]) {
+          organOnlyMode = true;
+          activePreset = "primary";
+          applyOrganIsolationState(true);
+        } else {
+          organOnlyMode = false;
+          activePreset = preset;
+          const nextLayer = preset === "front" ? layerPct : Math.max(layerPct, 55);
+          applyLayerDepth(nextLayer);
+        }
+        container.querySelectorAll(".bm3d-snap").forEach((b) => b.classList.toggle("active", b.dataset.snap === activePreset));
+        return;
+      }
       if (!camera || !controls || !window.OncoThree) return;
       const T = window.OncoThree;
       if (preset === "primary") {
@@ -1574,15 +1907,18 @@ window.LanApp = window.LanApp || {};
       });
     }
 
-    if (use2dFallback) mount2DFallback();
-    else {
+    if (use2dFallback) {
+      applyOrganIsolationState(false);
+    } else {
       host.innerHTML = `<div class="bm3d-loading-badge">Loading 3D Engine &amp; Anatomy…</div>`;
       ensureThreeLoaded()
         .then(() => {
           if (disposed) return;
           if (!window.OncoThree || !window.OncoThree.WebGLRenderer) {
             use2dFallback = true;
-            mount2DFallback();
+            const tb = container.querySelector(".bm3d-toggle-2d");
+            if (tb) tb.textContent = "3D View";
+            applyOrganIsolationState(false);
             return;
           }
           mount3D();
@@ -1590,7 +1926,9 @@ window.LanApp = window.LanApp || {};
         .catch(() => {
           if (disposed) return;
           use2dFallback = true;
-          mount2DFallback();
+          const tb = container.querySelector(".bm3d-toggle-2d");
+          if (tb) tb.textContent = "3D View";
+          applyOrganIsolationState(false);
         });
     }
     renderPinsList();
@@ -1602,7 +1940,11 @@ window.LanApp = window.LanApp || {};
       b.addEventListener("click", () => applyLayerDepth(b.dataset.layer));
     });
     container.querySelector("#bm3d-organ-only-btn")?.addEventListener("click", () => {
-      if (!effectiveLoc || !atlasLoaded || !atlasGroups.has(effectiveLoc.target_organ)) {
+      const hasAtlasTarget = Boolean(
+        effectiveLoc &&
+          (use2dFallback ? ORGAN_GROUP_TITLES[effectiveLoc.target_organ] : atlasLoaded && atlasGroups.has(effectiveLoc.target_organ))
+      );
+      if (!hasAtlasTarget) {
         organOnlyMode = false;
         applyLayerDepth(Math.max(layerPct, 55));
         ns.notify.toast("Showing translucent X-Ray view (no isolated sub-organ mapped)", "info");
@@ -1623,6 +1965,20 @@ window.LanApp = window.LanApp || {};
     });
     container.querySelectorAll(".bm3d-zoom").forEach((b) => {
       b.addEventListener("click", () => {
+        if (use2dFallback) {
+          if (b.dataset.dir === "in" && effectiveLoc && ORGAN_GROUP_TITLES[effectiveLoc.target_organ]) {
+            organOnlyMode = true;
+            activePreset = "primary";
+            applyOrganIsolationState(true);
+            container.querySelectorAll(".bm3d-snap").forEach((x) => x.classList.toggle("active", x.dataset.snap === "primary"));
+          } else if (b.dataset.dir === "out" && organOnlyMode) {
+            organOnlyMode = false;
+            activePreset = "front";
+            applyLayerDepth(Math.max(layerPct, 55));
+            container.querySelectorAll(".bm3d-snap").forEach((x) => x.classList.toggle("active", x.dataset.snap === "front"));
+          }
+          return;
+        }
         if (!camera || !controls) return;
         const factor = b.dataset.dir === "in" ? 0.78 : 1.28;
         const basePos = camGoal ? camGoal.pos.clone() : camera.position.clone();
@@ -1645,7 +2001,7 @@ window.LanApp = window.LanApp || {};
       if (animId) cancelAnimationFrame(animId);
       if (controls) controls.dispose();
       if (renderer) renderer.dispose();
-      if (use2dFallback) mount2DFallback();
+      if (use2dFallback) applyOrganIsolationState(false);
       else {
         host.innerHTML = `<div class="bm3d-loading-badge">Loading 3D Engine &amp; Anatomy…</div>`;
         ensureThreeLoaded()
@@ -1653,7 +2009,8 @@ window.LanApp = window.LanApp || {};
             if (disposed) return;
             if (!window.OncoThree || !window.OncoThree.WebGLRenderer) {
               use2dFallback = true;
-              mount2DFallback();
+              e.target.textContent = "3D View";
+              applyOrganIsolationState(false);
               return;
             }
             mount3D();
@@ -1661,7 +2018,8 @@ window.LanApp = window.LanApp || {};
           .catch(() => {
             if (!disposed) {
               use2dFallback = true;
-              mount2DFallback();
+              e.target.textContent = "3D View";
+              applyOrganIsolationState(false);
             }
           });
       }
