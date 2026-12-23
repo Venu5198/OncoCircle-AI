@@ -2229,19 +2229,22 @@ window.LanApp = window.LanApp || {};
       });
     }
     bindActiveVaultChipListeners();
-    document.querySelectorAll(".vault-suggest-chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const q = chip.dataset.q || "";
-        vaultQuery = q;
-        const si = document.getElementById("vault-search-input");
-        if (si) {
-          si.value = q;
-          document.getElementById("vault-search-wrap")?.classList.add("is-expanded");
-        }
-        pushVaultRecentSearch(q);
-        applyVaultReportFilter();
+    function bindVaultSuggestListeners() {
+      document.querySelectorAll(".vault-suggest-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const q = chip.dataset.q || "";
+          vaultQuery = q;
+          const si = document.getElementById("vault-search-input");
+          if (si) {
+            si.value = q;
+            document.getElementById("vault-search-wrap")?.classList.add("is-expanded");
+          }
+          pushVaultRecentSearch(q);
+          applyVaultReportFilter();
+        });
       });
-    });
+    }
+    bindVaultSuggestListeners();
     document.querySelectorAll(".vault-filter-pill[data-vfilter]").forEach((pill) => {
       pill.addEventListener("click", () => {
         vaultFilter = pill.dataset.vfilter || "all";
@@ -2263,7 +2266,10 @@ window.LanApp = window.LanApp || {};
         if (searchEl.value.trim().length >= 2) {
           pushVaultRecentSearch(searchEl.value);
           const sh = document.getElementById("vault-suggestions-host");
-          if (sh) sh.innerHTML = renderVaultSuggestionsHtml();
+          if (sh) {
+            sh.innerHTML = renderVaultSuggestionsHtml();
+            bindVaultSuggestListeners();
+          }
         }
       });
     }

@@ -314,6 +314,7 @@ window.LanApp = window.LanApp || {};
     request,
     get: (path, opts) => request(path, Object.assign({ method: "GET" }, opts)),
     post: (path, body, opts) => request(path, Object.assign({ method: "POST", body }, opts)),
+    put: (path, body, opts) => request(path, Object.assign({ method: "PUT", body }, opts)),
     upload: (path, formData, opts) => request(path, Object.assign({ method: "POST", body: formData }, opts)),
     patch: (path, body, opts) => request(path, Object.assign({ method: "PATCH", body }, opts)),
     del: (path, opts) => request(path, Object.assign({ method: "DELETE" }, opts)),

@@ -726,18 +726,20 @@ window.LanApp = window.LanApp || {};
       Object.entries(permLabels).forEach(([key, label]) => {
         const row = document.createElement("label");
         row.className = "toggle-row";
-        row.innerHTML = `<span>${label}</span><input type="checkbox" class="craft-switch" ${perms[key] ? "checked" : ""} />`;
+        row.innerHTML = `<span>${ns.api.escapeHtml(label)}</span><input type="checkbox" class="craft-switch" ${perms[key] ? "checked" : ""} />`;
         row.querySelector("input").addEventListener("change", async (e) => {
           try {
             await ns.api.patch("/api/agent/permissions", { [key]: e.target.checked });
             ns.notify.toast("Permission updated", "success");
           } catch (err) {
             e.target.checked = !e.target.checked;
+            ns.craft?.bindToggleStates?.(permBox);
             ns.notify.toast(err.message || "Failed to update permission", "error");
           }
         });
         permBox.appendChild(row);
       });
+      ns.craft?.bindToggleStates?.(permBox);
     } catch (err) {
       container.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
     }
