@@ -36,6 +36,8 @@ window.LanApp = window.LanApp || {};
   let vaultQuery = "";
   let apptViewMode = "calendar"; // "calendar" | "list"
   let selectedReportIds = new Set();
+  let pendingScrollTargetId = null;
+  let todayAsyncMounts = [];
   const t = (k) => (ns.i18n ? ns.i18n.t(k) : k);
 
   function activeCircle() {
@@ -401,6 +403,23 @@ window.LanApp = window.LanApp || {};
         if (prevWinY) window.scrollTo(0, prevWinY);
       });
     };
+    const finishScroll = async () => {
+      if (pendingScrollTargetId) {
+        const targetId = pendingScrollTargetId;
+        pendingScrollTargetId = null;
+        if (todayAsyncMounts.length) {
+          await Promise.allSettled(todayAsyncMounts);
+        }
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const targetEl = document.getElementById(targetId);
+            if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          });
+        });
+        return;
+      }
+      restoreScroll();
+    };
     if (isInitialLoad && ns.craft?.renderSkeletonHud) {
       const skVar = activeSpace === "admin" ? "admin" : activeSpace === "clinician" ? "clinician" : "patient";
       ns.craft.renderSkeletonHud(hudEl, skVar);
@@ -423,7 +442,7 @@ window.LanApp = window.LanApp || {};
       if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
         ns.craft.markSkeletonHandoff(hudEl.querySelector(".clin-shell, .clin-desk"));
       }
-      restoreScroll();
+      finishScroll();
       return;
     }
     try {
@@ -518,7 +537,7 @@ window.LanApp = window.LanApp || {};
     else if (activeSpace === "today") renderTodayHud(c);
     ns.craft?.animateCounters?.(hudEl);
     ns.craft?.bindMagneticButtons?.(hudEl);
-    restoreScroll();
+    finishScroll();
     if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
       ns.craft.markSkeletonHandoff(hudEl.querySelector(".hud-container"));
     }
@@ -850,6 +869,7 @@ window.LanApp = window.LanApp || {};
   }
 
   function renderTodayHud(circle) {
+    todayAsyncMounts = [];
     const hudEl = document.getElementById("medical-hud-view");
     const esc = ns.api.escapeHtml;
     const sum = hudState.activitySummary;
@@ -1303,10 +1323,14 @@ window.LanApp = window.LanApp || {};
         const rep = (hudState.reports || []).find((x) => x.id === btn.dataset.id);
         if (!rep || !rep.cancer_localization || !ns.bodymap3d) return;
         ns.bodymap3d.requestOrganFocus(circle.id, rep.cancer_localization);
-        setMode("today");
-        setTimeout(() => {
-          document.getElementById("patient-bm3d-host")?.scrollIntoView({ behavior: "smooth", block: "center" });
-        }, 180);
+        const me = ns.chat.getCurrentUser();
+        if (me?.role === "clinician" && ns.clinician) {
+          pendingScrollTargetId = "clin-bm3d-host";
+          setMode("clinician");
+        } else {
+          pendingScrollTargetId = "patient-bm3d-host";
+          setMode("today");
+        }
       });
     });
     listRoot.querySelectorAll(".report-preview-btn").forEach((btn) => {
@@ -1855,11 +1879,13 @@ window.LanApp = window.LanApp || {};
       syncApptView();
     });
     if (apptViewMode === "calendar" && calHost && ns.calendar) {
-      ns.calendar.mount(calHost, {
-        circleId: circle.id,
-        mode: circlePerms(circle).isClinician ? "clinician" : "patient",
-        onChanged: () => refreshHud(),
-      });
+      todayAsyncMounts.push(
+        ns.calendar.mount(calHost, {
+          circleId: circle.id,
+          mode: circlePerms(circle).isClinician ? "clinician" : "patient",
+          onChanged: () => refreshHud(),
+        })
+      );
     }
 
     document.querySelectorAll(".appt-done-btn").forEach((btn) => {
