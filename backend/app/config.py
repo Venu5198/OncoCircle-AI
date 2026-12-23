@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     app_name: str = "OncoCircle AI"
     mongodb_url: str = "mongodb://localhost:27017"
     mongodb_database: str = "lan_messenger"
+    redis_url: str = ""
 
     secret_key: str = "dev-insecure-change-me-in-env-file"
     access_token_expire_minutes: int = Field(default=1440, ge=5, le=43200)

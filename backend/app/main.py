@@ -28,6 +28,7 @@ from backend.app.api import (
     reactions,
     reports,
     search,
+    share,
     sos,
     symptoms,
     treatments,
@@ -35,6 +36,7 @@ from backend.app.api import (
 )
 from backend.app.config import get_settings
 from backend.app.database.mongodb import db_manager
+from backend.app.database.redis_store import redis_store
 from backend.app.services.agent.task_manager import TaskManager
 from backend.app.services.attachment_service import AttachmentService
 from backend.app.services.medical.clinician_service import ClinicianService
@@ -135,7 +137,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
     AttachmentService().ensure_storage_dirs()
     await db_manager.connect(settings)
-    logger.info("Connected to MongoDB database '%s'", settings.mongodb_database)
+    await redis_store.connect(settings)
+    logger.info("Connected to MongoDB database '%s' (Redis: %s)", settings.mongodb_database, redis_store.status_label)
 
     stop_event = asyncio.Event()
     tier = (settings.service_tier or "all").lower().strip()
@@ -146,6 +149,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                 asyncio.create_task(_expiration_cleanup_loop(stop_event, settings.expiration_cleanup_interval_seconds)),
                 asyncio.create_task(_scheduled_messages_loop(stop_event, 5)),
                 asyncio.create_task(_medication_worker_loop(stop_event, 15)),
+                asyncio.create_task(redis_store.listen_ws_events(stop_event, ws_manager.deliver_local_batch)),
             ]
         )
     if tier in ("all", "high"):
@@ -158,6 +162,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             bg.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await bg
+        await redis_store.disconnect()
         await db_manager.disconnect()
         logger.info("Shutdown complete")
 
@@ -187,7 +192,7 @@ def create_app(service_tier: str | None = None) -> FastAPI:
     async def no_stale_static_cache(request, call_next):
         response = await call_next(request)
         p = request.url.path
-        if p in ("/", "/login", "/login.html", "/welcome", "/welcome.html") or p.startswith(("/css/", "/js/")):
+        if p in ("/", "/login", "/login.html", "/welcome", "/welcome.html", "/share", "/share.html") or p.startswith(("/css/", "/js/")):
             response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
             response.headers["Pragma"] = "no-cache"
         elif p.startswith(("/static/", "/assets/")) and response.status_code == 200:
@@ -202,6 +207,7 @@ def create_app(service_tier: str | None = None) -> FastAPI:
         app.include_router(reports.router)
         app.include_router(attachments.router)
         app.include_router(care_circles.router)
+        app.include_router(share.router)
 
     if tier in ("all", "high"):
         app.include_router(clinician.router)
@@ -229,6 +235,7 @@ def create_app(service_tier: str | None = None) -> FastAPI:
             "service_tier": tier,
             "encryption_at_rest": "AES-256-GCM",
             "mongodb": "connected" if mongo_ok else "disconnected",
+            "redis": redis_store.status_label,
             "active_ws_connections": ws_manager.connection_count(),
             "online_users": len(ws_manager.online_user_ids()),
         }
@@ -259,6 +266,11 @@ def create_app(service_tier: str | None = None) -> FastAPI:
             @app.get("/welcome.html", include_in_schema=False)
             async def serve_welcome() -> FileResponse:
                 return FileResponse(str(frontend_dir / "welcome.html"))
+
+            @app.get("/share", include_in_schema=False)
+            @app.get("/share.html", include_in_schema=False)
+            async def serve_share() -> FileResponse:
+                return FileResponse(str(frontend_dir / "share.html"))
 
     return app
 

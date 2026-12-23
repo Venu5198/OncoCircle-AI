@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OncoCircle AI · Visiting-Doctor Patient Brief</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/css/style.css?v=20261220_60" />
+  <style>
+    body {
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: "Inter", system-ui, sans-serif;
+      margin: 0;
+      padding: 18px 14px 42px;
+    }
+    .share-wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .share-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+    .share-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .share-kv {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+    }
+    .share-chip {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .share-chip-label {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #64748b;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+    .share-badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+    .share-badge.red { background: #fee2e2; color: #b91c1c; }
+    .share-badge.green { background: #dcfce7; color: #166534; }
+    .share-warn {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      color: #991b1b;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <main class="share-wrap" id="share-root">
+    <div class="share-topbar">
+      <div>
+        <strong style="font-size:1.05rem;">OncoCircle AI · Cross-State Clinical Brief</strong>
+        <div id="share-banner" style="font-size:0.78rem;color:#64748b;">Loading encrypted read-only brief…</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <select id="share-lang" aria-label="Language" style="padding:6px 10px;border-radius:10px;border:1px solid #cbd5e1;">
+          <option value="en">English (EN)</option>
+          <option value="hi">हिन्दी (HI)</option>
+          <option value="te">తెలుగు (TE)</option>
+          <option value="ta">தமிழ் (TA)</option>
+        </select>
+        <button type="button" onclick="window.print()" style="padding:7px 12px;border-radius:10px;border:1px solid #0d9488;background:#0d9488;color:#fff;font-weight:700;cursor:pointer;">Print</button>
+      </div>
+    </div>
+    <div id="share-body" class="share-card">Verifying Redis TTL share token…</div>
+  </main>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get("token") || "";
+      const langSel = document.getElementById("share-lang");
+      const bodyEl = document.getElementById("share-body");
+      const bannerEl = document.getElementById("share-banner");
+      const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+      async function loadBrief() {
+        if (!token) {
+          bodyEl.innerHTML = '<div class="share-warn">Missing QR share token. Ask the patient or caregiver for a valid OncoCircle QR code.</div>';
+          return;
+        }
+        try {
+          const lang = langSel.value || "en";
+          const res = await fetch(`/api/share/${encodeURIComponent(token)}?lang=${encodeURIComponent(lang)}`);
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || "Share link expired or revoked");
+          }
+          const d = await res.json();
+          const L = d.labels || {};
+          const hrsLeft = Math.max(1, Math.round((d.ttl_seconds || 0) / 3600));
+          bannerEl.textContent = `${L.banner || "Verified Brief"} · Expires in ~${hrsLeft}h`;
+
+          const loc = d.localization;
+          let sizePill = "";
+          if (loc && loc.baseline_cm && loc.current_cm && loc.baseline_cm !== loc.current_cm) {
+            const pct = Math.round(((loc.current_cm - loc.baseline_cm) / loc.baseline_cm) * 100);
+            sizePill = `<span class="share-badge ${pct < 0 ? "green" : "red"}">${loc.baseline_cm} → ${loc.current_cm} cm (${pct}%)</span>`;
+          }
+
+          bodyEl.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h2 style="margin:0;font-size:1.18rem;">${esc(d.patient_name)}</h2>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${d.is_nadir_window ? '<span class="share-badge red">NADIR LOW IMMUNITY WINDOW</span>' : ''}
+                ${sizePill}
+              </div>
+            </div>
+            <div class="share-warn">${esc(L.precaution || "Warning")}: ${esc(d.precaution_note)}</div>
+            <div class="share-kv">
+              <div class="share-chip"><span class="share-chip-label">${esc(L.diagnosis || "Diagnosis")}</span><strong>${esc(d.cancer_type || "Not set")} ${d.stage ? `(${esc(d.stage)})` : ""}</strong><div style="font-size:0.8rem;color:#475569;margin-top:3px;">${esc(d.diagnosis_summary || "")}</div></div>
+              <div class="share-chip"><span class="share-chip-label">${esc(L.regimen || "Regimen & Cycle")}</span><strong>${esc(d.active_regimen || "No active regimen")}</strong><div style="font-size:0.8rem;color:#475569;margin-top:3px;">${esc(d.cycle_status)}</div></div>
+              <div class="share-chip"><span class="share-chip-label">${esc(L.localization || "Tumor Site")}</span><strong>${esc(loc ? `${loc.target_organ} · ${loc.cancer_subsite || "Primary"}` : "General")}</strong><div style="font-size:0.8rem;color:#475569;margin-top:3px;">${esc(loc?.lesion_summary || "")}</div></div>
+              <div class="share-chip"><span class="share-chip-label">${esc(L.allergies || "Allergies")}</span><strong>${esc((d.allergies || []).join(", ") || "None listed")}</strong></div>
+            </div>
+            <div class="share-chip">
+              <span class="share-chip-label">${esc(L.meds || "Active Medications")}</span>
+              <div>${(d.active_medications || []).length ? d.active_medications.map((m) => `<span class="share-badge" style="margin:2px 4px 2px 0;">${esc(m)}</span>`).join("") : "None logged"}</div>
+            </div>
+            <div class="share-chip">
+              <span class="share-chip-label">${esc(L.reports || "Recent Lab & Scan Summaries")}</span>
+              ${(d.recent_reports || []).length ? d.recent_reports.map((r) => `<div style="padding:6px 0;border-bottom:1px dashed #e2e8f0;font-size:0.82rem;"><strong>${esc(r.title)}</strong> (${esc(r.category)})<div style="color:#475569;">${esc(r.summary)}</div>${(r.flagged_markers || []).length ? `<div style="color:#b91c1c;font-weight:600;">Flagged: ${esc(r.flagged_markers.join(" · "))}</div>` : ""}</div>`).join("") : "No reports shared yet."}
+            </div>
+            <div class="share-kv">
+              <div class="share-chip"><span class="share-chip-label">${esc(L.emergency || "Emergency Contact")}</span><strong>${esc([d.emergency_contact_name, d.emergency_contact_phone].filter(Boolean).join(" · ") || "Not set")}</strong></div>
+              <div class="share-chip"><span class="share-chip-label">Primary Oncologist(s)</span><strong>${esc((d.oncologists || []).join(", ") || "Not linked")}</strong></div>
+            </div>
+          `;
+        } catch (err) {
+          bannerEl.textContent = "Unavailable";
+          bodyEl.innerHTML = `<div class="share-warn">${esc(err.message)}</div>`;
+        }
+      }
+
+      langSel.addEventListener("change", loadBrief);
+      loadBrief();
+    })();
+  </script>
+</body>
+</html>

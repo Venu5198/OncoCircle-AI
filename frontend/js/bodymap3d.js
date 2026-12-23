@@ -287,10 +287,22 @@ window.LanApp = window.LanApp || {};
 
   function resolveEffectiveLocalization(cancerType, localization) {
     if (localization && localization.target_organ && ORGAN_GROUP_TITLES[localization.target_organ]) {
+      let baseCm = localization.baseline_cm ?? null;
+      let currCm = localization.current_cm ?? null;
+      if ((baseCm == null || currCm == null) && localization.lesion_summary) {
+        const m = String(localization.lesion_summary).match(/(?:from\s+)?(\d+(?:\.\d+)?)\s*(cm|mm)\s*(?:to|->|→)\s*(\d+(?:\.\d+)?)\s*(cm|mm)/i);
+        if (m) {
+          const toCm = (v, u) => (String(u).toLowerCase() === "mm" ? Number(v) / 10 : Number(v));
+          baseCm = baseCm ?? toCm(m[1], m[2]);
+          currCm = currCm ?? toCm(m[3], m[4]);
+        }
+      }
       return {
         target_organ: localization.target_organ,
         cancer_subsite: localization.cancer_subsite || null,
         lesion_summary: localization.lesion_summary || null,
+        baseline_cm: baseCm,
+        current_cm: currCm,
         source_report_title: localization.source_report_title || null,
       };
     }
@@ -710,12 +722,29 @@ window.LanApp = window.LanApp || {};
       const lineEndY = by;
       const badgeLabel = `Tumor Site: ${activeTargetTitle}`;
       const shortBadge = badgeLabel.length > 31 ? `${badgeLabel.slice(0, 30)}…` : badgeLabel;
+
+      const baseCm = Number(effLoc?.baseline_cm);
+      const currCm = Number(effLoc?.current_cm);
+      let shrinkageMarkup = "";
+      if (baseCm > 0 && currCm > 0 && baseCm !== currCm) {
+        const pct = Math.round(((currCm - baseCm) / baseCm) * 100);
+        const shrunk = currCm < baseCm;
+        const outerR = shrunk ? 19 : 13;
+        const trendText = shrunk ? `${baseCm}→${currCm}cm (${pct}%)` : `${baseCm}→${currCm}cm (+${pct}%)`;
+        shrinkageMarkup = `
+          <circle cx="${tx}" cy="${ty}" r="${outerR}" fill="rgba(16, 185, 129, 0.08)" stroke="${shrunk ? "#059669" : "#d97706"}" stroke-width="1.5" stroke-dasharray="4 2.5" />
+          <rect x="${bx}" y="${by - 20}" width="${pillW}" height="17" rx="5" fill="${shrunk ? "#ecfdf5" : "#fffbeb"}" stroke="${shrunk ? "#059669" : "#d97706"}" stroke-width="1" />
+          <text x="${bx + pillW / 2}" y="${by - 8.5}" text-anchor="middle" font-size="8.2" font-weight="700" fill="${shrunk ? "#065f46" : "#92400e"}">${shrunk ? "Before → Now:" : "Size Change:"} ${esc(trendText)}</text>
+        `;
+      }
+
       lesionOverlay = `
         <g pointer-events="none">
-          <circle class="bm2d-lesion-pulse" cx="${tx}" cy="${ty}" r="16" fill="rgba(225, 29, 72, 0.22)" stroke="#e11d48" stroke-width="1.6" />
-          <circle cx="${tx}" cy="${ty}" r="11" fill="none" stroke="#9f1239" stroke-width="1.2" stroke-dasharray="3 2" />
+          ${shrinkageMarkup}
+          <circle class="bm2d-lesion-pulse" cx="${tx}" cy="${ty}" r="15" fill="rgba(225, 29, 72, 0.22)" stroke="#e11d48" stroke-width="1.6" />
+          <circle cx="${tx}" cy="${ty}" r="10.5" fill="none" stroke="#9f1239" stroke-width="1.2" stroke-dasharray="3 2" />
           <circle cx="${tx}" cy="${ty}" r="6.5" fill="#e11d48" stroke="#ffffff" stroke-width="2" />
-          <path d="M${tx} ${ty + 11} L${lineEndX} ${lineEndY}" stroke="#9f1239" stroke-width="1.5" stroke-dasharray="3 2" />
+          <path d="M${tx} ${ty + 11} L${lineEndX} ${shrinkageMarkup ? by - 20 : lineEndY}" stroke="#9f1239" stroke-width="1.5" stroke-dasharray="3 2" />
           <rect x="${bx}" y="${by}" width="${pillW}" height="28" rx="8" fill="#881337" stroke="#fda4af" stroke-width="1.2" />
           <text x="${bx + pillW / 2}" y="${by + 17.5}" text-anchor="middle" font-size="9.4" font-weight="700" fill="#ffffff">${esc(shortBadge)}</text>
         </g>
@@ -1072,8 +1101,14 @@ window.LanApp = window.LanApp || {};
       const organTitle = ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ;
       const subTitle = effectiveLoc.cancer_subsite ? formatSubsiteName(effectiveLoc.cancer_subsite) : organTitle;
       const summary = effectiveLoc.lesion_summary ? ` — ${effectiveLoc.lesion_summary}` : "";
+      const baseCm = Number(effectiveLoc.baseline_cm);
+      const currCm = Number(effectiveLoc.current_cm);
+      const sizeDelta =
+        baseCm > 0 && currCm > 0 && baseCm !== currCm
+          ? ` [${baseCm} → ${currCm} cm · ${Math.round(((currCm - baseCm) / baseCm) * 100)}%]`
+          : "";
       const src = effectiveLoc.source_report_title ? ` (${effectiveLoc.source_report_title})` : "";
-      callout.textContent = `Highlighted: ${subTitle}${summary}${src}`;
+      callout.textContent = `Highlighted: ${subTitle}${sizeDelta}${summary}${src}`;
       callout.classList.remove("hidden");
     }
 

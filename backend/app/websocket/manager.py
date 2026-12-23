@@ -94,14 +94,20 @@ class WebSocketManager:
     async def send_to_user(
         self, user_id: str, event: str, data: dict[str, Any], *, _skip_remote_bridge: bool = False
     ) -> None:
-        """Send an event to all active devices/tabs of a single user (and relay via REST in split-tier mode)."""
+        """Send an event to all active devices/tabs of a single user (via Redis Pub/Sub or REST bridge)."""
         if not _skip_remote_bridge:
             from backend.app.config import get_settings
+            from backend.app.database.redis_store import redis_store
             from backend.app.services.service_client import InternalServiceClient
 
             settings = get_settings()
+            if settings.service_tier in ("critical", "high", "medium") and redis_store.is_connected:
+                published = await redis_store.publish_ws_event([user_id], event, data)
+                if published:
+                    return
             if settings.ops_chat_url.strip() and settings.service_tier in ("critical", "high"):
                 await InternalServiceClient(settings).dispatch_ws_events([user_id], event, data)
+                return
 
         async with self._lock:
             entries = list(self._connections.get(user_id, {}).values())
@@ -138,11 +144,23 @@ class WebSocketManager:
         if not targets:
             return
         from backend.app.config import get_settings
+        from backend.app.database.redis_store import redis_store
         from backend.app.services.service_client import InternalServiceClient
 
         settings = get_settings()
+        if settings.service_tier in ("critical", "high", "medium") and redis_store.is_connected:
+            published = await redis_store.publish_ws_event(targets, event, data)
+            if published:
+                return
         if settings.ops_chat_url.strip() and settings.service_tier in ("critical", "high"):
             await InternalServiceClient(settings).dispatch_ws_events(targets, event, data)
+            return
+        await asyncio.gather(*(self.send_to_user(uid, event, data, _skip_remote_bridge=True) for uid in targets))
+
+    async def deliver_local_batch(self, user_ids: Iterable[str], event: str, data: dict[str, Any]) -> None:
+        """Deliver an incoming Redis Pub/Sub event batch strictly to sockets held by this worker."""
+        targets = {str(uid) for uid in user_ids if uid}
+        if not targets:
             return
         await asyncio.gather(*(self.send_to_user(uid, event, data, _skip_remote_bridge=True) for uid in targets))
 

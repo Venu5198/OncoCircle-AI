@@ -431,9 +431,13 @@ class HospitalOpsService:
         if payload.queue_token is not None:
             appt.queue_token = payload.queue_token.strip() or None
         elif appt.queue_stage != "none" and not appt.queue_token:
+            from backend.app.database.redis_store import redis_store
+
             prefix = "INF" if appt.appointment_type == "chemo_infusion" else ("LAB" if appt.appointment_type == "lab_draw" else "OPD")
             existing_tokens = await CareAppointment.find(CareAppointment.queue_token != None).count()  # noqa: E711
-            appt.queue_token = f"{prefix}-{existing_tokens + 1:02d}"
+            seq_key = f"oncocircle:opd_seq:{utc_now().strftime('%Y%m%d')}:{prefix}"
+            seq_num = await redis_store.next_sequence(seq_key, seed=existing_tokens)
+            appt.queue_token = f"{prefix}-{seq_num:02d}"
         if payload.chair_or_room is not None:
             appt.chair_or_room = payload.chair_or_room.strip() or None
         if payload.estimated_wait_min is not None:

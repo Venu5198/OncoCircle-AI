@@ -146,6 +146,46 @@ def _extract_lesion_summary(text: str, diagnosis_hint: Optional[str] = None) -> 
     return None
 
 
+def _to_cm(val_str: str, unit: str) -> Optional[float]:
+    try:
+        val = float(val_str)
+    except ValueError:
+        return None
+    if unit.lower() == "mm":
+        val = val / 10.0
+    if val < 0.1 or val > 40.0:
+        return None
+    return round(val, 2)
+
+
+def _extract_tumor_sizes(text: str) -> tuple[Optional[float], Optional[float]]:
+    """Extract (baseline_cm, current_cm) from radiology comparison sentences (e.g. '4.2 cm to 2.8 cm')."""
+    if not text:
+        return None, None
+    # Pair pattern: "from 4.2 cm to 2.8 cm" / "4.2 cm -> 2.8 cm" / "35 mm to 22 mm"
+    pair_re = re.compile(
+        r"(?:from\s+)?(\d+(?:\.\d+)?)\s*(cm|mm)\s*(?:to|->|→)\s*(\d+(?:\.\d+)?)\s*(cm|mm)",
+        re.IGNORECASE,
+    )
+    m = pair_re.search(text)
+    if m:
+        b = _to_cm(m.group(1), m.group(2))
+        c = _to_cm(m.group(3), m.group(4))
+        if b and c:
+            return b, c
+
+    # Fallback: single tumor/mass/lesion size mention
+    single_re = re.compile(
+        r"(\d+(?:\.\d+)?)\s*(cm|mm)\s+(?:[a-z]+\s+){0,4}(?:mass|lesion|tumor|tumour|nodule|carcinoma)",
+        re.IGNORECASE,
+    )
+    sm = single_re.search(text)
+    if sm:
+        c = _to_cm(sm.group(1), sm.group(2))
+        return None, c
+    return None, None
+
+
 def extract_cancer_localization(
     text: str = "",
     *,
@@ -206,10 +246,13 @@ def extract_cancer_localization(
         return None
 
     lesion_summary = _extract_lesion_summary(text or "", diagnosis_hint or cancer_type_hint)
+    baseline_cm, current_cm = _extract_tumor_sizes(text or lesion_summary or "")
     return CancerLocalization(
         target_organ=target_organ,
         cancer_subsite=cancer_subsite,
         lesion_summary=lesion_summary,
+        baseline_cm=baseline_cm,
+        current_cm=current_cm,
         source_report_title=(report_title.strip()[:160] if report_title and report_title.strip() else None),
         updated_at=utc_now(),
     )
@@ -242,6 +285,8 @@ def localization_to_out(loc: Optional[CancerLocalization]) -> Optional[CancerLoc
         target_organ=loc.target_organ,
         cancer_subsite=loc.cancer_subsite,
         lesion_summary=loc.lesion_summary,
+        baseline_cm=getattr(loc, "baseline_cm", None),
+        current_cm=getattr(loc, "current_cm", None),
         source_report_title=loc.source_report_title,
         updated_at=ensure_utc(loc.updated_at),
     )

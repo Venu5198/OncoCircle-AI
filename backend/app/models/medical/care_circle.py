@@ -17,6 +17,8 @@ class CancerLocalization(BaseModel):
     target_organ: Optional[str] = Field(default=None, max_length=60)
     cancer_subsite: Optional[str] = Field(default=None, max_length=80)
     lesion_summary: Optional[str] = Field(default=None, max_length=240)
+    baseline_cm: Optional[float] = Field(default=None, ge=0.1, le=50.0)
+    current_cm: Optional[float] = Field(default=None, ge=0.1, le=50.0)
     source_report_title: Optional[str] = Field(default=None, max_length=160)
     updated_at: Optional[datetime] = None
 

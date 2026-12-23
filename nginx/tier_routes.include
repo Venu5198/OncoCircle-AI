@@ -34,6 +34,20 @@ location = /welcome.html {
     try_files /welcome.html =404;
 }
 
+location = /share {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+    add_header Pragma "no-cache" always;
+    try_files /share.html =404;
+}
+
+location = /share.html {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+    add_header Pragma "no-cache" always;
+    try_files /share.html =404;
+}
+
 location ~ ^/(css|js)/ {
     root /usr/share/nginx/html;
     add_header Cache-Control "no-cache, no-store, must-revalidate" always;
@@ -60,8 +74,8 @@ location /ws {
     proxy_send_timeout 3600s;
 }
 
-# Tier 1 (CRITICAL: phi-vault :9001) — Identity, Encrypted Vault Reports, Attachments, Consent & PHI Audit
-location ~ ^/api/(auth|users|reports|attachments|help-requests)(/|$) {
+# Tier 1 (CRITICAL: phi-vault :9001) — Identity, Encrypted Vault Reports, Attachments, Consent, QR Share & PHI Audit
+location ~ ^/api/(auth|users|reports|attachments|help-requests|share)(/|$) {
     proxy_pass http://phi-vault:9001;
     include /etc/nginx/proxy_params.include;
 }
@@ -96,7 +110,7 @@ location ~ ^/api/care-circles/[^/]+/?$ {
     include /etc/nginx/proxy_params.include;
 }
 
-location ~ ^/api/care-circles/[^/]+/(reports|members|consent|status|onboarding|help-requests|audit-logs)(/.*)?$ {
+location ~ ^/api/care-circles/[^/]+/(reports|members|consent|status|onboarding|help-requests|audit-logs|share-link)(/.*)?$ {
     proxy_pass http://phi-vault:9001;
     include /etc/nginx/proxy_params.include;
 }

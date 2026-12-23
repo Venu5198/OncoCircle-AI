@@ -4360,6 +4360,38 @@ body.neuropathy-mode .craft-heart-wave-group {
   font-size: 0.76rem;
 }
 
+.proactive-reminder-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.proactive-reminder-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 0.8rem;
+  border: 1px solid #fcd34d;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.proactive-reminder-item.teal {
+  border-color: #99f6e4;
+  background: #f0fdfa;
+  color: #115e59;
+}
+
+.qr-share-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 /* Vault Search Suggestions, Removable Filter Pills & Tactile Tap Feedback */
 .ux-vault-suggestions {
   margin-top: 8px;

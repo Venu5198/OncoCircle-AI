@@ -13,6 +13,19 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    container_name: oncocircle-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   # Tier 1 — CRITICAL: Identity, Auth, Consent, PHI Audit Logs & AES-256-GCM Encrypted Vault (:9001)
   phi-vault:
     build:
@@ -24,11 +37,14 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     env_file:
       - path: .env
         required: false
     environment:
       MONGODB_URL: mongodb://mongodb:27017
+      REDIS_URL: redis://redis:6379/0
       STORAGE_PATH: /app/storage
       SERVICE_TIER: critical
       OPS_CHAT_URL: http://ops-chat:9003
@@ -54,6 +70,8 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       phi-vault:
         condition: service_healthy
     env_file:
@@ -61,6 +79,7 @@ services:
         required: false
     environment:
       MONGODB_URL: mongodb://mongodb:27017
+      REDIS_URL: redis://redis:6379/0
       STORAGE_PATH: /app/storage
       SERVICE_TIER: high
       PHI_VAULT_URL: http://phi-vault:9001
@@ -87,6 +106,8 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       phi-vault:
         condition: service_healthy
     env_file:
@@ -94,6 +115,7 @@ services:
         required: false
     environment:
       MONGODB_URL: mongodb://mongodb:27017
+      REDIS_URL: redis://redis:6379/0
       STORAGE_PATH: /app/storage
       SERVICE_TIER: medium
       PHI_VAULT_URL: http://phi-vault:9001

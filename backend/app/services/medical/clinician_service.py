@@ -393,8 +393,23 @@ class ClinicianService:
                 updated_at=now,
             ).insert()
 
+    @staticmethod
+    async def invalidate_roster_cache_for_circle(circle: CareCircle) -> None:
+        from backend.app.database.redis_store import redis_store
+
+        keys = [f"oncocircle:roster:{cid}" for cid in (circle.clinician_ids or [])]
+        if keys:
+            await redis_store.delete(*keys)
+
     async def get_urgency_roster(self, clinician: User) -> list[UrgencyRosterItemOut]:
+        from backend.app.database.redis_store import redis_store
+
         self._require_clinician_role(clinician)
+        cache_key = f"oncocircle:roster:{clinician.id}"
+        cached = await redis_store.get_json(cache_key)
+        if isinstance(cached, list):
+            return [UrgencyRosterItemOut(**row) for row in cached]
+
         circles = await CareCircle.find(CareCircle.clinician_ids == clinician.id).to_list()
         if not circles:
             return []
@@ -467,6 +482,7 @@ class ClinicianService:
             )
 
         items.sort(key=lambda x: (-x.urgency_score, x.patient_name.lower()))
+        await redis_store.set_json(cache_key, [it.model_dump(mode="json") for it in items], ttl_seconds=15)
         return items
 
     async def get_patient_workspace(
@@ -711,6 +727,7 @@ class ClinicianService:
                 skip_red_flag_scan=True,
             )
         recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await self.invalidate_roster_cache_for_circle(circle)
         await ws_manager.broadcast_to_users(
             recipients,
             WSEventType.CLINICAL_UPDATED,
@@ -768,6 +785,7 @@ class ClinicianService:
                 skip_red_flag_scan=True,
             )
         recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await self.invalidate_roster_cache_for_circle(circle)
         await ws_manager.broadcast_to_users(
             recipients,
             WSEventType.CLINICAL_UPDATED,

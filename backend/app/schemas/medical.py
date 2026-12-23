@@ -63,6 +63,8 @@ class CancerLocalizationOut(BaseModel):
     target_organ: Optional[str] = None
     cancer_subsite: Optional[str] = None
     lesion_summary: Optional[str] = None
+    baseline_cm: Optional[float] = None
+    current_cm: Optional[float] = None
     source_report_title: Optional[str] = None
     updated_at: Optional[datetime] = None
 

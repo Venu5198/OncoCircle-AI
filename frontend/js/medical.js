@@ -868,6 +868,71 @@ window.LanApp = window.LanApp || {};
     `;
   }
 
+  function renderProactiveReminderBar(circle) {
+    const esc = ns.api.escapeHtml;
+    const now = Date.now();
+    const appts = hudState.appointments || [];
+    const labs = hudState.labOrders || [];
+    const meds = hudState.meds || [];
+    const cycles = hudState.cycles || [];
+    const items = [];
+
+    const soonChemo = appts.find((a) => {
+      if (a.status !== "scheduled" || a.appointment_type !== "chemo_infusion") return false;
+      const diffHrs = (new Date(a.scheduled_at).getTime() - now) / 3600000;
+      return diffHrs >= -4 && diffHrs <= 96;
+    });
+    const hasRecentLab = labs.some((l) => l.status === "report_ready" || l.status === "sample_collected");
+    if (soonChemo && !hasRecentLab) {
+      items.push({
+        id: "rem-prechemo-lab",
+        tone: "amber",
+        text: `Pre-Chemo CBC/RFT lab recommended before ${soonChemo.title}`,
+        actionId: "rem-book-lab-btn",
+        actionLabel: "Book Lab Test",
+      });
+    }
+
+    const pendingCritMed = meds.find((m) => m.is_critical && !m.taken_today) || meds.find((m) => !m.taken_today);
+    if (pendingCritMed) {
+      items.push({
+        id: "rem-med-due",
+        tone: pendingCritMed.is_critical ? "amber" : "teal",
+        text: `${pendingCritMed.is_critical ? "Critical " : ""}Med due today: ${pendingCritMed.name} (${pendingCritMed.dosage})`,
+        actionId: "rem-mark-med-btn",
+        dataAttr: `data-med-id="${esc(pendingCritMed.id)}"`,
+        actionLabel: "Mark Taken",
+      });
+    }
+
+    const pausedCycle = cycles.find((c) => c.status === "paused");
+    if (pausedCycle) {
+      items.push({
+        id: "rem-cycle-hold",
+        tone: "amber",
+        text: `Cycle #${pausedCycle.cycle_number} currently held${pausedCycle.defer_reason ? `: ${pausedCycle.defer_reason}` : ""}`,
+        actionId: "rem-view-cal-btn",
+        actionLabel: "View Calendar",
+      });
+    }
+
+    if (!items.length) return "";
+    return `
+      <div class="proactive-reminder-bar" role="region" aria-label="Next-up care reminders">
+        ${items
+          .slice(0, 2)
+          .map(
+            (it) => `
+          <div class="proactive-reminder-item ${esc(it.tone)}">
+            <span><strong>Next Up:</strong> ${esc(it.text)}</span>
+            <button type="button" id="${esc(it.actionId)}" ${it.dataAttr || ""} class="btn btn-secondary" style="min-height:28px;padding:3px 10px;font-size:0.75rem;white-space:nowrap;">${esc(it.actionLabel)}</button>
+          </div>`
+          )
+          .join("")}
+      </div>
+    `;
+  }
+
   function renderTodayHud(circle) {
     todayAsyncMounts = [];
     const hudEl = document.getElementById("medical-hud-view");
@@ -959,6 +1024,7 @@ window.LanApp = window.LanApp || {};
     hudEl.innerHTML = `
       <div class="hud-container">
         ${renderHudHeader(circle)}
+        ${renderProactiveReminderBar(circle)}
         ${renderOnboardingCard(circle)}
         ${ns.ops?.renderDigitalTwinCardHtml && hudState.digitalTwin ? `<div style="margin-bottom:14px;">${ns.ops.renderDigitalTwinCardHtml(hudState.digitalTwin, circle.id, circlePerms(circle).isClinician ? "clinician" : "patient")}</div>` : ""}
 
@@ -1541,6 +1607,7 @@ window.LanApp = window.LanApp || {};
               <h3 class="hud-card-title">${p.isPatient ? esc(t("er_card_title")) : `Patient ER Card · ${esc(circle.patient?.display_name || "Patient")}`}</h3>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" class="copy-ai-btn" data-copy-ai="er">✨ Ask AI ▾</button>
+                <button type="button" id="er-share-qr-btn" class="btn btn-primary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">QR Doctor Share</button>
                 ${p.canEditMedicalMeta ? `<button type="button" id="er-edit-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Edit ER Info</button>` : ""}
                 <button type="button" id="er-copy-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Copy ER Info</button>
               </div>
@@ -1740,6 +1807,19 @@ window.LanApp = window.LanApp || {};
 
   function bindTodayListeners(circle) {
     bindCommonHudListeners(circle);
+    document.getElementById("rem-book-lab-btn")?.addEventListener("click", () => {
+      if (ns.ops?.openBookLabModal) ns.ops.openBookLabModal(circle.id, refreshHud);
+      else setMode("vault");
+    });
+    document.getElementById("rem-mark-med-btn")?.addEventListener("click", async (e) => {
+      const medId = e.currentTarget.dataset.medId;
+      if (!medId) return;
+      await runInlineQuickLog("med_taken", { medication_id: medId });
+      refreshHud();
+    });
+    document.getElementById("rem-view-cal-btn")?.addEventListener("click", () => {
+      document.getElementById("hud-cal-host")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
     if (ns.ops?.bindOpsActions) {
       ns.ops.bindOpsActions(document.getElementById("medical-hud-view"), circle.id, refreshHud);
     }
@@ -2185,6 +2265,7 @@ window.LanApp = window.LanApp || {};
       ns.ops.bindOpsActions(document.getElementById("medical-hud-view"), circle.id, refreshHud);
     }
     document.getElementById("hud-upload-report-btn")?.addEventListener("click", () => openUploadReportModal(circle));
+    document.getElementById("er-share-qr-btn")?.addEventListener("click", () => openQrShareModal(circle));
     document.getElementById("er-edit-btn")?.addEventListener("click", () => openErEditModal(circle));
     document.getElementById("er-copy-btn")?.addEventListener("click", () => {
       const er = hudState.erCard;
@@ -2838,6 +2919,84 @@ window.LanApp = window.LanApp || {};
         ns.notify.toast(err.message, "error");
       }
     };
+  }
+
+  async function openQrShareModal(circle) {
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    const esc = ns.api.escapeHtml;
+
+    const renderState = (data) => {
+      const active = Boolean(data && data.active && data.share_url);
+      const fullUrl = active ? `${window.location.origin}${data.share_url}` : "";
+      const qrSvg = active && ns.qrcode ? ns.qrcode.renderSvg(fullUrl, 196) : "";
+      const hrs = active ? Math.max(1, Math.round((data.ttl_seconds || 0) / 3600)) : 0;
+      card.innerHTML = `
+        <div class="modal-header">
+          <h3>Cross-State Visiting-Doctor QR Brief</h3>
+          <button type="button" class="icon-btn" id="qr-share-close">✕</button>
+        </div>
+        <div class="qr-share-box">
+          <div style="font-size:0.82rem;color:var(--text-secondary);">
+            Generate a temporary Redis-expiring read-only link for an out-of-state ER or specialist. Includes EN/HI/TE/TA switcher, allergies, chemo regimen, tumor size trend &amp; active meds — no login needed.
+          </div>
+          ${
+            active
+              ? `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:14px;">
+                  ${qrSvg}
+                  <span class="triage-badge green">Active · Expires in ~${hrs}h</span>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:100%;">
+                    <button type="button" id="qr-copy-url-btn" class="btn btn-secondary" style="min-height:32px;font-size:0.78rem;">Copy Link</button>
+                    <a href="${esc(data.share_url)}" target="_blank" rel="noopener" class="btn btn-primary" style="min-height:32px;font-size:0.78rem;text-decoration:none;display:inline-flex;align-items:center;">Open Brief ↗</a>
+                    <button type="button" id="qr-revoke-btn" class="btn btn-danger" style="min-height:32px;font-size:0.78rem;">Revoke Now</button>
+                  </div>
+                </div>`
+              : `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <label for="qr-ttl-sel" style="font-size:0.8rem;font-weight:700;">Auto-Expire After:</label>
+                  <select id="qr-ttl-sel" class="input" style="max-width:150px;">
+                    <option value="4">4 Hours</option>
+                    <option value="24" selected>24 Hours</option>
+                    <option value="72">3 Days</option>
+                    <option value="168">7 Days</option>
+                  </select>
+                  <button type="button" id="qr-generate-btn" class="btn btn-primary" style="flex:1;">Generate Expiring QR Code</button>
+                </div>`
+          }
+        </div>
+      `;
+      document.getElementById("qr-share-close").onclick = () => backdrop.classList.add("hidden");
+      document.getElementById("qr-generate-btn")?.addEventListener("click", async () => {
+        try {
+          const ttlHours = parseInt(document.getElementById("qr-ttl-sel")?.value || "24", 10) || 24;
+          const created = await ns.api.post(`/api/care-circles/${circle.id}/share-link`, { ttl_hours: ttlHours });
+          ns.notify.toast("Expiring QR link generated", "success");
+          renderState(created);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+      document.getElementById("qr-copy-url-btn")?.addEventListener("click", () => ns.notify.copyText(fullUrl));
+      document.getElementById("qr-revoke-btn")?.addEventListener("click", async () => {
+        try {
+          const revoked = await ns.api.del(`/api/care-circles/${circle.id}/share-link`);
+          ns.notify.toast("QR link revoked immediately", "info");
+          renderState(revoked);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    };
+
+    card.innerHTML = `<div class="modal-header"><h3>Cross-State Visiting-Doctor QR Brief</h3><button type="button" class="icon-btn" id="qr-share-close">✕</button></div><div class="muted-state">Checking active Redis share token…</div>`;
+    backdrop.classList.remove("hidden");
+    document.getElementById("qr-share-close").onclick = () => backdrop.classList.add("hidden");
+    try {
+      const current = await ns.api.get(`/api/care-circles/${circle.id}/share-link`);
+      renderState(current);
+    } catch (err) {
+      card.innerHTML = `<div class="modal-header"><h3>QR Share Error</h3><button type="button" class="icon-btn" id="qr-share-close">✕</button></div><div class="error-banner">${esc(err.message)}</div>`;
+      document.getElementById("qr-share-close").onclick = () => backdrop.classList.add("hidden");
+    }
   }
 
   function openErEditModal(circle) {

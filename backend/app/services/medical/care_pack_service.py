@@ -7,6 +7,7 @@ from typing import Any, Optional
 from fastapi import HTTPException, status
 
 from backend.app.models.medical.activity_log import ActivityLog
+from backend.app.models.medical.care_circle import CareCircle
 from backend.app.models.medical.clinical_note import ClinicalOrder, PainPin
 from backend.app.models.medical.medical_report import MedicalReport
 from backend.app.models.medical.medication import Medication, MedicationLog
@@ -144,12 +145,8 @@ class CarePackService:
             "disclaimer": NON_DIAGNOSTIC_DISCLAIMER,
         }
 
-    async def get_er_emergency_card(
-        self, current_user: User, circle_id: str, *, ip_address: Optional[str] = None
-    ) -> ErEmergencyCardOut:
-        circle = await self.circle_service.require_access(
-            current_user, circle_id, scope="general", audit_action="view_er_card", ip_address=ip_address
-        )
+    async def compose_er_card(self, circle: CareCircle) -> ErEmergencyCardOut:
+        """Assemble non-audited ER Emergency Card payload for a CareCircle."""
         patient = await self.user_repo.get_by_id(circle.patient_id)
         clinicians = await self.user_repo.get_by_ids(circle.clinician_ids)
         cycles = await TreatmentCycle.find(TreatmentCycle.care_circle_id == circle.id).to_list()
@@ -199,6 +196,14 @@ class CarePackService:
             precaution_note=precaution,
             generated_at=utc_now(),
         )
+
+    async def get_er_emergency_card(
+        self, current_user: User, circle_id: str, *, ip_address: Optional[str] = None
+    ) -> ErEmergencyCardOut:
+        circle = await self.circle_service.require_access(
+            current_user, circle_id, scope="general", audit_action="view_er_card", ip_address=ip_address
+        )
+        return await self.compose_er_card(circle)
 
     async def build_visit_summary(
         self, current_user: User, circle_id: str, *, days: int = 28, ip_address: Optional[str] = None
