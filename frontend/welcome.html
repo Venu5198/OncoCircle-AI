@@ -7,7 +7,7 @@
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/fonts.css?v=20261219_53" />
   <link rel="stylesheet" href="/css/themes.css?v=20261219_53" />
-  <link rel="stylesheet" href="/css/welcome.css?v=20261224_69" />
+  <link rel="stylesheet" href="/css/welcome.css?v=20261224_70" />
 </head>
 <body class="welcome-body">
   <main class="w-hero" id="welcome-hero">
@@ -210,38 +210,51 @@
     </div>
   </footer>
 
-  <!-- Feature Overview Glass Sheet (opened from nav pills or burger button) -->
+  <!-- Layered Right-Side Drawer (opened from nav pills or burger button) -->
   <div id="welcome-drawer" class="w-drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="w-drawer-title">
-    <div class="w-drawer-card">
-      <div class="w-drawer-head">
-        <div>
-          <span class="w-drawer-kicker">ONCOCIRCLE AI · LOCAL LAN CARE</span>
-          <h2 id="w-drawer-title">Built for calm, safe oncology coordination</h2>
+    <div class="w-drawer-stage">
+      <div class="w-drawer-layer" aria-hidden="true"></div>
+      <div class="w-drawer-card">
+        <div class="w-drawer-head">
+          <div>
+            <span class="w-drawer-kicker">ONCOCIRCLE AI · LOCAL LAN CARE</span>
+            <h2 id="w-drawer-title">Built for calm, safe oncology coordination</h2>
+          </div>
+          <button type="button" id="w-drawer-close" class="w-drawer-close" aria-label="Close overview">✕</button>
         </div>
-        <button type="button" id="w-drawer-close" class="w-drawer-close" aria-label="Close overview">✕</button>
-      </div>
-      <div class="w-drawer-grid">
-        <section class="w-drawer-item" data-topic="triage">
-          <strong>1-Min Red-Flag Triage &amp; Nadir Watch</strong>
-          <p>Deterministic safety rules catch fevers (&ge; 38.0&deg;C / 100.4&deg;F), chills, and chemo Day 7–14 nadir risk, escalating top SOS banners across connected devices.</p>
-        </section>
-        <section class="w-drawer-item" data-topic="rooms">
-          <strong>Clinical, Family &amp; Peer Care Rooms</strong>
-          <p>Keep doctors/caregivers in a focused Clinical Room, coordinate rides and meals in the Family Help Board, and support Caregiver Proxy posting when resting.</p>
-        </section>
-        <section class="w-drawer-item" data-topic="vault">
-          <strong>ER Wallet Card, Lab Vault &amp; OncoGuide AI</strong>
-          <p>Translate blood reports into plain English, generate 28-day visit summaries, access printable ER cards, and approve OncoGuide AI tools locally.</p>
-        </section>
-      </div>
-      <div class="w-drawer-actions">
-        <a href="/login?tab=register" class="w-cta w-cta-compact">
-          <span>Create Care Account</span>
-          <span class="w-sq" aria-hidden="true">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
-          </span>
-        </a>
-        <a href="/login" class="w-drawer-secondary">Already registered? Sign In</a>
+        <div class="w-drawer-grid">
+          <section class="w-drawer-item" data-topic="triage">
+            <strong>1-Min Red-Flag Triage &amp; Nadir Watch</strong>
+            <p>Deterministic safety rules catch fevers (&ge; 38.0&deg;C / 100.4&deg;F), chills, and chemo Day 7–14 nadir risk, escalating top SOS banners across connected devices.</p>
+          </section>
+          <section class="w-drawer-item" data-topic="rooms">
+            <strong>Clinical, Family &amp; Peer Care Rooms</strong>
+            <p>Keep doctors/caregivers in a focused Clinical Room, coordinate rides and meals in the Family Help Board, and support Caregiver Proxy posting when resting.</p>
+          </section>
+          <section class="w-drawer-item" data-topic="vault">
+            <strong>ER Wallet Card, Lab Vault &amp; OncoGuide AI</strong>
+            <p>Translate blood reports into plain English, generate 28-day visit summaries, access printable ER cards, and approve OncoGuide AI tools locally.</p>
+          </section>
+        </div>
+        <div class="w-drawer-portals">
+          <span class="w-drawer-kicker" style="margin-bottom:6px;">DEDICATED ROLE PORTALS</span>
+          <div class="w-footer-portals">
+            <a href="http://localhost:8001/login" data-portal-port="8001">Patient <code>:8001</code></a>
+            <a href="http://localhost:8002/login" data-portal-port="8002">Caregiver <code>:8002</code></a>
+            <a href="http://localhost:8003/login" data-portal-port="8003">Family <code>:8003</code></a>
+            <a href="http://localhost:8004/login" data-portal-port="8004">Clinician <code>:8004</code></a>
+            <a href="http://localhost:8005/login" data-portal-port="8005">Admin <code>:8005</code></a>
+          </div>
+        </div>
+        <div class="w-drawer-actions">
+          <a href="/login?tab=register" class="w-cta w-cta-compact">
+            <span>Create Care Account</span>
+            <span class="w-sq" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
+            </span>
+          </a>
+          <a href="/login" class="w-drawer-secondary">Already registered? Sign In</a>
+        </div>
       </div>
     </div>
   </div>
@@ -257,6 +270,6 @@
   </div>
 
   <script defer src="/js/api.js?v=20261223_63"></script>
-  <script defer src="/js/welcome.js?v=20261224_69"></script>
+  <script defer src="/js/welcome.js?v=20261224_70"></script>
 </body>
 </html>

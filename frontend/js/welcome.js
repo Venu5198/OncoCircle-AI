@@ -48,15 +48,21 @@
     }
   });
 
-  // Feature overview drawer
+  // Layered Right-Side Drawer
   const drawer = document.getElementById("welcome-drawer");
   const menuBtn = document.getElementById("welcome-menu-btn");
   const closeBtn = document.getElementById("w-drawer-close");
   const topicLinks = document.querySelectorAll("[data-drawer]");
+  let drawerCloseTimer = null;
 
   function openDrawer(topic) {
     if (!drawer) return;
+    if (drawerCloseTimer) {
+      clearTimeout(drawerCloseTimer);
+      drawerCloseTimer = null;
+    }
     drawer.classList.remove("hidden");
+    requestAnimationFrame(() => drawer.classList.add("is-open"));
     if (menuBtn) menuBtn.setAttribute("aria-expanded", "true");
     drawer.querySelectorAll("[data-topic]").forEach((el) => {
       el.classList.toggle("active", Boolean(topic && el.dataset.topic === topic));
@@ -65,8 +71,11 @@
 
   function closeDrawer() {
     if (!drawer) return;
-    drawer.classList.add("hidden");
+    drawer.classList.remove("is-open");
     if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
+    drawerCloseTimer = setTimeout(() => {
+      if (!drawer.classList.contains("is-open")) drawer.classList.add("hidden");
+    }, 340);
   }
 
   topicLinks.forEach((btn) => {
@@ -76,7 +85,7 @@
   if (closeBtn) closeBtn.addEventListener("click", closeDrawer);
   if (drawer) {
     drawer.addEventListener("click", (e) => {
-      if (e.target === drawer) closeDrawer();
+      if (e.target === drawer || e.target.classList.contains("w-drawer-stage")) closeDrawer();
     });
   }
   document.addEventListener("keydown", (e) => {

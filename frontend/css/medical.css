@@ -32,13 +32,43 @@
   border-radius: var(--bento-radius, 20px);
   backdrop-filter: blur(24px) saturate(180%);
   box-shadow: inset 0 1px 0 var(--glass-rim), 0 4px 20px rgba(15, 23, 42, 0.045);
-  transition: padding 220ms var(--ease-expo), border-radius 220ms var(--ease-expo), box-shadow 220ms var(--ease-expo);
+  transition: max-width 280ms var(--ease-expo), padding 240ms var(--ease-expo), border-radius 280ms var(--ease-expo), box-shadow 240ms var(--ease-expo), background-color 240ms ease;
 }
 
 .top-floating-nav.is-scrolled {
-  padding: 4px 9px;
-  border-radius: 15px;
-  box-shadow: inset 0 1px 0 var(--glass-rim), 0 8px 24px rgba(15, 23, 42, 0.08);
+  max-width: min(1280px, 100%);
+  padding: 4px 12px;
+  gap: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 12px 32px rgba(15, 23, 42, 0.11);
+}
+
+.nav-logo-text,
+.nav-btn-lbl {
+  transition: max-width 220ms var(--ease-expo), opacity 180ms ease;
+}
+
+.top-floating-nav.is-scrolled .nav-logo-text {
+  display: inline-block;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.top-floating-nav.is-scrolled .nav-logo-link {
+  padding-right: 0;
+  border-right: none;
+  gap: 0;
+}
+
+.top-floating-nav.is-scrolled .nav-btn-lbl {
+  display: none;
+}
+
+.top-floating-nav.is-scrolled .nav-actions {
+  gap: 6px;
 }
 
 .top-floating-nav::after {
