@@ -7,14 +7,34 @@
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/fonts.css?v=20261219_53" />
   <link rel="stylesheet" href="/css/themes.css?v=20261219_53" />
-  <link rel="stylesheet" href="/css/welcome.css?v=20261219_57" />
+  <link rel="stylesheet" href="/css/welcome.css?v=20261224_69" />
 </head>
 <body class="welcome-body">
   <main class="w-hero" id="welcome-hero">
-    <!-- 100% Local-First Atmospheric Cellular Backdrop -->
+    <!-- 100% Local-First Atmospheric Cellular Backdrop + Ambient Cursor Light + Blinds Scene Stage -->
     <div class="w-bg" aria-hidden="true">
+      <div class="w-ambient-light" id="w-ambient-light"></div>
       <div class="w-orb w-orb-primary"></div>
       <div class="w-orb w-orb-secondary"></div>
+      <div class="w-scene-stage" id="w-scene-stage" data-scene="organs">
+        <div class="w-blinds" aria-hidden="true">
+          <span class="w-blind"></span>
+          <span class="w-blind"></span>
+          <span class="w-blind"></span>
+          <span class="w-blind"></span>
+        </div>
+        <div class="w-scene-visual" id="w-scene-visual">
+          <svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
+            <circle cx="160" cy="130" r="108" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="5 5" />
+            <path d="M150 48 L170 48 L170 104 L196 126 L186 136 L160 116 L134 136 L124 126 L150 104 Z" fill="rgba(13,148,136,0.16)" stroke="currentColor" stroke-width="1.8" />
+            <path d="M136 68 C108 68 82 96 76 134 C72 164 96 190 128 186 C138 184 142 152 138 118 Z" fill="rgba(225,29,72,0.16)" stroke="#e11d48" stroke-width="1.8" />
+            <path d="M184 68 C212 68 238 96 244 134 C248 164 224 190 192 186 C182 184 178 152 182 118 Z" fill="rgba(13,148,136,0.14)" stroke="currentColor" stroke-width="1.6" />
+            <circle cx="110" cy="108" r="16" stroke="#059669" stroke-width="1.6" stroke-dasharray="4 3" />
+            <circle cx="110" cy="108" r="7" fill="#e11d48" />
+          </svg>
+        </div>
+        <div class="w-scene-pill" id="w-scene-pill">Hover headline words · 3D &amp; 2D Organ Tumor Atlas</div>
+      </div>
       <svg class="w-cell-mesh" viewBox="0 0 1440 900" fill="none" preserveAspectRatio="xMidYMid slice">
         <defs>
           <radialGradient id="cellGlow" cx="72%" cy="46%" r="48%">
@@ -53,30 +73,30 @@
       </button>
     </nav>
 
-    <!-- Balanced 2-Line Display Headline -->
-    <h1 class="w-head" aria-label="Advancing Care Circles Every Day.">
+    <!-- Balanced 2-Line Interactive Display Headline -->
+    <h1 class="w-head" aria-label="Advancing Care Circles That Protect Every Day.">
       <span class="w-ln w-ln1">
-        <span class="w-word accent"><span>Advancing</span></span><span class="w-sp"></span>
-        <span class="w-word"><span>Care</span></span><span class="w-sp"></span>
-        <span class="w-word"><span>Circles</span></span>
+        <span class="w-word accent w-trigger is-scene-active" tabindex="0" role="button" data-scene="organs"><span>Advancing</span></span><span class="w-sp"></span>
+        <span class="w-word w-trigger" tabindex="0" role="button" data-scene="triage"><span>Care</span></span><span class="w-sp"></span>
+        <span class="w-word w-trigger" tabindex="0" role="button" data-scene="circles"><span>Circles</span></span>
       </span>
       <span class="w-ln w-ln2">
         <span class="w-word"><span>That</span></span><span class="w-sp"></span>
-        <span class="w-word"><span>Protect</span></span><span class="w-sp"></span>
+        <span class="w-word w-trigger" tabindex="0" role="button" data-scene="protect"><span>Protect</span></span><span class="w-sp"></span>
         <span class="w-word"><span>Every</span></span><span class="w-sp"></span>
         <span class="w-word"><span>Day.</span></span>
       </span>
     </h1>
 
     <!-- Inline Feature Pill Card -->
-    <a class="w-inline-card w-fade" href="/login?tab=register">
+    <a class="w-inline-card w-fade" id="w-inline-card" href="/login?tab=register">
       <span class="w-thumb w-thumb-pulse" aria-hidden="true">
         <svg viewBox="0 0 108 76" fill="none">
           <circle cx="54" cy="38" r="28" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.4" />
           <path d="M16 38h20l7-15 11 30 9-20 6 5h23" stroke="var(--apricot)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </span>
-      <p>1-Min Triage<br />&amp; Safety Engine</p>
+      <p id="w-inline-card-text">1-Min Triage<br />&amp; Safety Engine</p>
       <span class="w-sq" aria-hidden="true">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
       </span>
@@ -131,6 +151,9 @@
       <span>Local-First Architecture &amp; Portals</span>
       <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 8l5 5 5-5"/></svg>
     </a>
+    <svg class="w-curve-edge" viewBox="0 0 1440 64" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0,64 C360,4 1080,4 1440,64 L1440,64 L0,64 Z" fill="currentColor" />
+    </svg>
   </main>
 
   <!-- Visitor Footer: Blurred Half-Covered Emblem + Frosted Glass Overlay -->
@@ -233,7 +256,7 @@
     <span class="w-lw">OncoCircle AI</span>
   </div>
 
-  <script defer src="/js/api.js?v=20261219_56"></script>
-  <script defer src="/js/welcome.js?v=20261219_57"></script>
+  <script defer src="/js/api.js?v=20261223_63"></script>
+  <script defer src="/js/welcome.js?v=20261224_69"></script>
 </body>
 </html>

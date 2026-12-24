@@ -86,6 +86,110 @@
   // Fast Doherty-threshold reveal (< 320ms): avoid blocking first paint with a full-screen curtain
   if (loader) loader.remove();
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Interactive Headline + Blinds Transition + Inline Card Sync
+  const HERO_SCENES = {
+    organs: {
+      pill: "Advancing · 3D & 2D Organ Tumor Atlas (-33% Tracking)",
+      cardHtml: "3D/2D Organ Atlas<br />&amp; Shrinkage",
+      svg: `<svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
+        <circle cx="160" cy="130" r="108" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="5 5" />
+        <path d="M150 48 L170 48 L170 104 L196 126 L186 136 L160 116 L134 136 L124 126 L150 104 Z" fill="rgba(13,148,136,0.16)" stroke="currentColor" stroke-width="1.8" />
+        <path d="M136 68 C108 68 82 96 76 134 C72 164 96 190 128 186 C138 184 142 152 138 118 Z" fill="rgba(225,29,72,0.16)" stroke="#e11d48" stroke-width="1.8" />
+        <path d="M184 68 C212 68 238 96 244 134 C248 164 224 190 192 186 C182 184 178 152 182 118 Z" fill="rgba(13,148,136,0.14)" stroke="currentColor" stroke-width="1.6" />
+        <circle cx="110" cy="108" r="16" stroke="#059669" stroke-width="1.6" stroke-dasharray="4 3" />
+        <circle cx="110" cy="108" r="7" fill="#e11d48" />
+      </svg>`,
+    },
+    triage: {
+      pill: "Care · 1-Min Fever & CTCAE Pre-Chemo Clearance Engine",
+      cardHtml: "1-Min Triage<br />&amp; Safety Engine",
+      svg: `<svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
+        <circle cx="160" cy="130" r="102" stroke="#d97706" stroke-opacity="0.22" stroke-width="1.5" />
+        <path d="M44 132 H102 L122 86 L148 176 L172 110 L190 146 H276" stroke="#0d9488" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+        <rect x="86" y="186" width="148" height="32" rx="10" fill="rgba(220,38,38,0.12)" stroke="#dc2626" stroke-width="1.4" />
+        <text x="160" y="206" text-anchor="middle" font-size="11.5" font-weight="700" fill="#991b1b">Fever >= 38.0C Auto-Alert</text>
+      </svg>`,
+    },
+    circles: {
+      pill: "Circles · 5 Dedicated Portals (Patient, Caregiver, Family, MD, Admin)",
+      cardHtml: "5 Role Portals<br />Strict Privacy Locks",
+      svg: `<svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
+        <circle cx="160" cy="130" r="74" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.8" stroke-dasharray="6 4" />
+        <circle cx="160" cy="130" r="22" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+        <circle cx="160" cy="56" r="14" fill="#0d9488" />
+        <circle cx="230" cy="108" r="13" fill="#0284c7" />
+        <circle cx="204" cy="190" r="13" fill="#059669" />
+        <circle cx="116" cy="190" r="13" fill="#d97706" />
+        <circle cx="90" cy="108" r="13" fill="#e11d48" />
+      </svg>`,
+    },
+    protect: {
+      pill: "Protect · AES-256-GCM PHI Vault + 24h Redis Visiting-Doctor QR",
+      cardHtml: "AES-256 Vault<br />&amp; 24h Redis QR",
+      svg: `<svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
+        <path d="M160 44 L228 74 V134 C228 180 194 210 160 224 C126 210 92 180 92 134 V74 Z" fill="rgba(13,148,136,0.12)" stroke="#0d9488" stroke-width="2.2" />
+        <rect x="132" y="106" width="56" height="56" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.6" />
+        <path d="M142 116 h12 v12 h-12 z M166 116 h12 v12 h-12 z M142 140 h12 v12 h-12 z M164 138 h14 v14" fill="#0f172a" />
+      </svg>`,
+    },
+  };
+
+  const sceneStage = document.getElementById("w-scene-stage");
+  const sceneVisual = document.getElementById("w-scene-visual");
+  const scenePill = document.getElementById("w-scene-pill");
+  const inlineCardText = document.getElementById("w-inline-card-text");
+  let activeScene = "organs";
+
+  function setHeroScene(key) {
+    const sc = HERO_SCENES[key];
+    if (!sc || key === activeScene || !sceneStage) return;
+    activeScene = key;
+    document.querySelectorAll(".w-word.w-trigger").forEach((el) => {
+      el.classList.toggle("is-scene-active", el.dataset.scene === key);
+    });
+    if (!reduce) {
+      sceneStage.classList.remove("is-transitioning");
+      void sceneStage.offsetWidth;
+      sceneStage.classList.add("is-transitioning");
+      setTimeout(() => sceneStage.classList.remove("is-transitioning"), 460);
+    }
+    sceneStage.dataset.scene = key;
+    if (sceneVisual) sceneVisual.innerHTML = sc.svg;
+    if (scenePill) scenePill.textContent = sc.pill;
+    if (inlineCardText) inlineCardText.innerHTML = sc.cardHtml;
+  }
+
+  document.querySelectorAll(".w-word.w-trigger").forEach((el) => {
+    const key = el.dataset.scene;
+    el.addEventListener("mouseenter", () => setHeroScene(key));
+    el.addEventListener("focus", () => setHeroScene(key));
+    el.addEventListener("click", () => setHeroScene(key));
+  });
+
+  // Ambient Cursor Light + Subtle Dynamic Shadow Offset (skipped under reduced-motion)
+  const heroEl = document.getElementById("welcome-hero");
+  if (!reduce && heroEl) {
+    let rafId = null;
+    let lastX = 0.72;
+    let lastY = 0.38;
+    heroEl.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;
+      const rect = heroEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      lastX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      lastY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        heroEl.style.setProperty("--mx", `${(lastX * 100).toFixed(1)}%`);
+        heroEl.style.setProperty("--my", `${(lastY * 100).toFixed(1)}%`);
+        heroEl.style.setProperty("--dx", (lastX - 0.5).toFixed(3));
+        heroEl.style.setProperty("--dy", (lastY - 0.5).toFixed(3));
+      });
+    });
+  }
+
   if (reduce) return;
 
   document.querySelectorAll(".w-head .w-word > span").forEach((span, idx) => {
