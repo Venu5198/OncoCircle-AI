@@ -27,7 +27,7 @@
       });
   }
 
-  // Frosted Glass + Blurred Logo Footer scroll reaction (shrink CTA gently & settle glass footer)
+  // Frosted Glass + Curtain Reveal Footer scroll reaction
   const footerEl = document.getElementById("welcome-footer");
   if (footerEl && typeof IntersectionObserver !== "undefined") {
     const footerObs = new IntersectionObserver(
@@ -36,10 +36,21 @@
           document.body.classList.toggle("footer-in-view", entry.isIntersecting);
         });
       },
-      { threshold: 0.12 }
+      { threshold: 0.08 }
     );
     footerObs.observe(footerEl);
   }
+  const syncFooterScrollClass = () => {
+    const doc = document.documentElement;
+    const scrolledDown = window.scrollY > 40 && window.scrollY + window.innerHeight >= doc.scrollHeight - (footerEl?.offsetHeight || 360) - 24;
+    if (scrolledDown) document.body.classList.add("footer-in-view");
+    else if (window.scrollY <= 12) document.body.classList.remove("footer-in-view");
+  };
+  window.addEventListener("scroll", syncFooterScrollClass, { passive: true });
+  document.querySelector(".w-scroll-cue")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
+  });
   // Rewrite portal links inside footer to match current hostname dynamically
   document.querySelectorAll("[data-portal-port]").forEach((a) => {
     const p = a.getAttribute("data-portal-port");
