@@ -242,7 +242,7 @@ window.LanApp = window.LanApp || {};
                         <strong>${esc(q.patient_name)}</strong> · ${esc(q.title)}
                         ${q.queue_token ? `<span class="ops-token-badge sm">#${esc(q.queue_token)}</span>` : ""}
                       </div>
-                      <span class="triage-badge ${q.status === "completed" ? "green" : "amber"}">${esc(q.status)} · ${esc(q.queue_stage)}</span>
+                      <span class="triage-badge ${q.status === "completed" ? "green" : "amber"}">${esc(q.status.replace(/_/g, " "))}${q.queue_stage && q.queue_stage !== "none" ? ` · ${esc(q.queue_stage.replace(/_/g, " "))}` : ""}</span>
                     </div>
                     <div style="font-size:0.76rem;color:var(--text-secondary);">Slot: ${esc(ns.api.formatDateTime(q.scheduled_at))}${q.requested_slot_at ? ` · <strong>Requested: ${esc(ns.api.formatDateTime(q.requested_slot_at))}</strong>` : ""}${q.chair_or_room ? ` · ${esc(q.chair_or_room)}` : ""}</div>
                     <div style="display:flex;gap:5px;flex-wrap:wrap;">
@@ -282,7 +282,7 @@ window.LanApp = window.LanApp || {};
                          </div>`
                          )
                          .join("")
-                     : `<div class="muted-state">No lab bookings for ${esc(sel.display_name)}.</div>`
+                     : `<div class="ux-empty-teach"><strong>No lab bookings queued</strong><span>Click <strong>+ Book Lab Draw</strong> above to schedule a pre-chemo CBC, RFT, or home collection for ${esc(sel.display_name)}.</span></div>`
                  }
                </article>
                <article class="hud-card" style="margin-top:12px;">
@@ -327,7 +327,7 @@ window.LanApp = window.LanApp || {};
               </div>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <span class="triage-badge ${sel.is_claimed ? "green" : "amber"}">${sel.is_claimed ? "✓ Patient Activated" : "⏳ Awaiting Patient Claim"}</span>
+              <span class="triage-badge ${sel.is_claimed ? "green" : "amber"}">${sel.is_claimed ? "Patient Activated" : "⏳ Awaiting Patient Claim"}</span>
               ${sel.dropbox_only ? `<span class="role-pill">🔒 Drop-Box Mode (Upload Only)</span>` : ""}
               <button type="button" id="adm-reissue-claim-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Generate New Claim Code</button>
             </div>
@@ -345,9 +345,9 @@ window.LanApp = window.LanApp || {};
 
         <div class="admin-two-col">
           <article class="hud-card">
-            <div class="hud-card-header">
+            <div class="hud-card-header" style="flex-wrap:wrap;gap:6px;">
               <h3 class="hud-card-title">Assign Care Team &amp; Family</h3>
-              <span class="role-pill">Clinical vs Family Room Auto-Isolated</span>
+              <span class="role-pill">Clinical vs Family Isolated</span>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
               ${sel.clinicians.map((u) => `<span class="role-pill">MD: ${esc(u.display_name)} <button type="button" class="adm-unlink-btn" data-uid="${u.id}" title="Remove">×</button></span>`).join("")}
@@ -439,14 +439,24 @@ window.LanApp = window.LanApp || {};
                           }</strong>
                           <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
                             ${r.hold_for_clinician_review ? `<span class="triage-badge red">🔒 Held for MD Walkthrough</span>` : ""}
-                            <span class="triage-badge ${r.reviewed_at ? "green" : "amber"}">${r.reviewed_at ? `✓ Reviewed by ${esc(r.reviewed_by_name || "MD")}` : "Pending Doctor Review"}</span>
+                            <span class="triage-badge ${r.reviewed_at ? "green" : "amber"}">${r.reviewed_at ? `Reviewed by ${esc(r.reviewed_by_name || "MD")}` : "Pending Doctor Review"}</span>
                           </div>
                         </div>
                         ${r.biomarkers?.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;">${r.biomarkers.map((b) => `<span class="biomarker-pill ${esc(b.flag)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}</span>`).join("")}</div>` : ""}
                         ${
                           (r.auto_actions && r.auto_actions.length) || (r.suggested_medications && r.suggested_medications.length)
                             ? `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-                                 ${(r.auto_actions || []).map((act) => `<span class="role-pill" style="background:#f0fdfa;color:#0f766e;border-color:#99f6e4;">⚡ ${esc(act)}</span>`).join("")}
+                                 ${(r.auto_actions || []).map((act) => {
+                                   const s = String(act || "");
+                                   const isCrit = /critical|anc 0\.|pneumonitis|hold|neutropen|urgent/i.test(s);
+                                   const isWarn = /flag|low |high |elevated|alert|check|review/i.test(s);
+                                   const st = isCrit
+                                     ? "background:#fef2f2;color:#b91c1c;border-color:#fecaca;"
+                                     : isWarn
+                                       ? "background:#fffbeb;color:#b45309;border-color:#fde68a;"
+                                       : "background:#f0fdfa;color:#0f766e;border-color:#99f6e4;";
+                                   return `<span class="role-pill" style="${st}">${isCrit || isWarn ? "⚠️" : "⚡"} ${esc(act)}</span>`;
+                                 }).join("")}
                                  ${
                                    r.suggested_medications && r.suggested_medications.length
                                      ? `<button type="button" class="btn btn-secondary adm-sync-meds-btn" data-id="${r.id}" style="min-height:28px;padding:2px 9px;font-size:0.75rem;">💊 Sync ${r.suggested_medications.length} Med(s)</button>`

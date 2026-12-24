@@ -83,6 +83,7 @@ window.LanApp = window.LanApp || {};
       }
     }
     panel.classList.remove("hidden");
+    document.getElementById("agent-btn")?.classList.add("ai-open");
     renderPanel(initialPrompt, autoSend);
   }
 

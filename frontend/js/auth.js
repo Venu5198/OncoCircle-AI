@@ -264,7 +264,6 @@
       strip.replaceChildren(labelEl);
       const entries = [
         ...Object.entries(portal.role_ports).map(([r, p]) => [shortNames[r] || r, p, portal.portal_role === r]),
-        ["Shared", 8000, !portal.is_locked],
       ];
       entries.forEach(([label, port, isCurrent]) => {
         const a = document.createElement("a");

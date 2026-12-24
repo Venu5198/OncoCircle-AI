@@ -112,6 +112,12 @@
     organs: {
       pill: "Advancing · 3D & 2D Organ Tumor Atlas (-33% Tracking)",
       cardHtml: "3D/2D Organ Atlas<br />&amp; Shrinkage",
+      thumbSvg: `<svg viewBox="0 0 108 76" fill="none">
+        <circle cx="54" cy="38" r="24" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.4" />
+        <path d="M51 20h6v14l9 8-4 4-8-7-8 7-4-4 9-8z" fill="currentColor" fill-opacity="0.2" />
+        <path d="M46 28c-9 0-16 9-17 18-1 8 5 14 14 13 3 0 5-8 4-17z" fill="rgba(225,29,72,0.18)" stroke="#e11d48" stroke-width="1.6" />
+        <path d="M62 28c9 0 16 9 17 18 1 8-5 14-14 13-3 0-5-8-4-17z" fill="rgba(13,148,136,0.18)" stroke="var(--apricot)" stroke-width="1.6" />
+      </svg>`,
       svg: `<svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
         <circle cx="160" cy="130" r="108" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="5 5" />
         <path d="M150 48 L170 48 L170 104 L196 126 L186 136 L160 116 L134 136 L124 126 L150 104 Z" fill="rgba(13,148,136,0.16)" stroke="currentColor" stroke-width="1.8" />
@@ -124,6 +130,10 @@
     triage: {
       pill: "Care · 1-Min Fever & CTCAE Pre-Chemo Clearance Engine",
       cardHtml: "1-Min Triage<br />&amp; Safety Engine",
+      thumbSvg: `<svg viewBox="0 0 108 76" fill="none">
+        <circle cx="54" cy="38" r="28" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.4" />
+        <path d="M16 38h20l7-15 11 30 9-20 6 5h23" stroke="var(--apricot)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>`,
       svg: `<svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
         <circle cx="160" cy="130" r="102" stroke="#d97706" stroke-opacity="0.22" stroke-width="1.5" />
         <path d="M44 132 H102 L122 86 L148 176 L172 110 L190 146 H276" stroke="#0d9488" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
@@ -133,7 +143,13 @@
     },
     circles: {
       pill: "Circles · 5 Dedicated Portals (Patient, Caregiver, Family, MD, Admin)",
-      cardHtml: "5 Role Portals<br />Strict Privacy Locks",
+      cardHtml: "5 Role Portals<br />&amp; Privacy Locks",
+      thumbSvg: `<svg viewBox="0 0 108 76" fill="none">
+        <circle cx="54" cy="24" r="7" fill="var(--apricot)" />
+        <circle cx="38" cy="50" r="6" fill="currentColor" fill-opacity="0.7" />
+        <circle cx="70" cy="50" r="6" fill="currentColor" fill-opacity="0.7" />
+        <path d="M54 31L42 45M54 31L66 45M44 50h20" stroke="currentColor" stroke-width="1.6" />
+      </svg>`,
       svg: `<svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
         <circle cx="160" cy="130" r="74" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.8" stroke-dasharray="6 4" />
         <circle cx="160" cy="130" r="22" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
@@ -145,11 +161,15 @@
       </svg>`,
     },
     protect: {
-      pill: "Protect · AES-256-GCM PHI Vault + 24h Redis Visiting-Doctor QR",
+      pill: "Protect · AES-256 Vault & 24h Redis Visiting-Doctor QR",
       cardHtml: "AES-256 Vault<br />&amp; 24h Redis QR",
+      thumbSvg: `<svg viewBox="0 0 108 76" fill="none">
+        <path d="M54 14l24 10v16c0 14-10 22-24 26-14-4-24-12-24-26V24l24-10z" fill="rgba(13,148,136,0.14)" stroke="var(--apricot)" stroke-width="1.8" />
+        <rect x="45" y="30" width="18" height="18" rx="3" stroke="#0f172a" stroke-width="1.5" />
+      </svg>`,
       svg: `<svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
-        <path d="M160 44 L228 74 V134 C228 180 194 210 160 224 C126 210 92 180 92 134 V74 Z" fill="rgba(13,148,136,0.12)" stroke="#0d9488" stroke-width="2.2" />
-        <rect x="132" y="106" width="56" height="56" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.6" />
+        <path d="M160 44 L228 74 V134 C228 180 194 210 160 224 C126 210 92 180 92 134 V74 Z" fill="rgba(13,148,136,0.1)" stroke="#0d9488" stroke-width="2.2" />
+        <rect x="132" y="106" width="56" height="56" rx="10" fill="#ffffff" stroke="#0f172a" stroke-width="1.6" />
         <path d="M142 116 h12 v12 h-12 z M166 116 h12 v12 h-12 z M142 140 h12 v12 h-12 z M164 138 h14 v14" fill="#0f172a" />
       </svg>`,
     },
@@ -159,6 +179,7 @@
   const sceneVisual = document.getElementById("w-scene-visual");
   const scenePill = document.getElementById("w-scene-pill");
   const inlineCardText = document.getElementById("w-inline-card-text");
+  const inlineCardThumb = document.getElementById("w-inline-card-thumb");
   let activeScene = "organs";
 
   function setHeroScene(key) {
@@ -178,6 +199,7 @@
     if (sceneVisual) sceneVisual.innerHTML = sc.svg;
     if (scenePill) scenePill.textContent = sc.pill;
     if (inlineCardText) inlineCardText.innerHTML = sc.cardHtml;
+    if (inlineCardThumb && sc.thumbSvg) inlineCardThumb.innerHTML = sc.thumbSvg;
   }
 
   document.querySelectorAll(".w-word.w-trigger").forEach((el) => {

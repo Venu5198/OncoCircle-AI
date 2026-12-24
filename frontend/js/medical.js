@@ -89,7 +89,7 @@ window.LanApp = window.LanApp || {};
   function highlightClinicalPhrases(rawText) {
     const escaped = ns.api.escapeHtml(rawText || "");
     return escaped.replace(
-      /(\b\d+(?:\.\d+)?\s*(?:°C|°F|ml|mg|%)\b|\bDays?\s*\d+[–-]\d+\b|\bCall\s+(?:your\s+)?(?:oncology\s+)?(?:clinic|doctor|ER|emergency)\b|\bfever\b|\bNadir\b)/gi,
+      /(\b\d+(?:\.\d+)?\s*(?:°C|°F|mg\/dL|g\/dL|U\/L|x10\^9\/L|×10\^9\/L|ml|mg|%)(?![A-Za-z\/])|\bDays?\s*\d+[–-]\d+\b|\bCall\s+(?:your\s+)?(?:oncology\s+)?(?:clinic|doctor|ER|emergency)\b|\bfever\b|\bNadir\b)/gi,
       '<span class="key-wash">$1</span>'
     );
   }
@@ -265,6 +265,19 @@ window.LanApp = window.LanApp || {};
     const steps = buildOnboardSteps(circle);
     const doneCount = steps.filter((s) => s.done).length;
     const pct = Math.round((doneCount / steps.length) * 100);
+    if (doneCount === steps.length && !ob.expandedDone) {
+      return `
+      <div class="hud-card onboard-done-bar" aria-label="Care Circle Setup Complete">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="triage-badge green">Setup Complete · ${doneCount} of ${steps.length} done</span>
+          <span style="font-size:0.78rem;color:var(--text-secondary);">Daily safety check-ins, meds, team &amp; vault ready.</span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" id="onboard-expand-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.74rem;">Review Steps</button>
+          <button type="button" id="onboard-dismiss-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.74rem;">Dismiss</button>
+        </div>
+      </div>`;
+    }
     return `
       <article class="hud-card onboard-card" aria-label="Care Circle Setup Checklist">
         <div class="hud-card-header">
@@ -375,7 +388,17 @@ window.LanApp = window.LanApp || {};
       refreshHud();
     } else {
       if (hudEl) hudEl.classList.add("hidden");
-      const conv = ns.chat.getActiveConversation();
+      let conv = ns.chat.getActiveConversation();
+      if (!conv && ns.chat.getConversations) {
+        const activeC = circles.find((c) => c.id === activeCircleId) || circles[0] || null;
+        const prefId = activeC?.clinical_conversation_id || activeC?.primary_conversation_id;
+        const list = ns.chat.getConversations() || [];
+        const fallbackId = (prefId && list.some((c) => c.id === prefId) ? prefId : list[0]?.id) || null;
+        if (fallbackId && ns.chat.selectConversation) {
+          ns.chat.selectConversation(fallbackId);
+          conv = list.find((c) => c.id === fallbackId) || null;
+        }
+      }
       if (conv && chatEl) {
         chatEl.classList.remove("hidden");
         if (slideDir !== 0 && ns.craft?.animateSlideDirection) {
@@ -587,8 +610,8 @@ window.LanApp = window.LanApp || {};
               <span class="role-pill">${items.filter((h) => h.status === "open").length} Open</span>
             </div>
             <form id="fam-help-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-              <input id="fam-help-title" class="input" required placeholder="Offer or add a helpful errand (e.g. Drop off dinner on Thursday)..." style="flex:1;min-width:220px;" />
-              <select id="fam-help-cat" class="input" style="max-width:130px;">
+              <input id="fam-help-title" class="input" required placeholder="Offer an errand, meal, or ride..." style="flex:1 1 200px;min-width:0;" />
+              <select id="fam-help-cat" class="input" style="flex:0 0 auto;width:auto;min-width:110px;">
                 <option value="ride">Ride</option>
                 <option value="meal">Meal</option>
                 <option value="groceries">Groceries</option>
@@ -770,7 +793,14 @@ window.LanApp = window.LanApp || {};
     const me = p.me;
     const esc = ns.api.escapeHtml;
     const latestSym = hudState.symptoms[0] || null;
-    const triageClass = latestSym ? latestSym.triage_level : "green";
+    const hasRedAlert = (hudState.alerts || []).some((a) => (a.severity || "").toLowerCase() === "red" && a.status !== "resolved");
+    const hasAmberAlert = (hudState.alerts || []).some((a) => (a.severity || "").toLowerCase() === "amber" && a.status !== "resolved");
+    const twinFlag = (hudState.digitalTwin?.clearance_flag || "").toLowerCase();
+    const triageClass = hasRedAlert || latestSym?.triage_level === "red"
+      ? "red"
+      : hasAmberAlert || twinFlag === "hold" || twinFlag === "review" || latestSym?.triage_level === "amber"
+        ? "amber"
+        : "green";
     const patientName = circle.patient?.display_name || "Patient";
     const circleOptions = circles
       .map((c) => `<option value="${c.id}" ${c.id === circle.id ? "selected" : ""}>Patient: ${esc(c.patient?.display_name || "Patient")}${c.cancer_type ? ` — ${esc(c.cancer_type)}` : ""}</option>`)
@@ -943,14 +973,27 @@ window.LanApp = window.LanApp || {};
     const cancerQuestions = (pack?.questions || []).filter((q) => q.flag && q.flag !== "fever");
     const tips = sum?.comfort_tips;
 
-    const alertsHtml = hudState.alerts.length
-      ? hudState.alerts
+    const dedupAlerts = [];
+    const alertSeen = new Map();
+    (hudState.alerts || []).forEach((a) => {
+      const k = `${(a.severity || "").toLowerCase()}::${(a.title || "").trim().toLowerCase()}`;
+      if (alertSeen.has(k)) {
+        alertSeen.get(k)._dupCount += 1;
+      } else {
+        const clone = { ...a, _dupCount: 1 };
+        alertSeen.set(k, clone);
+        dedupAlerts.push(clone);
+      }
+    });
+
+    const alertsHtml = dedupAlerts.length
+      ? dedupAlerts
           .map(
             (a) => `
           <div class="alert-row">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <span class="triage-badge ${a.severity}">${esc(a.severity)} · ${esc(a.source_type)}</span>
-              <span style="font-size:0.75rem;color:var(--text-muted);">${esc(a.status)}</span>
+              <span style="font-size:0.75rem;color:var(--text-muted);">${a._dupCount > 1 ? `×${a._dupCount} · ` : ""}${esc(a.status)}</span>
             </div>
             <div style="font-weight:600;font-size:0.88rem;">${esc(a.title)}</div>
             <div style="font-size:0.8rem;color:var(--text-secondary);">${highlightClinicalPhrases(a.details || "")}</div>
@@ -1087,7 +1130,7 @@ window.LanApp = window.LanApp || {};
                 <div><label for="dc-sleep" style="font-size:0.74rem;color:var(--text-muted);">Sleep (hrs)</label><input id="dc-sleep" class="input" type="number" step="0.5" min="0" max="24" placeholder="7.5" /></div>
                 <div><label for="dc-water" style="font-size:0.74rem;color:var(--text-muted);">Fluids (ml)</label><input id="dc-water" class="input" type="number" min="0" max="3000" value="250" /></div>
               </div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px;">
+              <div class="vitals-subgrid">
                 <div><label for="dc-weight" style="font-size:0.71rem;color:var(--text-muted);">Weight (kg)</label><input id="dc-weight" class="input" type="number" step="0.1" min="15" max="300" placeholder="62" /></div>
                 <div><label for="dc-bp-sys" style="font-size:0.71rem;color:var(--text-muted);">BP Sys</label><input id="dc-bp-sys" class="input" type="number" min="50" max="260" placeholder="118" /></div>
                 <div><label for="dc-bp-dia" style="font-size:0.71rem;color:var(--text-muted);">BP Dia</label><input id="dc-bp-dia" class="input" type="number" min="30" max="160" placeholder="76" /></div>
@@ -1098,7 +1141,7 @@ window.LanApp = window.LanApp || {};
               <label class="slider-row"><span>Pain</span><input id="dc-pain" type="range" min="0" max="10" value="1" /><strong id="dc-pain-v">1</strong></label>
               <label class="slider-row"><span>Nausea</span><input id="dc-nausea" type="range" min="0" max="10" value="0" /><strong id="dc-nausea-v">0</strong></label>
               <label class="slider-row"><span>Neuropathy</span><input id="dc-neuro" type="range" min="0" max="10" value="0" /><strong id="dc-neuro-v">0</strong></label>
-              <label class="slider-row"><span>Distress (0–10)</span><input id="dc-distress" type="range" min="0" max="10" value="0" /><strong id="dc-distress-v">0</strong></label>
+              <label class="slider-row"><span>Distress</span><input id="dc-distress" type="range" min="0" max="10" value="0" /><strong id="dc-distress-v">0</strong></label>
               <div class="flag-chips" id="dc-distress-factors">
                 <button type="button" class="flag-chip distress-chip" data-df="worry">Worry / Anxiety</button>
                 <button type="button" class="flag-chip distress-chip" data-df="sleep">Poor Sleep</button>
@@ -1142,7 +1185,7 @@ window.LanApp = window.LanApp || {};
                 <button type="button" class="flag-chip" data-flag="bleeding">Unusual Bleeding</button>
                 ${cancerQuestions.map((q) => `<button type="button" class="flag-chip" data-flag="${esc(q.flag)}">${esc(q.prompt)}</button>`).join("")}
               </div>
-              <input id="dc-notes" class="input" maxlength="500" placeholder="Anything else to tell your nurse or caregiver..." />
+              <input id="dc-notes" class="input craft-focus-limit" maxlength="500" placeholder="Anything else to tell your nurse or caregiver..." />
               <button type="submit" class="btn btn-primary btn-full">${p.isPatient ? esc(t("checkin_submit")) : `Log Check-In for ${esc(circle.patient?.display_name || "Patient")}`}</button>
             </form>`
             }
@@ -1190,11 +1233,13 @@ window.LanApp = window.LanApp || {};
 
           <article class="hud-card bento-span-12">
             <div class="hud-card-header">
-              <div>
-                <h3 class="hud-card-title">${esc(t("bodymap_title"))}</h3>
-                <div style="font-size:0.76rem;color:var(--text-muted);">Rotate, zoom, or tap Front / Back / Hands to place a pin — OncoCircle translates each pin into calm guidance for you and clinical localization notes for your oncologist.</div>
+              <div style="flex:1 1 auto;min-width:0;">
+                <h3 class="hud-card-title" style="justify-content:space-between;flex-wrap:wrap;width:100%;">
+                  <span>${esc(t("bodymap_title"))}</span>
+                  <span class="badge-pill" id="patient-bm3d-count">${(hudState.painPins || []).length} Pin(s)</span>
+                </h3>
+                <div style="font-size:0.76rem;color:var(--text-muted);margin-top:3px;">Rotate, zoom, or tap Front / Back / Hands to place a pin — OncoCircle translates each pin into calm guidance for you and clinical localization notes for your oncologist.</div>
               </div>
-              <span class="badge-pill" id="patient-bm3d-count">${(hudState.painPins || []).length} Pin(s)</span>
             </div>
             <div id="patient-bm3d-host"></div>
           </article>
@@ -1228,7 +1273,7 @@ window.LanApp = window.LanApp || {};
         const diff = Number((latest.value - prev.value).toFixed(2));
         if (diff > 0) deltaStr = ` ↑ +${diff}`;
         else if (diff < 0) deltaStr = ` ↓ ${diff}`;
-        else deltaStr = " =";
+        else deltaStr = "";
       }
       out.push({ ...latest, deltaStr });
     });
@@ -1329,7 +1374,7 @@ window.LanApp = window.LanApp || {};
                   isHeldForPatient
                     ? `<span class="triage-badge amber">⏳ Held for Oncologist Walkthrough</span>`
                     : r.reviewed_at
-                    ? `<span class="triage-badge green">✓ Reviewed by ${esc(r.reviewed_by_name || "Doctor")}</span>`
+                    ? `<span class="triage-badge green">Reviewed by ${esc(r.reviewed_by_name || "Doctor")}</span>`
                     : `<span class="triage-badge amber">Pending Doctor Review</span>`
                 }
               </div>
@@ -1352,7 +1397,7 @@ window.LanApp = window.LanApp || {};
                     : ""
                 }
                 <button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download</button>
-                ${canDeleteRep ? `<button type="button" class="btn btn-secondary report-del-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:var(--danger);">Delete Report</button>` : ""}
+                ${canDeleteRep ? `<button type="button" class="btn btn-secondary report-del-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:var(--danger);">Delete</button>` : ""}
               </div>`
               }
             </div>
@@ -1361,7 +1406,17 @@ window.LanApp = window.LanApp || {};
               return `<span class="biomarker-pill ${esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}${b.ctcae_grade >= 2 ? ` · G${b.ctcae_grade}` : ""} (${esc(b.flag)})</span>`;
             }).join("")}</div>` : ""}
             ${r.clinician_note ? `<div class="clinician-note-box"><strong>Clinician Note (${esc(r.reviewed_by_name || "Oncologist")}):</strong> ${highlightClinicalPhrases(r.clinician_note)}</div>` : ""}
-            ${r.auto_actions && r.auto_actions.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${r.auto_actions.map((act) => `<span class="role-pill" style="background:#f0fdfa;color:#0f766e;border-color:#99f6e4;">⚡ ${esc(act)}</span>`).join("")}</div>` : ""}
+            ${r.auto_actions && r.auto_actions.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${r.auto_actions.map((act) => {
+              const s = String(act || "");
+              const isCrit = /critical|anc 0\.|pneumonitis|hold|neutropen|urgent/i.test(s);
+              const isWarn = /flag|low |high |elevated|alert|check|review/i.test(s);
+              const st = isCrit
+                ? "background:#fef2f2;color:#b91c1c;border-color:#fecaca;"
+                : isWarn
+                  ? "background:#fffbeb;color:#b45309;border-color:#fde68a;"
+                  : "background:#f0fdfa;color:#0f766e;border-color:#99f6e4;";
+              return `<span class="role-pill" style="${st}">${isCrit || isWarn ? "⚠️" : "⚡"} ${esc(act)}</span>`;
+            }).join("")}</div>` : ""}
             ${r.ai_plain_summary ? `<div class="report-summary-prose" style="font-size:0.82rem;color:var(--text-secondary);line-height:1.52;">${highlightClinicalPhrases(r.ai_plain_summary).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</div>` : ""}
             ${r.doctor_questions && r.doctor_questions.length ? `<details style="font-size:0.78rem;"><summary style="cursor:pointer;color:var(--accent);font-weight:600;">Smart Oncologist Questions (${r.doctor_questions.length})</summary><ul style="margin:6px 0 0;padding-left:18px;">${r.doctor_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></details>` : ""}
             <div class="clinical-disclaimer">${esc(r.disclaimer)}</div>
@@ -1823,6 +1878,12 @@ window.LanApp = window.LanApp || {};
     if (ns.ops?.bindOpsActions) {
       ns.ops.bindOpsActions(document.getElementById("medical-hud-view"), circle.id, refreshHud);
     }
+    document.getElementById("onboard-expand-btn")?.addEventListener("click", () => {
+      const ob = getOnboardState(circle);
+      ob.expandedDone = true;
+      saveOnboardState(circle, ob);
+      renderTodayHud(circle);
+    });
     document.getElementById("onboard-dismiss-btn")?.addEventListener("click", () => {
       const ob = getOnboardState(circle);
       ob.dismissed = true;
@@ -2555,7 +2616,7 @@ window.LanApp = window.LanApp || {};
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
         ${
           rep.reviewed_at
-            ? `<span class="triage-badge green">✓ Reviewed by ${esc(rep.reviewed_by_name || "Doctor")}</span>`
+            ? `<span class="triage-badge green">Reviewed by ${esc(rep.reviewed_by_name || "Doctor")}</span>`
             : `<span class="triage-badge amber">⏳ Pending Doctor Review</span>`
         }
       </div>

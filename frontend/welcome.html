@@ -7,7 +7,7 @@
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/fonts.css?v=20261219_53" />
   <link rel="stylesheet" href="/css/themes.css?v=20261219_53" />
-  <link rel="stylesheet" href="/css/welcome.css?v=20261224_72" />
+  <link rel="stylesheet" href="/css/welcome.css?v=20261224_74" />
 </head>
 <body class="welcome-body">
   <main class="w-hero" id="welcome-hero">
@@ -76,7 +76,7 @@
     <!-- Balanced 2-Line Interactive Display Headline -->
     <h1 class="w-head" aria-label="Advancing Care Circles That Protect Every Day.">
       <span class="w-ln w-ln1">
-        <span class="w-word accent w-trigger is-scene-active" tabindex="0" role="button" data-scene="organs"><span>Advancing</span></span><span class="w-sp"></span>
+        <span class="w-word w-trigger is-scene-active" tabindex="0" role="button" data-scene="organs"><span>Advancing</span></span><span class="w-sp"></span>
         <span class="w-word w-trigger" tabindex="0" role="button" data-scene="triage"><span>Care</span></span><span class="w-sp"></span>
         <span class="w-word w-trigger" tabindex="0" role="button" data-scene="circles"><span>Circles</span></span>
       </span>
@@ -90,13 +90,15 @@
 
     <!-- Inline Feature Pill Card -->
     <a class="w-inline-card w-fade" id="w-inline-card" href="/login?tab=register">
-      <span class="w-thumb w-thumb-pulse" aria-hidden="true">
+      <span class="w-thumb w-thumb-pulse" id="w-inline-card-thumb" aria-hidden="true">
         <svg viewBox="0 0 108 76" fill="none">
-          <circle cx="54" cy="38" r="28" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.4" />
-          <path d="M16 38h20l7-15 11 30 9-20 6 5h23" stroke="var(--apricot)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="54" cy="38" r="24" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.4" />
+          <path d="M51 20h6v14l9 8-4 4-8-7-8 7-4-4 9-8z" fill="currentColor" fill-opacity="0.2" />
+          <path d="M46 28c-9 0-16 9-17 18-1 8 5 14 14 13 3 0 5-8 4-17z" fill="rgba(225,29,72,0.18)" stroke="#e11d48" stroke-width="1.6" />
+          <path d="M62 28c9 0 16 9 17 18 1 8-5 14-14 13-3 0-5-8-4-17z" fill="rgba(13,148,136,0.18)" stroke="var(--apricot)" stroke-width="1.6" />
         </svg>
       </span>
-      <p id="w-inline-card-text">1-Min Triage<br />&amp; Safety Engine</p>
+      <p id="w-inline-card-text">3D/2D Organ Atlas<br />&amp; Shrinkage</p>
       <span class="w-sq" aria-hidden="true">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
       </span>
@@ -270,6 +272,6 @@
   </div>
 
   <script defer src="/js/api.js?v=20261223_63"></script>
-  <script defer src="/js/welcome.js?v=20261224_72"></script>
+  <script defer src="/js/welcome.js?v=20261224_73"></script>
 </body>
 </html>

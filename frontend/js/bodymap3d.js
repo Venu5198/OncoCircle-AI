@@ -744,7 +744,7 @@ window.LanApp = window.LanApp || {};
           <circle class="bm2d-lesion-pulse" cx="${tx}" cy="${ty}" r="15" fill="rgba(225, 29, 72, 0.22)" stroke="#e11d48" stroke-width="1.6" />
           <circle cx="${tx}" cy="${ty}" r="10.5" fill="none" stroke="#9f1239" stroke-width="1.2" stroke-dasharray="3 2" />
           <circle cx="${tx}" cy="${ty}" r="6.5" fill="#e11d48" stroke="#ffffff" stroke-width="2" />
-          <path d="M${tx} ${ty + 11} L${lineEndX} ${shrinkageMarkup ? by - 20 : lineEndY}" stroke="#9f1239" stroke-width="1.5" stroke-dasharray="3 2" />
+          <path d="M${tx + (leftSlot ? -10 : 10)} ${ty} C${leftSlot ? 54 : 406} ${ty + 8}, ${leftSlot ? 54 : 406} ${ty + 96}, ${lineEndX} ${shrinkageMarkup ? by - 20 : lineEndY}" fill="none" stroke="#9f1239" stroke-width="1.5" stroke-dasharray="3 2" />
           <rect x="${bx}" y="${by}" width="${pillW}" height="28" rx="8" fill="#881337" stroke="#fda4af" stroke-width="1.2" />
           <text x="${bx + pillW / 2}" y="${by + 17.5}" text-anchor="middle" font-size="9.4" font-weight="700" fill="#ffffff">${esc(shortBadge)}</text>
         </g>
@@ -947,8 +947,8 @@ window.LanApp = window.LanApp || {};
               <button type="button" class="quick-pill bm3d-snap ${activePreset === "chest" ? "active" : ""}" data-snap="chest">Port/Chest</button>
             </div>
             <div style="display:flex;gap:4px;align-items:center;">
-              <button type="button" class="btn btn-secondary bm3d-zoom" data-dir="in" style="min-height:26px;padding:2px 9px;font-size:0.78rem;" title="Zoom In">+</button>
-              <button type="button" class="btn btn-secondary bm3d-zoom" data-dir="out" style="min-height:26px;padding:2px 9px;font-size:0.78rem;" title="Zoom Out">-</button>
+              <button type="button" class="btn btn-secondary bm3d-zoom" data-dir="in" style="min-height:26px;padding:2px 9px;font-size:0.78rem;${use2dFallback ? "display:none;" : ""}" title="Zoom In">+</button>
+              <button type="button" class="btn btn-secondary bm3d-zoom" data-dir="out" style="min-height:26px;padding:2px 9px;font-size:0.78rem;${use2dFallback ? "display:none;" : ""}" title="Zoom Out">-</button>
               <button type="button" class="btn btn-secondary bm3d-toggle-2d" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">${use2dFallback ? "3D View" : "2D Tap"}</button>
             </div>
           </div>
@@ -996,7 +996,7 @@ window.LanApp = window.LanApp || {};
               ? `
             <div class="bm3d-sheet" id="bm3d-sheet">
               <div style="font-size:0.84rem;font-weight:700;color:var(--text-primary);" id="bm3d-picked-label">
-                Tap any zone on the 3D body to drop a symptom pin
+                Tap any zone on the ${use2dFallback ? "2D diagram" : "3D body"} to drop a symptom pin
               </div>
               <div class="bm3d-form hidden" id="bm3d-form-fields">
                 <label class="slider-row"><span>Intensity</span><input id="bm3d-sev" type="range" min="1" max="10" value="5" /><strong id="bm3d-sev-v">5</strong></label>
@@ -1030,7 +1030,7 @@ window.LanApp = window.LanApp || {};
             </div>
             ${
               effectiveLoc && effectiveLoc.lesion_summary
-                ? `<div style="font-size:0.74rem;font-weight:700;color:#be123c;background:#fff1f2;border:1px solid #fecdd3;border-radius:8px;padding:4px 8px;">
+                ? `<div data-bm3d-dup-site style="font-size:0.74rem;font-weight:700;color:#be123c;background:#fff1f2;border:1px solid #fecdd3;border-radius:8px;padding:4px 8px;">
                      Highlighted Site: ${esc(formatSubsiteName(effectiveLoc.cancer_subsite) || ORGAN_GROUP_TITLES[effectiveLoc.target_organ])} — ${esc(effectiveLoc.lesion_summary)}${effectiveLoc.source_report_title ? ` (${esc(effectiveLoc.source_report_title)})` : ""}
                    </div>`
                 : ""
@@ -1088,12 +1088,14 @@ window.LanApp = window.LanApp || {};
 
     function updateOrganCalloutOverlay() {
       const callout = container.querySelector(".bm3d-organ-callout");
+      const dupBox = container.querySelector("[data-bm3d-dup-site]");
       if (!callout) return;
       const canIsolate = Boolean(
         organOnlyMode &&
           effectiveLoc &&
           (use2dFallback ? ORGAN_GROUP_TITLES[effectiveLoc.target_organ] : atlasGroups.has(effectiveLoc.target_organ))
       );
+      if (dupBox) dupBox.style.display = canIsolate ? "none" : "";
       if (!canIsolate) {
         callout.classList.add("hidden");
         return;
@@ -1285,7 +1287,7 @@ window.LanApp = window.LanApp || {};
       if (!box) return;
       const list = visiblePins();
       if (!list.length) {
-        box.innerHTML = `<div class="ux-empty-teach"><strong>No anatomical pins recorded yet</strong><span>Rotate or tap any region on the 3D body to drop a pin — OncoCircle generates calm guidance for you and clinical notes for your oncologist.</span></div>`;
+        box.innerHTML = `<div class="ux-empty-teach"><strong>No anatomical pins recorded yet</strong><span>${use2dFallback ? "Tap any highlighted region on the 2D diagram" : "Rotate or tap any region on the 3D body"} to drop a pin — OncoCircle generates calm guidance for you and clinical notes for your oncologist.</span></div>`;
         return;
       }
       box.innerHTML = list
@@ -2033,6 +2035,11 @@ window.LanApp = window.LanApp || {};
       }
       use2dFallback = !use2dFallback;
       e.target.textContent = use2dFallback ? "3D View" : "2D Tap";
+      container.querySelectorAll(".bm3d-zoom").forEach((z) => (z.style.display = use2dFallback ? "none" : ""));
+      const pickedLbl = container.querySelector("#bm3d-picked-label");
+      if (pickedLbl && !selectedZone) {
+        pickedLbl.textContent = `Tap any zone on the ${use2dFallback ? "2D diagram" : "3D body"} to drop a symptom pin`;
+      }
       if (animId) cancelAnimationFrame(animId);
       if (controls) controls.dispose();
       if (renderer) renderer.dispose();
@@ -2123,7 +2130,7 @@ window.LanApp = window.LanApp || {};
         const noteEl = container.querySelector("#bm3d-note");
         if (noteEl) noteEl.value = "";
         const lbl = container.querySelector("#bm3d-picked-label");
-        if (lbl) lbl.textContent = "Tap any zone on the 3D body to drop a symptom pin";
+        if (lbl) lbl.textContent = `Tap any zone on the ${use2dFallback ? "2D diagram" : "3D body"} to drop a symptom pin`;
         const formFields = container.querySelector("#bm3d-form-fields");
         if (formFields) formFields.classList.add("hidden");
         syncPreviewPin();

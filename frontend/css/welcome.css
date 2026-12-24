@@ -77,13 +77,13 @@ body.footer-in-view .w-bg {
   position: absolute;
   right: calc(56 * var(--u));
   top: calc(108 * var(--u));
-  width: calc(370 * var(--u));
-  padding: calc(16 * var(--u));
+  width: calc(384 * var(--u));
+  padding: calc(18 * var(--u)) calc(20 * var(--u));
   border-radius: calc(20 * var(--u));
-  background: rgba(255, 255, 255, 0.56);
+  background: rgba(255, 255, 255, 0.72);
   backdrop-filter: blur(16px) saturate(150%);
   -webkit-backdrop-filter: blur(16px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.9);
   box-shadow: calc(var(--dx, 0) * -14px) calc(var(--dy, 0) * -12px + 14px) 34px rgba(15, 23, 42, 0.08);
   pointer-events: none;
   overflow: hidden;
@@ -512,10 +512,13 @@ body.footer-in-view .w-bg {
   border: 1px solid var(--line);
   background: var(--bg-surface-alt);
   backdrop-filter: blur(10px);
+  display: grid;
+  place-items: center;
   overflow: hidden;
 }
 
 .w-duo-card svg {
+  display: block;
   width: 100%;
   height: 100%;
 }
@@ -610,12 +613,12 @@ body.footer-in-view .w-bg {
 }
 
 .w-cta .w-sq {
-  width: calc(46 * var(--u));
-  height: calc(42 * var(--u));
-  border: 0;
+  width: calc(44 * var(--u));
+  height: calc(40 * var(--u));
+  border: 1px solid rgba(255, 255, 255, 0.34);
   border-radius: calc(10 * var(--u));
-  background: rgba(255, 255, 255, 0.24);
-  color: var(--cream-ink);
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 [data-theme="dark"] .w-cta .w-sq {
@@ -658,13 +661,13 @@ body.footer-in-view .w-bg {
 
 .w-drawer-layer {
   position: absolute;
-  top: 24px;
-  bottom: 24px;
-  left: 6px;
-  right: 26px;
+  top: 14px;
+  bottom: 14px;
+  left: 10px;
+  right: 24px;
   border-radius: 24px;
-  background: linear-gradient(155deg, rgba(13, 148, 136, 0.26), rgba(56, 189, 248, 0.22));
-  border: 1px solid rgba(13, 148, 136, 0.3);
+  background: linear-gradient(155deg, rgba(13, 148, 136, 0.22), rgba(56, 189, 248, 0.18));
+  border: 1px solid rgba(13, 148, 136, 0.26);
   transform: translate3d(108%, 0, 0) scale(0.98);
   transition: transform 340ms var(--w-ease);
   pointer-events: none;
@@ -771,6 +774,8 @@ body.footer-in-view .w-bg {
 }
 
 .w-drawer-actions {
+  margin-top: auto;
+  padding-top: 10px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -913,9 +918,9 @@ body.footer-in-view .w-bg {
   .w-head {
     left: 20px;
     right: 20px;
-    top: 12svh;
+    top: 84px;
     bottom: auto;
-    font-size: clamp(32px, 8.8vw, 48px);
+    font-size: clamp(32px, 8.6vw, 44px);
     line-height: 1.06;
   }
 
@@ -930,11 +935,11 @@ body.footer-in-view .w-bg {
 
   .w-inline-card {
     left: 20px;
-    top: auto;
-    bottom: 312px;
+    top: 214px;
+    bottom: auto;
     width: calc(100vw - 40px);
     max-width: 340px;
-    height: 64px;
+    height: 62px;
   }
 
   .w-inline-card .w-thumb {
@@ -955,39 +960,44 @@ body.footer-in-view .w-bg {
   .w-rule {
     left: 20px;
     right: 20px;
-    bottom: 290px;
+    top: 298px;
+    bottom: auto;
   }
 
   .w-copy {
     left: 20px;
     right: 20px;
     width: auto;
-    bottom: 204px;
-    font-size: 14.5px;
+    top: 318px;
+    bottom: auto;
+    font-size: 14px;
+    line-height: 1.48;
   }
 
   .w-cta {
     left: 20px;
     right: auto;
-    bottom: 138px;
-    height: 46px;
-    font-size: 14.5px;
-    gap: 16px;
-    padding-left: 18px;
+    top: 392px;
+    bottom: auto;
+    height: 44px;
+    font-size: 14px;
+    gap: 14px;
+    padding-left: 16px;
     border-radius: 12px;
   }
 
   .w-cta .w-sq {
-    width: 38px;
-    height: 36px;
+    width: 36px;
+    height: 34px;
   }
 
   .w-duo-card {
     left: auto;
     right: 20px;
-    bottom: 22px;
-    width: 86px;
-    height: 86px;
+    top: 470px;
+    bottom: auto;
+    width: 74px;
+    height: 74px;
     border-radius: 10px;
   }
 
@@ -996,7 +1006,8 @@ body.footer-in-view .w-bg {
   }
 
   .w-stat {
-    bottom: 22px;
+    top: 470px;
+    bottom: auto;
     width: 118px;
   }
 
@@ -1098,6 +1109,12 @@ body.footer-in-view .w-curve-edge {
   transform: translateX(-50%) translateY(2px);
 }
 
+body.footer-in-view .w-scroll-cue {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(8px);
+}
+
 #welcome-primary-cta {
   transition: transform 340ms var(--w-ease), opacity 340ms ease, box-shadow 220ms ease;
 }
@@ -1111,7 +1128,7 @@ body.footer-in-view #welcome-primary-cta {
   position: sticky;
   bottom: 0;
   z-index: 1;
-  padding-top: 76px;
+  padding-top: 32px;
   background: linear-gradient(180deg, #f1f6f6 0%, #e4f1ef 100%);
   overflow: hidden;
 }
@@ -1123,23 +1140,22 @@ body.footer-in-view #welcome-primary-cta {
   }
 }
 
-/* Huge emblem sits half behind the frosted glass footer and blurs cleanly where covered */
 .w-footer-watermark {
   position: relative;
   z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  margin-bottom: -44px;
-  color: rgba(13, 148, 136, 0.24);
+  gap: 14px;
+  margin-bottom: 12px;
+  color: rgba(13, 148, 136, 0.28);
   user-select: none;
   pointer-events: none;
 }
 
 .w-footer-watermark svg {
-  width: clamp(54px, 7vw, 84px);
-  height: clamp(54px, 7vw, 84px);
+  width: clamp(38px, 4.6vw, 56px);
+  height: clamp(38px, 4.6vw, 56px);
   flex-shrink: 0;
   animation: wEmblemOrbit 36s linear infinite;
 }
@@ -1147,9 +1163,9 @@ body.footer-in-view #welcome-primary-cta {
 .w-footer-watermark span {
   font-family: "Inter Tight", "Inter", system-ui, sans-serif;
   font-weight: 700;
-  font-size: clamp(44px, 7.2vw, 96px);
+  font-size: clamp(32px, 4.8vw, 62px);
   letter-spacing: -0.04em;
-  line-height: 0.95;
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -1224,18 +1240,18 @@ body.footer-in-view .w-footer-glass {
 .w-footer-portals {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .w-footer-portals a {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.85);
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.9);
   border: 1px solid var(--border);
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 600;
   color: var(--text-primary);
   transition: border-color 160ms ease, transform 160ms var(--w-ease), color 160ms ease;
@@ -1298,10 +1314,10 @@ body.footer-in-view .w-footer-glass {
   }
   .w-footer {
     position: relative;
-    padding-top: 54px;
+    padding-top: 28px;
   }
   .w-footer-watermark {
-    margin-bottom: -24px;
+    margin-bottom: 10px;
   }
 }
 

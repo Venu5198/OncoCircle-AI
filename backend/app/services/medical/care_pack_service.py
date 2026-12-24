@@ -158,14 +158,34 @@ class CarePackService:
         open_alerts = await TriageAlert.find(
             TriageAlert.care_circle_id == circle.id,
             TriageAlert.status != "resolved",
-        ).sort("-created_at").limit(4).to_list()
+        ).sort("-created_at").limit(12).to_list()
         recent_orders = await ClinicalOrder.find(
             ClinicalOrder.care_circle_id == circle.id,
             ClinicalOrder.status != "cancelled",
-        ).sort("-created_at").limit(4).to_list()
+        ).sort("-created_at").limit(12).to_list()
 
-        extra_notes = [f"Active Alert [{a.severity.upper()}]: {a.title}" for a in open_alerts]
-        extra_notes.extend([f"Clinical Order: {o.title}" for o in recent_orders])
+        seen_alerts = set()
+        extra_notes = []
+        for a in open_alerts:
+            key = ((a.severity or "").lower(), (a.title or "").strip().lower())
+            if key in seen_alerts:
+                continue
+            seen_alerts.add(key)
+            extra_notes.append(f"Active Alert [{a.severity.upper()}]: {a.title}")
+            if len(extra_notes) >= 4:
+                break
+
+        seen_orders = set()
+        order_notes = []
+        for o in recent_orders:
+            key = (o.title or "").strip().lower()
+            if key in seen_orders:
+                continue
+            seen_orders.add(key)
+            order_notes.append(f"Clinical Order: {o.title}")
+            if len(order_notes) >= 4:
+                break
+        extra_notes.extend(order_notes)
         precaution = (
             "ONCOLOGY EMERGENCY NOTE: Evaluate promptly for febrile neutropenia if temperature >= 38.0°C (100.4°F)."
             + (" | " + " ; ".join(extra_notes[:4]) if extra_notes else "")

@@ -967,6 +967,7 @@ window.LanApp = window.LanApp || {};
 
   function closeSidePanel() {
     document.getElementById("side-panel").classList.add("hidden");
+    document.getElementById("agent-btn")?.classList.remove("ai-open");
   }
 
   function openSearchPanel(scopeConversationId = null) {

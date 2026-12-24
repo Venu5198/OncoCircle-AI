@@ -212,14 +212,14 @@ window.LanApp = window.LanApp || {};
         <!-- Column 1: Sticky Urgency Patient Roster (Slide-Over Drawer on 768-1199px Tablet/Mobile) -->
         <aside id="clin-roster-col" class="clin-col clin-roster-col" aria-label="Patient urgency roster">
           <div class="hud-card" style="padding:12px 13px;">
-            <div class="hud-card-header" style="margin-bottom:4px;">
-              <div>
+            <div class="hud-card-header" style="margin-bottom:4px;flex-wrap:nowrap;">
+              <div style="min-width:0;">
                 <h3 class="hud-card-title">Urgency Roster</h3>
                 <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">
                   ${redTotal} RED · ${amberTotal} AMBER · ${pendingTotal} labs
                 </div>
               </div>
-              <div style="display:flex;gap:4px;align-items:center;">
+              <div style="display:flex;gap:4px;align-items:center;flex-shrink:0;">
                 <button type="button" id="clin-refresh-btn" class="btn btn-secondary" style="min-height:26px;padding:2px 9px;font-size:0.72rem;">Refresh</button>
                 <button type="button" id="clin-roster-close" class="icon-btn clin-drawer-only" aria-label="Close roster drawer" style="width:30px;height:30px;">✕</button>
               </div>
@@ -351,7 +351,7 @@ window.LanApp = window.LanApp || {};
             </div>
             ${
               d.open_alerts.length
-                ? `<div class="alerts-list" style="max-height:240px;overflow-y:auto;">
+                ? `<div class="alerts-list">
                     ${d.open_alerts
                       .map(
                         (a) => `
@@ -446,10 +446,10 @@ window.LanApp = window.LanApp || {};
               <div id="clin-soap-verify-banner" class="hidden" style="font-size:0.73rem;padding:5px 8px;border-radius:8px;background:#fef3c7;color:#92400e;font-weight:600;"></div>
               <form id="clin-soap-form" style="display:flex;flex-direction:column;gap:7px;">
                 <div class="clin-soap-grid">
-                  <label>S · Subjective <textarea id="soap-s" class="input" maxlength="4000" placeholder="Patient-reported symptoms..."></textarea></label>
-                  <label>O · Objective <textarea id="soap-o" class="input" maxlength="4000" placeholder="Vitals, labs, cycle day..."></textarea></label>
-                  <label>A · Assessment <textarea id="soap-a" class="input" maxlength="4000" placeholder="Clinical impression / toxicity..."></textarea></label>
-                  <label>P · Plan <textarea id="soap-p" class="input" maxlength="4000" placeholder="Next steps & monitoring..."></textarea></label>
+                  <label>S · Subjective <textarea id="soap-s" class="input craft-focus-limit" maxlength="4000" placeholder="Patient-reported symptoms..."></textarea></label>
+                  <label>O · Objective <textarea id="soap-o" class="input craft-focus-limit" maxlength="4000" placeholder="Vitals, labs, cycle day..."></textarea></label>
+                  <label>A · Assessment <textarea id="soap-a" class="input craft-focus-limit" maxlength="4000" placeholder="Clinical impression / toxicity..."></textarea></label>
+                  <label>P · Plan <textarea id="soap-p" class="input craft-focus-limit" maxlength="4000" placeholder="Next steps & monitoring..."></textarea></label>
                 </div>
                 <button type="submit" class="btn btn-primary" style="min-height:34px;">Save Private SOAP Note</button>
               </form>
@@ -592,7 +592,7 @@ window.LanApp = window.LanApp || {};
               <form id="clin-dose-form" class="clin-dose-grid">
                 <input id="cd-drug" class="input" required placeholder="Drug name" />
                 <input id="cd-amt" class="input" type="number" step="0.1" min="0.1" required placeholder="mg/m²" />
-                <input id="cd-cyc" class="input" type="number" min="1" value="${p.cycle_day ? 1 : 1}" placeholder="Cyc#" />
+                <input id="cd-cyc" class="input" type="number" min="1" placeholder="Cycle #" />
                 <button type="submit" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.76rem;">+ Log Dose</button>
               </form>
             </div>

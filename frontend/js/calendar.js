@@ -520,6 +520,35 @@ window.LanApp = window.LanApp || {};
         day: "numeric",
       });
 
+      const upcomingFallback = (() => {
+        if (selItems.length) return "";
+        const upcoming = [];
+        for (const [dKey, evs] of Array.from(eventsByDate.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+          if (dKey === st.selectedDate || !evs.length) continue;
+          for (const ev of evs) {
+            upcoming.push({ dKey, ev });
+            if (upcoming.length >= 4) break;
+          }
+          if (upcoming.length >= 4) break;
+        }
+        const emptyHead = `<div class="ux-empty-teach"><strong>${isFamily ? "No support tasks on this date" : `Open day · ${esc(selPretty)}`}</strong><span>${isFamily ? "Pick an upcoming task below or click + Offer Support." : `Click <strong>+ Slot on Day</strong> above to check doctor slots on ${esc(selPretty)}.`}</span></div>`;
+        if (!upcoming.length) return emptyHead;
+        return `${emptyHead}
+          <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-top:4px;">Upcoming on Calendar</div>
+          ${upcoming
+            .map(
+              ({ dKey, ev }) => `
+            <button type="button" class="med-row cal-jump-day" data-jump-date="${esc(dKey)}" style="text-align:left;cursor:pointer;width:100%;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <strong style="font-size:0.8rem;">${esc(ev.title)}</strong>
+                <span class="role-pill" style="flex-shrink:0;">${esc(dKey)}</span>
+              </div>
+              <span style="font-size:0.73rem;color:var(--text-muted);">${esc((ev.kind || "event").replace(/_/g, " "))} · Click date to view</span>
+            </button>`
+            )
+            .join("")}`;
+      })();
+
       const agendaHtml = selItems.length
         ? selItems
             .map((it) => {
@@ -622,7 +651,7 @@ window.LanApp = window.LanApp || {};
               `;
             })
             .join("")
-        : `<div class="ux-empty-teach"><strong>${isFamily ? "No support tasks on this date" : `Open day · ${esc(selPretty)}`}</strong><span>${isFamily ? "Click + Offer Support above or pick another highlighted date to claim a ride or meal." : `Click <strong>+ Slot on Day</strong> above to view open doctor hours on ${esc(selPretty)}.`}</span></div>`;
+        : upcomingFallback;
 
       container.innerHTML = `
         <div class="cal-toolbar">
@@ -756,6 +785,15 @@ window.LanApp = window.LanApp || {};
           if (item) requestFamilyRide(circleId, item, () => loadAndDraw());
         });
       });
+      container.querySelectorAll(".cal-jump-day").forEach((b) => {
+        b.addEventListener("click", () => {
+          if (b.dataset.jumpDate) {
+            st.selectedDate = b.dataset.jumpDate;
+            render();
+          }
+        });
+      });
+
       container.querySelectorAll(".cal-resched-btn").forEach((b) => {
         b.addEventListener("click", () => {
           if (ns.ops?.openRescheduleModal) {
@@ -855,7 +893,7 @@ window.LanApp = window.LanApp || {};
         </div>
         ${
           rows.length
-            ? `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;">
+            ? `<div class="cal-sched-grid">
                 ${rows
                   .map((r) => {
                     const dt = new Date(r.scheduled_at);
