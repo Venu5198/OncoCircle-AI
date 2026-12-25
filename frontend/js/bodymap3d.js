@@ -3,7 +3,7 @@ window.LanApp = window.LanApp || {};
 
 (function (ns) {
   const MODEL_URL = "/static/models/human_body.glb";
-  const ATLAS_URL = "/static/models/anatomy_atlas.glb";
+  const ATLAS_URL = "/static/models/anatomy_atlas.glb?v=20261225_75";
   const THREE_SCRIPT_URL = "/js/vendor/three-bundle.min.js?v=20261216_30";
   let threeLoadPromise = null;
 
@@ -1127,7 +1127,7 @@ window.LanApp = window.LanApp || {};
       box.getCenter(c);
       box.getSize(sz);
       const radius = Math.max(0.11, sz.length() * 0.5);
-      const dist = Math.max(0.46, Math.min(2.4, radius * 3.1));
+      const dist = Math.max(0.42, Math.min(2.2, radius * 2.55));
       const offset = new T.Vector3(0.06, 0.12, 1.0).normalize().multiplyScalar(dist);
       camGoal = { pos: c.clone().add(offset), target: c };
     }
@@ -1709,12 +1709,13 @@ window.LanApp = window.LanApp || {};
                     color: isHitSubsite ? 0xf43f5e : baseCol,
                     emissive: isHitSubsite ? 0xe11d48 : 0x000000,
                     emissiveIntensity: isHitSubsite ? 0.36 : 0.0,
-                    roughness: isHitSubsite ? 0.34 : 0.42,
+                    roughness: isHitSubsite ? 0.32 : 0.40,
                     metalness: subName === "chest_port" ? 0.25 : 0.03,
                     flatShading: false,
-                    transparent: true,
-                    opacity: isHitSubsite ? 0.90 : targetSubsite ? 0.68 : 0.86,
+                    transparent: isHitSubsite,
+                    opacity: isHitSubsite ? 0.96 : 1.0,
                     depthWrite: true,
+                    side: subName.includes("breast") ? (T.DoubleSide || 2) : (T.FrontSide || 0),
                   };
                   if (T.MeshPhysicalMaterial) {
                     matOpts.clearcoat = isHitSubsite ? 0.36 : 0.25;

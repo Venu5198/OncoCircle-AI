@@ -146,25 +146,22 @@ def _ensure_detail_range(
     roughness: float = 0.44,
     metallic: float = 0.03,
 ) -> trimesh.Trimesh:
-    """Keep real non-primitive organ geometry strictly > 3,000 triangles and decimate oversized scans."""
+    """Keep real non-primitive organ geometry strictly > 3,000 triangles without boundary artifacts."""
     m = mesh.copy()
-    m.merge_vertices()
     m.update_faces(m.nondegenerate_faces())
     m.update_faces(m.unique_faces())
     if len(m.faces) < min_tris:
-        m = m.subdivide_loop(iterations=1)
-        m.merge_vertices()
+        m = m.subdivide()
+        m.update_faces(m.nondegenerate_faces())
     if len(m.faces) > target_tris:
-        m = m.simplify_quadric_decimation(face_count=target_tris)
-    if len(m.faces) < min_tris:
-        # Fallback if decimation slightly undershot
-        m = mesh.copy()
-        m.merge_vertices()
-        if len(m.faces) < min_tris:
-            m = m.subdivide_loop(iterations=1)
-        if len(m.faces) > target_tris + 600:
-            m = m.simplify_quadric_decimation(face_count=target_tris + 300)
+        dec = m.simplify_quadric_decimation(face_count=target_tris)
+        # Guard against degenerate bounding explosion from open-edge simplification
+        orig_span = float(np.linalg.norm(m.extents))
+        dec_span = float(np.linalg.norm(dec.extents))
+        if len(dec.faces) >= min_tris and dec_span <= orig_span * 1.08:
+            m = dec
 
+    m.merge_vertices()
     _ = m.vertex_normals
     mat = trimesh.visual.material.PBRMaterial(
         baseColorFactor=[rgba[0] / 255.0, rgba[1] / 255.0, rgba[2] / 255.0, rgba[3] / 255.0],
@@ -201,11 +198,11 @@ def _replicate_lymph_nodes_along_anchors(
 def build_atlas() -> trimesh.Scene:
     hra = FemaleAtlasLoader()
 
-    # Shared lymph node anatomical mesh (Yao_capsule_of_lymph_node + Yao_follicles combined for realistic cortex/capsule contours)
+    # Shared lymph node anatomical mesh (Yao_capsule_of_lymph_node) cleanly kept at ~600 tris per node
     real_lymph_node = _ensure_detail_range(
-        trimesh.util.concatenate([hra.get_part("Yao_capsule_of_lymph_node"), hra.get_part("Yao_follicles")]),
-        min_tris=1200,
-        target_tris=1200,
+        hra.get_part("Yao_capsule_of_lymph_node"),
+        min_tris=520,
+        target_tris=650,
     )
 
     scene = trimesh.Scene()
@@ -220,29 +217,42 @@ def build_atlas() -> trimesh.Scene:
             scene.add_geometry(mesh, node_name=sub_name, geom_name=sub_name, parent_node_name=organ_key)
 
     # =========================================================================
-    # 1. LUNGS & AIRWAYS (`lungs`) — 100% BodyParts3D FMA Lung Lobes + Trachea/Bronchi
+    # 1. LUNGS & AIRWAYS (`lungs`) — High-Detail OrganUI Segmented Bronchopulmonary Lobes + Ringed Trachea/Bronchi
     # =========================================================================
     print("Assembling 1/8: lungs ...")
-    pink_lung = (217, 138, 156, 240)
-    airway_col = (203, 213, 225, 240)
-    rul = _ensure_detail_range(_load_bp3d_stl("FMA7333"), target_tris=4800, rgba=pink_lung)
-    rml = _ensure_detail_range(_load_bp3d_stl("FMA7383"), target_tris=4200, rgba=(214, 132, 150, 240))
-    rll = _ensure_detail_range(_load_bp3d_stl("FMA7337"), target_tris=5200, rgba=(210, 128, 146, 240))
-    lul = _ensure_detail_range(_load_bp3d_stl("FMA7370"), target_tris=4800, rgba=pink_lung)
-    lll = _ensure_detail_range(_load_bp3d_stl("FMA7371"), target_tris=5000, rgba=(210, 128, 146, 240))
-    trach_bronch = _ensure_detail_range(
-        trimesh.util.concatenate([_load_bp3d_stl("FMA7394"), _load_bp3d_stl("FMA7409")]),
-        target_tris=5600,
-        rgba=airway_col,
-        roughness=0.52,
+    pink_lung = (219, 142, 160, 255)
+    airway_col = (205, 216, 228, 255)
+    bp_lungs_ref = trimesh.util.concatenate([
+        _load_bp3d_stl("FMA7333"),
+        _load_bp3d_stl("FMA7383"),
+        _load_bp3d_stl("FMA7337"),
+        _load_bp3d_stl("FMA7370"),
+        _load_bp3d_stl("FMA7371"),
+        _load_bp3d_stl("FMA7394"),
+    ])
+    lungs_glb = _load_organ_glb("lungs")
+    raw_rul = trimesh.util.concatenate([lungs_glb["FMA7338"], lungs_glb["FMA7339"], lungs_glb["FMA7359"]])
+    raw_rml = trimesh.util.concatenate([lungs_glb["FMA7360"], lungs_glb["FMA7361"]])
+    raw_rll = trimesh.util.concatenate([lungs_glb["FMA7362"], lungs_glb["FMA7363"], lungs_glb["FMA7364"], lungs_glb["FMA7366"]])
+    raw_lul = trimesh.util.concatenate([lungs_glb["FMA7372"], lungs_glb["FMA7373"], lungs_glb["FMA7374"], lungs_glb["FMA7375"], lungs_glb["FMA7376"]])
+    raw_lll = trimesh.util.concatenate([lungs_glb["FMA7378"], lungs_glb["FMA7379"], lungs_glb["FMA7380"]])
+    raw_trach = lungs_glb["FMA7394"]
+    raw_bronchi = trimesh.util.concatenate([
+        lungs_glb["FMA26661"].simplify_quadric_decimation(face_count=3200),
+        lungs_glb["FMA26662"].simplify_quadric_decimation(face_count=3200),
+    ])
+    raw_airway = trimesh.util.concatenate([raw_trach, raw_bronchi])
+    fit_rul, fit_rml, fit_rll, fit_lul, fit_lll, fit_air = _fit_to_target_box(
+        [raw_rul, raw_rml, raw_rll, raw_lul, raw_lll, raw_airway],
+        bp_lungs_ref.bounds,
     )
     add_organ("lungs", {
-        "right_upper_lobe": rul,
-        "right_middle_lobe": rml,
-        "right_lower_lobe": rll,
-        "left_upper_lobe": lul,
-        "left_lower_lobe": lll,
-        "trachea_bronchi": trach_bronch,
+        "right_upper_lobe": _ensure_detail_range(fit_rul, target_tris=8500, rgba=pink_lung, roughness=0.40),
+        "right_middle_lobe": _ensure_detail_range(fit_rml, target_tris=7000, rgba=(214, 136, 154, 255), roughness=0.40),
+        "right_lower_lobe": _ensure_detail_range(fit_rll, target_tris=9500, rgba=(210, 132, 150, 255), roughness=0.40),
+        "left_upper_lobe": _ensure_detail_range(fit_lul, target_tris=8800, rgba=pink_lung, roughness=0.40),
+        "left_lower_lobe": _ensure_detail_range(fit_lll, target_tris=8800, rgba=(210, 132, 150, 255), roughness=0.40),
+        "trachea_bronchi": _ensure_detail_range(fit_air, target_tris=12000, rgba=airway_col, roughness=0.46),
     })
 
     # =========================================================================
@@ -259,41 +269,42 @@ def build_atlas() -> trimesh.Scene:
     liv_center = fitted_liv.centroid
     falc_origin = np.array([-0.006, liv_center[1], liv_center[2]])
     left_hep, right_hep = _slice_plane_both(fitted_liv, falc_origin, [0.96, -0.22, -0.14])
-    mahogany_liver = (158, 71, 71, 245)
-    biliary_green = (78, 148, 88, 245)
+    mahogany_liver = (158, 71, 71, 255)
+    biliary_green = (78, 148, 88, 255)
     add_organ("liver", {
-        "right_hepatic_lobe": _ensure_detail_range(right_hep, target_tris=5400, rgba=mahogany_liver, roughness=0.38),
-        "left_hepatic_lobe": _ensure_detail_range(left_hep, target_tris=4600, rgba=(166, 78, 76, 245), roughness=0.38),
+        "right_hepatic_lobe": _ensure_detail_range(right_hep, target_tris=7600, rgba=mahogany_liver, roughness=0.36),
+        "left_hepatic_lobe": _ensure_detail_range(left_hep, target_tris=6000, rgba=(166, 78, 76, 255), roughness=0.36),
         "gallbladder_biliary": _ensure_detail_range(
             trimesh.util.concatenate([bp_gb_ref, fitted_bil]),
-            target_tris=4400,
+            target_tris=4800,
             rgba=biliary_green,
             roughness=0.40,
         ),
     })
 
     # =========================================================================
-    # 3. STOMACH & PANCREAS (`gi_upper`) — BodyParts3D Stomach FMA7148 + Pancreas FMA7198nsn
+    # 3. STOMACH & PANCREAS (`gi_upper`) — OrganUI Smooth Stomach + Pancreas FMA7198nsn
     # =========================================================================
     print("Assembling 3/8: gi_upper ...")
-    stomach_raw = _load_bp3d_stl("FMA7148")
-    sto_bounds = stomach_raw.bounds
+    bp_stomach_ref = _load_bp3d_stl("FMA7148")
+    sto_glb = _load_organ_glb("stomach")
+    [stomach_fit] = _fit_to_target_box([sto_glb["stomach"]], bp_stomach_ref.bounds)
+    sto_bounds = stomach_fit.bounds
     sto_origin = (sto_bounds[0] + sto_bounds[1]) * 0.5 + np.array([-0.008, -0.014, 0.0])
     # Angular incisure oblique split: superior/left (fundus+body) vs inferior/right (antrum+pylorus)
-    sto_fundus, sto_antrum = _slice_plane_both(stomach_raw, sto_origin, [-0.52, 0.85, 0.05])
+    sto_fundus, sto_antrum = _slice_plane_both(stomach_fit, sto_origin, [-0.52, 0.85, 0.05])
     pancreas_raw = _load_bp3d_stl("FMA7198nsn")
     pan_glb = _load_organ_glb("pancreas")
     fitted_pan, fitted_pduct = _fit_to_target_box([pan_glb["pancreas"], pan_glb["pancreatic-duct"]], pancreas_raw.bounds)
-    pan_combined = trimesh.util.concatenate([pancreas_raw, fitted_pduct])
-    pan_origin = np.array([-0.012, pan_combined.centroid[1], pan_combined.centroid[2]])
-    pan_body_tail, pan_head = _slice_plane_both(pan_combined, pan_origin, [0.95, 0.30, 0.0])
-    mucosal_coral = (212, 132, 124, 240)
-    pancreas_amber = (222, 182, 114, 240)
+    pan_origin = np.array([-0.012, fitted_pan.centroid[1], fitted_pan.centroid[2]])
+    pan_body_tail, pan_head = _slice_plane_both(trimesh.util.concatenate([fitted_pan, fitted_pduct]), pan_origin, [0.95, 0.30, 0.0])
+    mucosal_coral = (212, 132, 124, 255)
+    pancreas_amber = (222, 182, 114, 255)
     add_organ("gi_upper", {
-        "stomach_fundus_body": _ensure_detail_range(sto_fundus, target_tris=4600, rgba=mucosal_coral),
-        "stomach_antrum": _ensure_detail_range(sto_antrum, target_tris=4000, rgba=(206, 126, 118, 240)),
-        "pancreas_head": _ensure_detail_range(pan_head, target_tris=4000, rgba=pancreas_amber),
-        "pancreas_body_tail": _ensure_detail_range(pan_body_tail, target_tris=4600, rgba=pancreas_amber),
+        "stomach_fundus_body": _ensure_detail_range(sto_fundus, target_tris=5600, rgba=mucosal_coral),
+        "stomach_antrum": _ensure_detail_range(sto_antrum, target_tris=4800, rgba=(206, 126, 118, 255)),
+        "pancreas_head": _ensure_detail_range(pan_head, target_tris=4600, rgba=pancreas_amber),
+        "pancreas_body_tail": _ensure_detail_range(pan_body_tail, target_tris=5200, rgba=pancreas_amber),
     })
 
     # =========================================================================
@@ -309,21 +320,24 @@ def build_atlas() -> trimesh.Scene:
     desc_bounds = desc_sig_col.bounds
     sig_cut_y = float(desc_bounds[0][1] + (desc_bounds[1][1] - desc_bounds[0][1]) * 0.36)
     desc_col, sig_col = _slice_plane_both(desc_sig_col, [desc_sig_col.centroid[0], sig_cut_y, desc_sig_col.centroid[2]], [0.0, 1.0, 0.0])
-    colon_coral = (204, 146, 132, 240)
+    colon_coral = (204, 146, 132, 255)
     add_organ("colon", {
-        "ascending_colon": _ensure_detail_range(asc_col, target_tris=4200, rgba=colon_coral),
-        "transverse_colon": _ensure_detail_range(trans_col, target_tris=4400, rgba=colon_coral),
-        "descending_colon": _ensure_detail_range(desc_col, target_tris=4400, rgba=colon_coral),
-        "sigmoid_colon": _ensure_detail_range(sig_col, target_tris=4000, rgba=(198, 138, 126, 240)),
-        "rectum": _ensure_detail_range(bp_rectum, target_tris=4200, rgba=(190, 128, 118, 240)),
+        "ascending_colon": _ensure_detail_range(asc_col, target_tris=5200, rgba=colon_coral),
+        "transverse_colon": _ensure_detail_range(trans_col, target_tris=5400, rgba=colon_coral),
+        "descending_colon": _ensure_detail_range(desc_col, target_tris=5200, rgba=colon_coral),
+        "sigmoid_colon": _ensure_detail_range(sig_col, target_tris=4600, rgba=(198, 138, 126, 255)),
+        "rectum": _ensure_detail_range(bp_rectum, target_tris=4400, rgba=(190, 128, 118, 255)),
     })
 
     # =========================================================================
-    # 5. KIDNEYS & PELVIC GU (`pelvic_gu`) — BodyParts3D Kidneys/Bladder/Prostate + HRA Uterus/Ovaries
+    # 5. KIDNEYS & PELVIC GU (`pelvic_gu`) — OrganUI Kidneys/Ureters + BodyParts3D Bladder/Prostate + HRA Uterus/Ovaries
     # =========================================================================
     print("Assembling 5/8: pelvic_gu ...")
-    kid_l = _load_bp3d_stl("FMA7205")
-    kid_r = _load_bp3d_stl("FMA7204")
+    bp_kid_l = _load_bp3d_stl("FMA7205")
+    bp_kid_r = _load_bp3d_stl("FMA7204")
+    kid_glb = _load_organ_glb("kidneys")
+    [kid_l] = _fit_to_target_box([trimesh.util.concatenate([kid_glb["left-kidney"], kid_glb["left-ureter"]])], bp_kid_l.bounds)
+    [kid_r] = _fit_to_target_box([trimesh.util.concatenate([kid_glb["right-kidney"], kid_glb["right-ureter"]])], bp_kid_r.bounds)
     blad = _load_bp3d_stl("FMA15900")
     pros = _load_bp3d_stl("FMA9600")
     ut_parts = [
@@ -346,8 +360,8 @@ def build_atlas() -> trimesh.Scene:
     ])
     [ut_fitted] = _fit_to_target_box([ut_raw], ut_target)
     add_organ("pelvic_gu", {
-        "kidney_left": _ensure_detail_range(kid_l, target_tris=4400, rgba=(162, 74, 74, 242), roughness=0.38),
-        "kidney_right": _ensure_detail_range(kid_r, target_tris=4400, rgba=(162, 74, 74, 242), roughness=0.38),
+        "kidney_left": _ensure_detail_range(kid_l, target_tris=4800, rgba=(162, 74, 74, 255), roughness=0.38),
+        "kidney_right": _ensure_detail_range(kid_r, target_tris=4800, rgba=(162, 74, 74, 255), roughness=0.38),
         "bladder": _ensure_detail_range(blad, target_tris=4016, rgba=(216, 166, 126, 240)),
         "prostate": _ensure_detail_range(pros, target_tris=4200, rgba=(192, 128, 142, 240)),
         "uterus_ovaries": _ensure_detail_range(ut_fitted, target_tris=5200, rgba=(208, 134, 150, 240)),
@@ -413,17 +427,39 @@ def build_atlas() -> trimesh.Scene:
         "brain_occipital": _ensure_detail_range(_align_brain(br_occipital), target_tris=4200, rgba=(212, 170, 164, 240), roughness=0.46),
         "cerebellum": _ensure_detail_range(_align_brain(br_cereb), target_tris=5200, rgba=(202, 158, 152, 242), roughness=0.48),
         "thyroid": _ensure_detail_range(thy_fitted, target_tris=4400, rgba=(196, 118, 126, 242)),
-        "cervical_lymph_nodes": _ensure_detail_range(cerv_nodes, target_tris=4200, rgba=node_teal),
+        "cervical_lymph_nodes": _ensure_detail_range(cerv_nodes, target_tris=5200, rgba=node_teal),
     })
 
     # =========================================================================
-    # 7. BREAST & AXILLA (`breast`) — Real HRA Female Mammary Lobes + BP3D SVC/Subclavian Vein + Axillary Lymph Nodes
+    # 7. BREAST & AXILLA (`breast`) — Real HRA Female Chest Breast Envelope + Areola + Mammary Lobes + Port + Nodes
     # =========================================================================
     print("Assembling 7/8: breast ...")
     pec_l = _load_bp3d_stl("FMA79980")
     pec_r = _load_bp3d_stl("FMA79979")
-    mamm_l = trimesh.util.concatenate([hra.get_part("VH_F_mammary_lobes_L"), hra.get_part("VH_F_suspensory_ligaments_L")])
-    mamm_r = trimesh.util.concatenate([hra.get_part("VH_F_mammary_lobes_R"), hra.get_part("VH_F_suspensory_ligaments_R")])
+    skin_fem = hra.get_part("VH_F_skin")
+
+    def _clean_box_slice(mesh: trimesh.Trimesh, x0: float, x1: float, y0: float, y1: float, z0: float) -> trimesh.Trimesh:
+        m = trimesh.intersections.slice_mesh_plane(mesh, [1, 0, 0], [x0, 0, 0], cap=False)
+        m = trimesh.intersections.slice_mesh_plane(m, [-1, 0, 0], [x1, 0, 0], cap=False)
+        m = trimesh.intersections.slice_mesh_plane(m, [0, 1, 0], [0, y0, 0], cap=False)
+        m = trimesh.intersections.slice_mesh_plane(m, [0, -1, 0], [0, y1, 0], cap=False)
+        m = trimesh.intersections.slice_mesh_plane(m, [0, 0, 1], [0, 0, z0], cap=False)
+        return m
+
+    breast_env_l = _clean_box_slice(skin_fem, 0.022, 0.165, 1.122, 1.288, 0.014)
+    breast_env_r = _clean_box_slice(skin_fem, -0.165, -0.022, 1.122, 1.288, 0.014)
+
+    # Keep contiguous external sculpted breast parenchyma + areola + nipple without raw edge-decimation artifacts
+    mamm_l = trimesh.util.concatenate([
+        breast_env_l,
+        hra.get_part("VH_F_areola_L"),
+        hra.get_part("VH_F_nipple_L"),
+    ])
+    mamm_r = trimesh.util.concatenate([
+        breast_env_r,
+        hra.get_part("VH_F_areola_R"),
+        hra.get_part("VH_F_nipple_R"),
+    ])
 
     pl_b = pec_l.bounds
     pr_b = pec_r.bounds
@@ -462,21 +498,23 @@ def build_atlas() -> trimesh.Scene:
         _load_bp3d_stl("FMA4755"),
         _load_bp3d_stl("FMA4720"),
     ])
-    breast_rose = (226, 174, 170, 232)
+    breast_rose = (226, 174, 170, 255)
     add_organ("breast", {
-        "left_breast_uoq": _ensure_detail_range(l_uoq, target_tris=4600, rgba=breast_rose),
-        "left_breast_inner": _ensure_detail_range(l_inner, target_tris=4200, rgba=breast_rose),
-        "right_breast_uoq": _ensure_detail_range(r_uoq, target_tris=4600, rgba=breast_rose),
-        "right_breast_inner": _ensure_detail_range(r_inner, target_tris=4200, rgba=breast_rose),
-        "axillary_lymph_nodes": _ensure_detail_range(ax_nodes, target_tris=4200, rgba=node_teal),
-        "chest_port": _ensure_detail_range(port_vessels, target_tris=4200, rgba=(96, 165, 250, 245), roughness=0.28, metallic=0.25),
+        "left_breast_uoq": _ensure_detail_range(l_uoq, target_tris=8500, rgba=breast_rose),
+        "left_breast_inner": _ensure_detail_range(l_inner, target_tris=8500, rgba=breast_rose),
+        "right_breast_uoq": _ensure_detail_range(r_uoq, target_tris=8500, rgba=breast_rose),
+        "right_breast_inner": _ensure_detail_range(r_inner, target_tris=8500, rgba=breast_rose),
+        "axillary_lymph_nodes": _ensure_detail_range(ax_nodes, target_tris=6000, rgba=node_teal),
+        "chest_port": _ensure_detail_range(port_vessels, target_tris=4200, rgba=(96, 165, 250, 255), roughness=0.28, metallic=0.25),
     })
 
     # =========================================================================
-    # 8. SYSTEMIC HEMATOLOGIC (`hematologic`) — BodyParts3D Spleen FMA7196 + Real Central Lymphatic Chain
+    # 8. SYSTEMIC HEMATOLOGIC (`hematologic`) — OrganUI Smooth Spleen + BodyParts3D Central Lymphatic Chain
     # =========================================================================
     print("Assembling 8/8: hematologic ...")
-    bp_spleen = _load_bp3d_stl("FMA7196")
+    bp_spleen_ref = _load_bp3d_stl("FMA7196")
+    spl_glb = _load_organ_glb("spleen")
+    [spleen_fit] = _fit_to_target_box([spl_glb["spleen"]], bp_spleen_ref.bounds)
     ivc = _load_bp3d_stl("FMA10951")
     svc = _load_bp3d_stl("FMA4720")
     chain_anchors = [
@@ -493,8 +531,8 @@ def build_atlas() -> trimesh.Scene:
         _replicate_lymph_nodes_along_anchors(real_lymph_node, chain_anchors, node_radius_m=0.011),
     ])
     add_organ("hematologic", {
-        "spleen": _ensure_detail_range(bp_spleen, target_tris=4500, rgba=(152, 70, 96, 242), roughness=0.40),
-        "lymphatic_chain": _ensure_detail_range(sys_nodes, target_tris=5200, rgba=node_teal),
+        "spleen": _ensure_detail_range(spleen_fit, target_tris=6000, rgba=(152, 70, 96, 255), roughness=0.38),
+        "lymphatic_chain": _ensure_detail_range(sys_nodes, target_tris=8000, rgba=node_teal),
     })
 
     return scene
