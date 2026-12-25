@@ -577,15 +577,15 @@ window.LanApp = window.LanApp || {};
         <section class="patient-context-bar" aria-label="Family support summary">
           <div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span style="font-size:1.05rem;font-weight:800;">Supporting ${esc(patName)}</span>
+              <span style="font-size:1.05rem;font-weight:800;">${esc(t("fam_supporting"))} ${esc(patName)}</span>
               <span class="role-pill">FAMILY &amp; FRIENDS SUPPORT</span>
             </div>
             <div style="font-size:0.82rem;color:var(--text-secondary);margin-top:4px;">
-              <strong>Patient Status:</strong> ${esc(circle.status_broadcast || "No pinned status update right now — send a warm note in Family Room.")}
+              <strong>${esc(t("fam_status_lbl"))}</strong> ${esc(circle.status_broadcast || "No pinned status update right now — send a warm note in Family Room.")}
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" id="fam-open-room-btn" class="btn btn-primary" style="min-height:36px;">Open Family &amp; Friends Chat</button>
+            <button type="button" id="fam-open-room-btn" class="btn btn-primary" style="min-height:36px;">${esc(t("fam_open_room"))}</button>
           </div>
         </section>
 
@@ -593,10 +593,10 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-12">
             <div class="hud-card-header" style="flex-wrap:wrap;">
               <div>
-                <h3 class="hud-card-title">Family Support Calendar · Rides, Meals &amp; Errands</h3>
-                <div style="font-size:0.76rem;color:var(--text-muted);">Strict Privacy Filter — shows practical support dates only (zero chemo drugs, lab flags, or medical records).</div>
+                <h3 class="hud-card-title">${esc(t("fam_cal_title"))}</h3>
+                <div style="font-size:0.76rem;color:var(--text-muted);">${esc(t("fam_privacy_note"))}</div>
               </div>
-              <span class="role-pill">Privacy Protected</span>
+              <span class="role-pill">${esc(t("fam_privacy_badge"))}</span>
             </div>
             <div id="fam-cal-host"></div>
           </article>
@@ -604,20 +604,20 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-7">
             <div class="hud-card-header">
               <div>
-                <h3 class="hud-card-title">Family Help Request Board</h3>
+                <h3 class="hud-card-title">${esc(t("fam_help_board"))}</h3>
                 <div style="font-size:0.78rem;color:var(--text-muted);">Claim practical errands (rides, meals, groceries). Clinical chats and lab files stay strictly private to ${esc(patName)}'s medical team.</div>
               </div>
               <span class="role-pill">${items.filter((h) => h.status === "open").length} Open</span>
             </div>
             <form id="fam-help-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-              <input id="fam-help-title" class="input" required placeholder="Offer an errand, meal, or ride..." style="flex:1 1 200px;min-width:0;" />
+              <input id="fam-help-title" class="input" required placeholder="${esc(t("fam_offer_placeholder"))}" style="flex:1 1 200px;min-width:0;" />
               <select id="fam-help-cat" class="input" style="flex:0 0 auto;width:auto;min-width:110px;">
                 <option value="ride">Ride</option>
                 <option value="meal">Meal</option>
                 <option value="groceries">Groceries</option>
                 <option value="errand">Errand</option>
               </select>
-              <button type="submit" class="btn btn-primary">Post Support Item</button>
+              <button type="submit" class="btn btn-primary">${esc(t("fam_post_btn"))}</button>
             </form>
             <div style="display:flex;flex-direction:column;gap:8px;">
               ${
@@ -632,7 +632,7 @@ window.LanApp = window.LanApp || {};
                         </div>
                         <div style="display:flex;gap:6px;align-items:center;">
                           <span class="role-pill">${esc(h.status)}</span>
-                          ${h.status === "open" ? `<button type="button" class="btn btn-primary fam-claim-btn" data-id="${h.id}" style="min-height:30px;padding:4px 10px;font-size:0.76rem;">Claim Task</button>` : ""}
+                          ${h.status === "open" ? `<button type="button" class="btn btn-primary fam-claim-btn" data-id="${h.id}" style="min-height:30px;padding:4px 10px;font-size:0.76rem;">${esc(t("fam_claim_task"))}</button>` : ""}
                         </div>
                       </div>`
                       )
@@ -644,18 +644,18 @@ window.LanApp = window.LanApp || {};
 
           <article class="hud-card bento-span-5">
             <div class="hud-card-header">
-              <h3 class="hud-card-title">How Family Support Works</h3>
-              <span class="role-pill">Privacy Protected</span>
+              <h3 class="hud-card-title">${esc(t("fam_how_works"))}</h3>
+              <span class="role-pill">${esc(t("fam_privacy_badge"))}</span>
             </div>
             <div class="med-row">
-              <strong>Practical Ways to Help Today</strong>
+              <strong>${esc(t("fam_ways_title"))}</strong>
               <div style="font-size:0.8rem;color:var(--text-secondary);line-height:1.45;">
-                Coordinate clinic rides, warm easy-to-digest meals, pharmacy pickups, and household errands right here without crowding ${esc(patName)}'s medical inbox.
+                ${esc(t("fam_ways_body"))}
               </div>
             </div>
             <div class="ux-empty-teach">
-              <strong>Strict Room Isolation</strong>
-              <span>Your Family &amp; Friends room is separated from Clinical chats, symptom logs, and hospital lab files so ${esc(patName)}'s medical privacy stays protected.</span>
+              <strong>${esc(t("fam_isolation_title"))}</strong>
+              <span>${esc(t("fam_isolation_body"))}</span>
             </div>
           </article>
         </div>
@@ -824,9 +824,9 @@ window.LanApp = window.LanApp || {};
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           ${circles.length > 1 ? `<select id="hud-circle-select" class="input" style="width:auto;padding:6px 10px;font-size:0.82rem;">${circleOptions}</select>` : ""}
           ${p.isPatient && getOnboardState(circle).dismissed ? `<button type="button" id="onboard-restore-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">Setup Guide</button>` : ""}
-          ${p.canUpdateStatus ? `<button type="button" id="hud-status-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">Status Banner</button>` : ""}
-          <button type="button" id="hud-team-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">Team &amp; Consent</button>
-          <button type="button" id="hud-open-chat-btn" class="btn btn-primary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">Open Clinical Chat</button>
+          ${p.canUpdateStatus ? `<button type="button" id="hud-status-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">${esc(t("status_btn"))}</button>` : ""}
+          <button type="button" id="hud-team-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">${esc(t("team_btn"))}</button>
+          <button type="button" id="hud-open-chat-btn" class="btn btn-primary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">${esc(t("open_chat_btn"))}</button>
         </div>
       </div>
     `;
@@ -842,29 +842,29 @@ window.LanApp = window.LanApp || {};
         <div style="font-weight:700;font-size:0.9rem;">Step 1 of 4 · Temperature, Sleep &amp; Fluids</div>
         <div style="font-size:0.78rem;color:var(--text-muted);">Any temperature at or above <span class="key-wash">38.0°C</span> triggers immediate care alerts.</div>
         <div class="vitals-grid">
-          <div><label for="g-temp" style="font-size:0.74rem;color:var(--text-muted);">Temp (°C)</label><input id="g-temp" class="input" type="number" step="0.1" min="33" max="43" value="${esc(g.temp)}" placeholder="36.8" /></div>
-          <div><label for="g-sleep" style="font-size:0.74rem;color:var(--text-muted);">Sleep (hrs)</label><input id="g-sleep" class="input" type="number" step="0.5" min="0" max="24" value="${esc(g.sleep)}" placeholder="7.5" /></div>
-          <div><label for="g-water" style="font-size:0.74rem;color:var(--text-muted);">Fluids (ml)</label><input id="g-water" class="input" type="number" min="0" max="3000" value="${esc(g.water)}" /></div>
+          <div><label for="g-temp" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("temp_lbl"))}</label><input id="g-temp" class="input" type="number" step="0.1" min="33" max="43" value="${esc(g.temp)}" placeholder="36.8" /></div>
+          <div><label for="g-sleep" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("sleep_lbl"))}</label><input id="g-sleep" class="input" type="number" step="0.5" min="0" max="24" value="${esc(g.sleep)}" placeholder="7.5" /></div>
+          <div><label for="g-water" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("fluids_lbl"))}</label><input id="g-water" class="input" type="number" min="0" max="3000" value="${esc(g.water)}" /></div>
         </div>
       `;
     } else if (guidedStep === 1) {
       body = `
         <div style="font-weight:700;font-size:0.9rem;">Step 2 of 4 · How Your Body Feels Today</div>
         <div style="font-size:0.78rem;color:var(--text-muted);">Slide calmly — there is no rush.</div>
-        <label class="slider-row"><span>Energy</span><input id="g-energy" type="range" min="1" max="10" value="${esc(g.energy)}" /><strong id="g-energy-v">${esc(g.energy)}</strong></label>
-        <label class="slider-row"><span>Pain</span><input id="g-pain" type="range" min="0" max="10" value="${esc(g.pain)}" /><strong id="g-pain-v">${esc(g.pain)}</strong></label>
-        <label class="slider-row"><span>Nausea</span><input id="g-nausea" type="range" min="0" max="10" value="${esc(g.nausea)}" /><strong id="g-nausea-v">${esc(g.nausea)}</strong></label>
-        <label class="slider-row"><span>Neuropathy</span><input id="g-neuro" type="range" min="0" max="10" value="${esc(g.neuro)}" /><strong id="g-neuro-v">${esc(g.neuro)}</strong></label>
+        <label class="slider-row"><span>${esc(t("energy_lbl"))}</span><input id="g-energy" type="range" min="1" max="10" value="${esc(g.energy)}" /><strong id="g-energy-v">${esc(g.energy)}</strong></label>
+        <label class="slider-row"><span>${esc(t("pain_lbl"))}</span><input id="g-pain" type="range" min="0" max="10" value="${esc(g.pain)}" /><strong id="g-pain-v">${esc(g.pain)}</strong></label>
+        <label class="slider-row"><span>${esc(t("nausea_lbl"))}</span><input id="g-nausea" type="range" min="0" max="10" value="${esc(g.nausea)}" /><strong id="g-nausea-v">${esc(g.nausea)}</strong></label>
+        <label class="slider-row"><span>${esc(t("neuropathy_lbl"))}</span><input id="g-neuro" type="range" min="0" max="10" value="${esc(g.neuro)}" /><strong id="g-neuro-v">${esc(g.neuro)}</strong></label>
       `;
     } else if (guidedStep === 2) {
       const opts = [
-        ["full_meal", "Eating full meals normally"],
-        ["small_snack", "Small snacks / light bites"],
-        ["fluids_only", "Liquids only today"],
-        ["unable_to_eat", "Struggling to keep fluids down"],
+        ["full_meal", t("opt_full_meal")],
+        ["small_snack", t("opt_small_snack")],
+        ["fluids_only", t("opt_fluids_only")],
+        ["unable_to_eat", t("opt_unable_eat")],
       ];
       body = `
-        <div style="font-weight:700;font-size:0.9rem;">Step 3 of 4 · Keeping Food &amp; Water Down?</div>
+        <div style="font-weight:700;font-size:0.9rem;">${esc(t("keeping_food_lbl"))}</div>
         <div class="flag-chips">
           ${opts.map(([val, lbl]) => `<button type="button" class="flag-chip g-nut-opt ${g.nutrition === val ? "selected" : ""}" data-nut="${val}">${esc(lbl)}</button>`).join("")}
         </div>
@@ -873,13 +873,13 @@ window.LanApp = window.LanApp || {};
       body = `
         <div style="font-weight:700;font-size:0.9rem;">Step 4 of 4 · Warning Signs &amp; Note</div>
         <div class="flag-chips" id="g-flags">
-          <button type="button" class="flag-chip ${g.flags.includes("fever") ? "selected" : ""}" data-flag="fever">Fever / Chills</button>
-          <button type="button" class="flag-chip ${g.flags.includes("shortness_of_breath") ? "selected" : ""}" data-flag="shortness_of_breath">Trouble Breathing</button>
-          <button type="button" class="flag-chip ${g.flags.includes("chest_pain") ? "selected" : ""}" data-flag="chest_pain">Chest Pain</button>
-          <button type="button" class="flag-chip ${g.flags.includes("bleeding") ? "selected" : ""}" data-flag="bleeding">Unusual Bleeding</button>
+          <button type="button" class="flag-chip ${g.flags.includes("fever") ? "selected" : ""}" data-flag="fever">${esc(t("flag_fever"))}</button>
+          <button type="button" class="flag-chip ${g.flags.includes("shortness_of_breath") ? "selected" : ""}" data-flag="shortness_of_breath">${esc(t("flag_sob"))}</button>
+          <button type="button" class="flag-chip ${g.flags.includes("chest_pain") ? "selected" : ""}" data-flag="chest_pain">${esc(t("flag_chest_pain"))}</button>
+          <button type="button" class="flag-chip ${g.flags.includes("bleeding") ? "selected" : ""}" data-flag="bleeding">${esc(t("flag_bleeding"))}</button>
           ${cancerQuestions.map((q) => `<button type="button" class="flag-chip ${g.flags.includes(q.flag) ? "selected" : ""}" data-flag="${esc(q.flag)}">${esc(q.prompt)}</button>`).join("")}
         </div>
-        <input id="g-notes" class="input" maxlength="500" value="${esc(g.notes)}" placeholder="Anything else for your nurse or caregiver..." />
+        <input id="g-notes" class="input" maxlength="500" value="${esc(g.notes)}" placeholder="${esc(t("notes_placeholder"))}" />
       `;
     }
     return `
@@ -891,7 +891,7 @@ window.LanApp = window.LanApp || {};
           ${
             guidedStep < 3
               ? `<button type="button" id="g-next-btn" class="btn btn-primary" style="min-height:36px;padding:6px 14px;">Next &rarr;</button>`
-              : `<button type="button" id="g-submit-btn" class="btn btn-primary" style="min-height:36px;padding:6px 14px;">Complete Check-In</button>`
+              : `<button type="button" id="g-submit-btn" class="btn btn-primary" style="min-height:36px;padding:6px 14px;">${esc(t("checkin_submit"))}</button>`
           }
         </div>
       </div>
@@ -931,7 +931,7 @@ window.LanApp = window.LanApp || {};
         text: `${pendingCritMed.is_critical ? "Critical " : ""}Med due today: ${pendingCritMed.name} (${pendingCritMed.dosage})`,
         actionId: "rem-mark-med-btn",
         dataAttr: `data-med-id="${esc(pendingCritMed.id)}"`,
-        actionLabel: "Mark Taken",
+        actionLabel: t("mark_taken"),
       });
     }
 
@@ -954,7 +954,7 @@ window.LanApp = window.LanApp || {};
           .map(
             (it) => `
           <div class="proactive-reminder-item ${esc(it.tone)}">
-            <span><strong>Next Up:</strong> ${esc(it.text)}</span>
+            <span><strong>${esc(t("next_up_lbl"))}</strong> ${esc(it.text)}</span>
             <button type="button" id="${esc(it.actionId)}" ${it.dataAttr || ""} class="btn btn-secondary" style="min-height:28px;padding:3px 10px;font-size:0.75rem;white-space:nowrap;">${esc(it.actionLabel)}</button>
           </div>`
           )
@@ -998,8 +998,8 @@ window.LanApp = window.LanApp || {};
             <div style="font-weight:600;font-size:0.88rem;">${esc(a.title)}</div>
             <div style="font-size:0.8rem;color:var(--text-secondary);">${highlightClinicalPhrases(a.details || "")}</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
-              ${a.status === "open" ? `<button type="button" class="btn btn-secondary alert-ack-btn" data-id="${a.id}" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Acknowledge</button>` : ""}
-              <button type="button" class="btn btn-primary alert-resolve-btn" data-id="${a.id}" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Resolve</button>
+              ${a.status === "open" ? `<button type="button" class="btn btn-secondary alert-ack-btn" data-id="${a.id}" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${esc(t("ack_btn"))}</button>` : ""}
+              <button type="button" class="btn btn-primary alert-resolve-btn" data-id="${a.id}" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${esc(t("res_btn"))}</button>
             </div>
           </div>`
           )
@@ -1023,8 +1023,8 @@ window.LanApp = window.LanApp || {};
             </div>
             <div style="font-size:0.76rem;color:var(--text-muted);">Times: ${esc((m.schedule_times || []).join(", "))}${m.instructions ? ` · ${highlightClinicalPhrases(m.instructions)}` : ""}</div>
             <div style="display:flex;gap:6px;margin-top:2px;">
-              <button type="button" class="btn btn-primary med-log-btn" data-id="${m.id}" data-status="taken" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Mark Taken</button>
-              <button type="button" class="btn btn-secondary med-log-btn" data-id="${m.id}" data-status="skipped" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Skip</button>
+              <button type="button" class="btn btn-primary med-log-btn" data-id="${m.id}" data-status="taken" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${esc(t("mark_taken"))}</button>
+              <button type="button" class="btn btn-secondary med-log-btn" data-id="${m.id}" data-status="skipped" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${esc(t("skip_btn"))}</button>
             </div>
           </div>`
           )
@@ -1075,7 +1075,7 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-4">
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>${esc(t("hydration_title"))}</h3>
-              <button type="button" id="hud-log-act-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Activity</button>
+              <button type="button" id="hud-log-act-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">${esc(t("btn_activity"))}</button>
             </div>
             <div id="hud-hydration-ring-host">${renderHydrationRing(sum)}</div>
             <div class="activity-metrics-grid">
@@ -1089,7 +1089,7 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-4">
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>${esc(t("cycle_title"))}</h3>
-              <button type="button" id="hud-add-cycle-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Cycle</button>
+              <button type="button" id="hud-add-cycle-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">${esc(t("btn_cycle"))}</button>
             </div>
             ${renderCycleRing(activeCycle, sum?.cycle_phase)}
           </article>
@@ -1110,8 +1110,8 @@ window.LanApp = window.LanApp || {};
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>${esc(t("checkin_title"))} (${esc(PACK_LABELS[pack?.pack_key] || "General Care")})</h3>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 <div class="checkin-mode-tabs" role="tablist" aria-label="Check-in mode">
-                  <button type="button" id="dc-mode-full" class="checkin-mode-tab ${checkinMode === "full" ? "active" : ""}">Full Form</button>
-                  <button type="button" id="dc-mode-guided" class="checkin-mode-tab ${checkinMode === "guided" ? "active" : ""}">Guided Steps</button>
+                  <button type="button" id="dc-mode-full" class="checkin-mode-tab ${checkinMode === "full" ? "active" : ""}">${esc(t("full_form"))}</button>
+                  <button type="button" id="dc-mode-guided" class="checkin-mode-tab ${checkinMode === "guided" ? "active" : ""}">${esc(t("guided_steps"))}</button>
                 </div>
                 <button type="button" class="copy-ai-btn" data-copy-ai="checkin">✨ Ask AI ▾</button>
               </div>
@@ -1123,69 +1123,69 @@ window.LanApp = window.LanApp || {};
             <form id="daily-checkin-form" style="display:flex;flex-direction:column;gap:7px;">
               <div class="vitals-grid">
                 <div>
-                  <label for="dc-temp" style="font-size:0.74rem;color:var(--text-muted);">Temp (°C)</label>
+                  <label for="dc-temp" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("temp_lbl"))}</label>
                   <input id="dc-temp" class="input" type="number" step="0.1" min="33" max="43" placeholder="36.8" />
                   <div id="dc-temp-feedback" class="craft-input-feedback hidden"></div>
                 </div>
-                <div><label for="dc-sleep" style="font-size:0.74rem;color:var(--text-muted);">Sleep (hrs)</label><input id="dc-sleep" class="input" type="number" step="0.5" min="0" max="24" placeholder="7.5" /></div>
-                <div><label for="dc-water" style="font-size:0.74rem;color:var(--text-muted);">Fluids (ml)</label><input id="dc-water" class="input" type="number" min="0" max="3000" value="250" /></div>
+                <div><label for="dc-sleep" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("sleep_lbl"))}</label><input id="dc-sleep" class="input" type="number" step="0.5" min="0" max="24" placeholder="7.5" /></div>
+                <div><label for="dc-water" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("fluids_lbl"))}</label><input id="dc-water" class="input" type="number" min="0" max="3000" value="250" /></div>
               </div>
               <div class="vitals-subgrid">
-                <div><label for="dc-weight" style="font-size:0.71rem;color:var(--text-muted);">Weight (kg)</label><input id="dc-weight" class="input" type="number" step="0.1" min="15" max="300" placeholder="62" /></div>
-                <div><label for="dc-bp-sys" style="font-size:0.71rem;color:var(--text-muted);">BP Sys</label><input id="dc-bp-sys" class="input" type="number" min="50" max="260" placeholder="118" /></div>
-                <div><label for="dc-bp-dia" style="font-size:0.71rem;color:var(--text-muted);">BP Dia</label><input id="dc-bp-dia" class="input" type="number" min="30" max="160" placeholder="76" /></div>
-                <div><label for="dc-spo2" style="font-size:0.71rem;color:var(--text-muted);">SpO2 (%)</label><input id="dc-spo2" class="input" type="number" min="50" max="100" placeholder="98" /></div>
-                <div><label for="dc-urine" style="font-size:0.71rem;color:var(--text-muted);">Urine (ml)</label><input id="dc-urine" class="input" type="number" min="0" max="10000" placeholder="1200" /></div>
+                <div><label for="dc-weight" style="font-size:0.71rem;color:var(--text-muted);">${esc(t("weight_lbl"))}</label><input id="dc-weight" class="input" type="number" step="0.1" min="15" max="300" placeholder="62" /></div>
+                <div><label for="dc-bp-sys" style="font-size:0.71rem;color:var(--text-muted);">${esc(t("bp_sys_lbl"))}</label><input id="dc-bp-sys" class="input" type="number" min="50" max="260" placeholder="118" /></div>
+                <div><label for="dc-bp-dia" style="font-size:0.71rem;color:var(--text-muted);">${esc(t("bp_dia_lbl"))}</label><input id="dc-bp-dia" class="input" type="number" min="30" max="160" placeholder="76" /></div>
+                <div><label for="dc-spo2" style="font-size:0.71rem;color:var(--text-muted);">${esc(t("spo2_lbl"))}</label><input id="dc-spo2" class="input" type="number" min="50" max="100" placeholder="98" /></div>
+                <div><label for="dc-urine" style="font-size:0.71rem;color:var(--text-muted);">${esc(t("urine_lbl"))}</label><input id="dc-urine" class="input" type="number" min="0" max="10000" placeholder="1200" /></div>
               </div>
-              <label class="slider-row"><span>Energy</span><input id="dc-energy" type="range" min="1" max="10" value="6" /><strong id="dc-energy-v">6</strong></label>
-              <label class="slider-row"><span>Pain</span><input id="dc-pain" type="range" min="0" max="10" value="1" /><strong id="dc-pain-v">1</strong></label>
-              <label class="slider-row"><span>Nausea</span><input id="dc-nausea" type="range" min="0" max="10" value="0" /><strong id="dc-nausea-v">0</strong></label>
-              <label class="slider-row"><span>Neuropathy</span><input id="dc-neuro" type="range" min="0" max="10" value="0" /><strong id="dc-neuro-v">0</strong></label>
-              <label class="slider-row"><span>Distress</span><input id="dc-distress" type="range" min="0" max="10" value="0" /><strong id="dc-distress-v">0</strong></label>
+              <label class="slider-row"><span>${esc(t("energy_lbl"))}</span><input id="dc-energy" type="range" min="1" max="10" value="6" /><strong id="dc-energy-v">6</strong></label>
+              <label class="slider-row"><span>${esc(t("pain_lbl"))}</span><input id="dc-pain" type="range" min="0" max="10" value="1" /><strong id="dc-pain-v">1</strong></label>
+              <label class="slider-row"><span>${esc(t("nausea_lbl"))}</span><input id="dc-nausea" type="range" min="0" max="10" value="0" /><strong id="dc-nausea-v">0</strong></label>
+              <label class="slider-row"><span>${esc(t("neuropathy_lbl"))}</span><input id="dc-neuro" type="range" min="0" max="10" value="0" /><strong id="dc-neuro-v">0</strong></label>
+              <label class="slider-row"><span>${esc(t("distress_lbl"))}</span><input id="dc-distress" type="range" min="0" max="10" value="0" /><strong id="dc-distress-v">0</strong></label>
               <div class="flag-chips" id="dc-distress-factors">
-                <button type="button" class="flag-chip distress-chip" data-df="worry">Worry / Anxiety</button>
-                <button type="button" class="flag-chip distress-chip" data-df="sleep">Poor Sleep</button>
-                <button type="button" class="flag-chip distress-chip" data-df="finances">Financial Stress</button>
-                <button type="button" class="flag-chip distress-chip" data-df="travel">Clinic Travel</button>
+                <button type="button" class="flag-chip distress-chip" data-df="worry">${esc(t("distress_worry"))}</button>
+                <button type="button" class="flag-chip distress-chip" data-df="sleep">${esc(t("distress_sleep"))}</button>
+                <button type="button" class="flag-chip distress-chip" data-df="finances">${esc(t("distress_finances"))}</button>
+                <button type="button" class="flag-chip distress-chip" data-df="travel">${esc(t("distress_travel"))}</button>
               </div>
               <div class="form-group" style="margin:0;">
-                <label for="dc-nutrition" style="font-size:0.74rem;color:var(--text-muted);">Keeping Food / Water Down?</label>
+                <label for="dc-nutrition" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("keeping_food_lbl"))}</label>
                 <select id="dc-nutrition" class="input">
-                  <option value="full_meal">Eating full meals normally</option>
-                  <option value="small_snack">Small snacks / light bites</option>
-                  <option value="fluids_only">Liquids only today</option>
-                  <option value="unable_to_eat">Struggling to keep fluids down</option>
+                  <option value="full_meal">${esc(t("opt_full_meal"))}</option>
+                  <option value="small_snack">${esc(t("opt_small_snack"))}</option>
+                  <option value="fluids_only">${esc(t("opt_fluids_only"))}</option>
+                  <option value="unable_to_eat">${esc(t("opt_unable_eat"))}</option>
                 </select>
               </div>
               <div class="vitals-grid">
-                <div><label for="dc-stools" style="font-size:0.74rem;color:var(--text-muted);">Stools / day</label><input id="dc-stools" class="input" type="number" min="0" max="40" placeholder="0" /></div>
+                <div><label for="dc-stools" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("stools_lbl"))}</label><input id="dc-stools" class="input" type="number" min="0" max="40" placeholder="0" /></div>
                 <div>
-                  <label for="dc-oral" style="font-size:0.74rem;color:var(--text-muted);">Oral Intake</label>
+                  <label for="dc-oral" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("oral_intake_lbl"))}</label>
                   <select id="dc-oral" class="input">
-                    <option value="normal">Normal intake</option>
-                    <option value="reduced">Reduced intake</option>
-                    <option value="liquids_only">Liquids only</option>
-                    <option value="unable">Unable to keep fluids down</option>
+                    <option value="normal">${esc(t("opt_oral_normal"))}</option>
+                    <option value="reduced">${esc(t("opt_oral_reduced"))}</option>
+                    <option value="liquids_only">${esc(t("opt_oral_liquids"))}</option>
+                    <option value="unable">${esc(t("opt_oral_unable"))}</option>
                   </select>
                 </div>
                 <div>
-                  <label for="dc-adl" style="font-size:0.74rem;color:var(--text-muted);">Daily Activities (ADL)</label>
+                  <label for="dc-adl" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("adl_lbl"))}</label>
                   <select id="dc-adl" class="input">
-                    <option value="none">No limits</option>
-                    <option value="mild_iadl">Mild effort on chores</option>
-                    <option value="self_care_limited">Self-care limited</option>
-                    <option value="urgent">Urgent help needed</option>
+                    <option value="none">${esc(t("opt_adl_none"))}</option>
+                    <option value="mild_iadl">${esc(t("opt_adl_mild"))}</option>
+                    <option value="self_care_limited">${esc(t("opt_adl_limited"))}</option>
+                    <option value="urgent">${esc(t("opt_adl_urgent"))}</option>
                   </select>
                 </div>
               </div>
               <div class="flag-chips" id="dc-flags">
-                <button type="button" class="flag-chip" data-flag="fever">Fever / Chills</button>
-                <button type="button" class="flag-chip" data-flag="shortness_of_breath">Trouble Breathing</button>
-                <button type="button" class="flag-chip" data-flag="chest_pain">Chest Pain</button>
-                <button type="button" class="flag-chip" data-flag="bleeding">Unusual Bleeding</button>
+                <button type="button" class="flag-chip" data-flag="fever">${esc(t("flag_fever"))}</button>
+                <button type="button" class="flag-chip" data-flag="shortness_of_breath">${esc(t("flag_sob"))}</button>
+                <button type="button" class="flag-chip" data-flag="chest_pain">${esc(t("flag_chest_pain"))}</button>
+                <button type="button" class="flag-chip" data-flag="bleeding">${esc(t("flag_bleeding"))}</button>
                 ${cancerQuestions.map((q) => `<button type="button" class="flag-chip" data-flag="${esc(q.flag)}">${esc(q.prompt)}</button>`).join("")}
               </div>
-              <input id="dc-notes" class="input craft-focus-limit" maxlength="500" placeholder="Anything else to tell your nurse or caregiver..." />
+              <input id="dc-notes" class="input craft-focus-limit" maxlength="500" placeholder="${esc(t("notes_placeholder"))}" />
               <button type="submit" class="btn btn-primary btn-full">${p.isPatient ? esc(t("checkin_submit")) : `Log Check-In for ${esc(circle.patient?.display_name || "Patient")}`}</button>
             </form>`
             }
@@ -1195,16 +1195,16 @@ window.LanApp = window.LanApp || {};
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 20.5 19 12a4.95 4.95 0 1 0-7-7L3.5 13.5a4.95 4.95 0 1 0 7 7Z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg></span>${esc(t("meds_title"))}</h3>
               <div style="display:flex;gap:4px;align-items:center;">
-                <button type="button" class="copy-ai-btn" data-copy-ai="meds">✨ Ask AI ▾</button>
-                ${!hudState.restricted?.meds ? `<button type="button" id="hud-add-med-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Medication</button>` : ""}
+                <button type="button" class="copy-ai-btn" data-copy-ai="meds">${esc(t("ask_ai_btn"))}</button>
+                ${!hudState.restricted?.meds ? `<button type="button" id="hud-add-med-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">${esc(t("btn_medication"))}</button>` : ""}
               </div>
             </div>
             ${medsHtml}
             ${tips ? `
             <div class="med-row" style="border-color:var(--accent);">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong style="font-size:0.86rem;color:var(--accent);">Verified Comfort Tips · ${esc(tips.title || "")}</strong>
-                <button type="button" class="listen-btn" data-speak="${esc(tipsListenText)}">🔊 Listen</button>
+                <strong style="font-size:0.86rem;color:var(--accent);">${esc(t("comfort_tips_lbl"))} · ${esc(tips.title || "")}</strong>
+                <button type="button" class="listen-btn" data-speak="${esc(tipsListenText)}">${esc(t("listen_btn"))}</button>
               </div>
               <ul style="margin:4px 0;padding-left:18px;font-size:0.8rem;color:var(--text-secondary);">
                 ${(tips.tips || []).map((t) => `<li>${highlightClinicalPhrases(t)}</li>`).join("")}
@@ -3562,6 +3562,9 @@ window.LanApp = window.LanApp || {};
     ns.craft?.bindElasticScroll?.(document.getElementById("medical-hud-view"));
     requestAnimationFrame(updatePillGlider);
     setTimeout(updatePillGlider, 120);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => requestAnimationFrame(updatePillGlider)).catch(() => {});
+    }
     window.addEventListener("resize", () => requestAnimationFrame(updatePillGlider));
     document.getElementById("mode-admin-btn")?.addEventListener("click", () => setMode("admin"));
     document.getElementById("mode-clinician-btn")?.addEventListener("click", () => setMode("clinician"));
@@ -3752,6 +3755,7 @@ window.LanApp = window.LanApp || {};
 
   ns.medical = {
     setMode,
+    updatePillGlider,
     setActiveCircleId: (id) => {
       activeCircleId = id;
     },

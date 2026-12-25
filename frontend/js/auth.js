@@ -13,7 +13,7 @@
     .catch(() => null);
 
   // Redirect if already signed in (and matches this portal's role when locked)
-  if (api.getToken()) {
+  if (api.hasValidToken ? api.hasValidToken() : api.getToken()) {
     Promise.all([
       portalPromise,
       api.get("/api/auth/me", { skipAuthRedirect: true }).catch(() => null),

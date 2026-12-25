@@ -8,7 +8,7 @@
   api.applyTheme("light");
 
   // If user already has an active session, update primary CTA to go straight to dashboard
-  if (api.getToken()) {
+  if (api.hasValidToken && api.hasValidToken()) {
     api
       .get("/api/auth/me", { skipAuthRedirect: true })
       .then(() => {

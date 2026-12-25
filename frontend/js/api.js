@@ -9,6 +9,33 @@ window.LanApp = window.LanApp || {};
     return localStorage.getItem(TOKEN_KEY);
   }
 
+  function hasValidToken() {
+    const token = getToken();
+    if (!token) return false;
+    const parts = token.split(".");
+    if (parts.length !== 3) {
+      setToken(null);
+      return false;
+    }
+    try {
+      const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      const json = decodeURIComponent(
+        atob(b64)
+          .split("")
+          .map((c) => `%${("00" + c.charCodeAt(0).toString(16)).slice(-2)}`)
+          .join("")
+      );
+      const payload = JSON.parse(json);
+      if (typeof payload.exp === "number" && payload.exp * 1000 <= Date.now() + 5000) {
+        setToken(null);
+        return false;
+      }
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
   function setToken(token) {
     if (token) {
       localStorage.setItem(TOKEN_KEY, token);
@@ -300,6 +327,7 @@ window.LanApp = window.LanApp || {};
 
   ns.api = {
     getToken,
+    hasValidToken,
     setToken,
     getTheme,
     applyTheme,

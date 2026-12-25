@@ -177,7 +177,12 @@ window.LanApp = window.LanApp || {};
     if (!twin) return "";
     const score = Number(twin.chemo_readiness_score ?? 100);
     const bandColor = twin.readiness_band === "hold_review" ? "#dc2626" : twin.readiness_band === "caution" ? "#d97706" : "#059669";
-    const bandLabel = twin.readiness_band === "hold_review" ? "HOLD / MD REVIEW" : twin.readiness_band === "caution" ? "MONITOR CLOSELY" : "OPTIMAL READINESS";
+    const bandLabel =
+      twin.readiness_band === "hold_review"
+        ? t("readiness_hold")
+        : twin.readiness_band === "caution"
+          ? t("readiness_caution")
+          : t("readiness_optimal");
     const r = 24;
     const c = 2 * Math.PI * r;
     const dash = Math.max(0, c - (score / 100) * c);
@@ -194,8 +199,8 @@ window.LanApp = window.LanApp || {};
             </svg>
             <div>
               <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
-                <strong style="font-size:0.95rem;">Digital Twin Telemetry · Readiness</strong>
-                <span class="triage-badge ${twin.readiness_band === "hold_review" ? "red" : twin.readiness_band === "caution" ? "amber" : "green"}">${bandLabel}</span>
+                <strong style="font-size:0.95rem;">${esc(t("twin_title"))}</strong>
+                <span class="triage-badge ${twin.readiness_band === "hold_review" ? "red" : twin.readiness_band === "caution" ? "amber" : "green"}">${esc(bandLabel)}</span>
               </div>
               <div style="font-size:0.79rem;color:var(--text-secondary);margin-top:2px;">${esc(twin.summary_banner)}</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;">
@@ -209,7 +214,7 @@ window.LanApp = window.LanApp || {};
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <button type="button" class="btn btn-secondary ops-twin-speak-btn" data-speak="${esc(speakTxt)}" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">🔊 Read Brief</button>
+            <button type="button" class="btn btn-secondary ops-twin-speak-btn" data-speak="${esc(speakTxt)}" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">${esc(t("read_brief"))}</button>
             <button type="button" class="btn btn-primary ops-fhir-export-btn craft-magnetic" data-cid="${esc(circleId)}" style="min-height:32px;padding:4px 12px;font-size:0.76rem;">HL7 FHIR mCODE</button>
           </div>
         </div>

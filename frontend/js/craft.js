@@ -760,32 +760,33 @@
     el.addEventListener("pointercancel", resetTilt);
   }
 
-  // Clinical Rating Meanings: give every numeric slider score an immediate plain-English anchor
+  // Clinical Rating Meanings: give every numeric slider score an immediate localized anchor
   function formatRatingMeaning(kind, rawValue) {
     const val = Number(rawValue);
     if (!Number.isFinite(val)) return String(rawValue);
+    const tr = (k, fb) => (ns.i18n && typeof ns.i18n.t === "function" ? ns.i18n.t(k) : fb) || fb;
     if (kind === "energy") {
-      if (val <= 3) return `${val} · Low`;
-      if (val <= 6) return `${val} · Steady`;
-      return `${val} · Good`;
+      if (val <= 3) return `${val} · ${tr("rating_low", "Low")}`;
+      if (val <= 6) return `${val} · ${tr("rating_steady", "Steady")}`;
+      return `${val} · ${tr("rating_good", "Good")}`;
     }
     if (kind === "distress") {
-      if (val === 0) return "0 · Calm";
-      if (val <= 3) return `${val} · Mild`;
-      if (val <= 6) return `${val} · Moderate`;
-      return `${val} · High (MD alert)`;
+      if (val === 0) return `0 · ${tr("rating_calm", "Calm")}`;
+      if (val <= 3) return `${val} · ${tr("rating_mild", "Mild")}`;
+      if (val <= 6) return `${val} · ${tr("rating_moderate", "Moderate")}`;
+      return `${val} · ${tr("rating_high_alert", "High · Alert")}`;
     }
     if (kind === "neuro") {
-      if (val === 0) return "0 · None";
-      if (val <= 3) return `${val} · Mild tingling`;
-      if (val <= 6) return `${val} · Moderate`;
-      return `${val} · Severe`;
+      if (val === 0) return `0 · ${tr("rating_none", "None")}`;
+      if (val <= 3) return `${val} · ${tr("rating_mild_tingling", "Mild tingling")}`;
+      if (val <= 6) return `${val} · ${tr("rating_moderate", "Moderate")}`;
+      return `${val} · ${tr("rating_severe", "Severe")}`;
     }
     // pain, nausea, severity (0-10 or 1-10)
-    if (val === 0) return "0 · None";
-    if (val <= 3) return `${val} · Mild`;
-    if (val <= 6) return `${val} · Moderate`;
-    return `${val} · Severe`;
+    if (val === 0) return `0 · ${tr("rating_none", "None")}`;
+    if (val <= 3) return `${val} · ${tr("rating_mild", "Mild")}`;
+    if (val <= 6) return `${val} · ${tr("rating_moderate", "Moderate")}`;
+    return `${val} · ${tr("rating_severe", "Severe")}`;
   }
 
   // Show character limits BEFORE users start typing on clinical & patient fields
@@ -1002,6 +1003,18 @@
       );
     }
     candidates.forEach((c) => revealObserver.observe(c));
+    // Safety fallback so cards in scrolled sub-views never remain stuck hidden
+    setTimeout(() => {
+      candidates.forEach((c) => {
+        if (c.classList.contains("craft-reveal-pending")) {
+          if (revealObserver) revealObserver.unobserve(c);
+          c.dataset.craftRevealDone = "1";
+          c.classList.remove("craft-reveal-pending");
+          c.classList.add("craft-reveal-in");
+          setTimeout(() => c.classList.remove("craft-reveal-in"), 360);
+        }
+      });
+    }, 600);
   }
 
   function debounce(fn, delayMs = 170) {
@@ -1038,23 +1051,26 @@
     const targetWidth = activeBtn.offsetWidth;
     const prev = (cacheKey && underlinePosCache.get(cacheKey)) || barEl._craftUnderlinePrev;
 
-    if (!prev || isReducedMotion() || (prev.left === targetLeft && prev.width === targetWidth)) {
-      line.style.transition = "none";
-      line.style.width = `${targetWidth}px`;
-      line.style.transform = `translate3d(${targetLeft}px, 0, 0)`;
-      void line.offsetWidth;
-      line.style.transition = "";
-    } else {
-      line.style.transition = "none";
-      line.style.width = `${prev.width}px`;
-      line.style.transform = `translate3d(${prev.left}px, 0, 0)`;
-      void line.offsetWidth;
-      line.style.transition = "";
-      requestAnimationFrame(() => {
-        line.style.width = `${targetWidth}px`;
-        line.style.transform = `translate3d(${targetLeft}px, 0, 0)`;
-      });
+    if (line._craftUnderlineAnim) {
+      try { line._craftUnderlineAnim.cancel(); } catch (_) {}
+      line._craftUnderlineAnim = null;
     }
+
+    // Commit final underline geometry synchronously so rapid switches never lag behind the clicked tab
+    line.style.transition = "none";
+    line.style.width = `${targetWidth}px`;
+    line.style.transform = `translate3d(${targetLeft}px, 0, 0)`;
+
+    if (prev && !isReducedMotion() && (prev.left !== targetLeft || prev.width !== targetWidth) && typeof line.animate === "function") {
+      line._craftUnderlineAnim = line.animate(
+        [
+          { width: `${prev.width}px`, transform: `translate3d(${prev.left}px, 0, 0)` },
+          { width: `${targetWidth}px`, transform: `translate3d(${targetLeft}px, 0, 0)` },
+        ],
+        { duration: 240, easing: "cubic-bezier(0.22, 1.15, 0.36, 1)", fill: "none" }
+      );
+    }
+
     const nextPos = { left: targetLeft, width: targetWidth };
     barEl._craftUnderlinePrev = nextPos;
     if (cacheKey) underlinePosCache.set(cacheKey, nextPos);

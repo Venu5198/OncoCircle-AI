@@ -23,6 +23,10 @@ window.LanApp = window.LanApp || {};
     return ns.api.escapeHtml(val ?? "");
   }
 
+  function t(key) {
+    return ns.i18n && typeof ns.i18n.t === "function" ? ns.i18n.t(key) : key;
+  }
+
   function toMonthKey(dateObj) {
     return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}`;
   }
@@ -659,16 +663,16 @@ window.LanApp = window.LanApp || {};
             <button type="button" class="btn btn-secondary cal-prev-month" style="min-height:32px;padding:4px 10px;" aria-label="Previous">${st.viewType === "week" ? "‹ Wk" : "‹"}</button>
             <strong class="cal-month-title">${esc(monthLabel)}</strong>
             <button type="button" class="btn btn-secondary cal-next-month" style="min-height:32px;padding:4px 10px;" aria-label="Next">${st.viewType === "week" ? "Wk ›" : "›"}</button>
-            <button type="button" class="btn btn-secondary cal-today-btn" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">Today</button>
+            <button type="button" class="btn btn-secondary cal-today-btn" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">${esc(t("cal_today"))}</button>
             <div class="checkin-mode-tabs" role="tablist" aria-label="Calendar grid mode">
-              <button type="button" class="checkin-mode-tab cal-grid-mode ${st.viewType === "month" ? "active" : ""}" data-gv="month">Month</button>
-              <button type="button" class="checkin-mode-tab cal-grid-mode ${st.viewType === "week" ? "active" : ""}" data-gv="week">Week</button>
+              <button type="button" class="checkin-mode-tab cal-grid-mode ${st.viewType === "month" ? "active" : ""}" data-gv="month">${esc(t("cal_month"))}</button>
+              <button type="button" class="checkin-mode-tab cal-grid-mode ${st.viewType === "week" ? "active" : ""}" data-gv="week">${esc(t("cal_week"))}</button>
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            ${!isFamily ? `<button type="button" class="btn btn-secondary cal-sync-ics-btn" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">📅 Sync Phone (.ics)</button>` : ""}
+            ${!isFamily ? `<button type="button" class="btn btn-secondary cal-sync-ics-btn" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">${esc(t("cal_sync_ics"))}</button>` : ""}
             ${mode === "clinician" ? `<button type="button" class="btn btn-secondary cal-set-hours-btn" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">⚙ Clinic Hours</button>` : ""}
-            ${!isFamily ? `<button type="button" class="btn btn-primary cal-book-slot-btn craft-magnetic" style="min-height:32px;padding:4px 12px;font-size:0.76rem;">📅 Book Open Slot</button>` : ""}
+            ${!isFamily ? `<button type="button" class="btn btn-primary cal-book-slot-btn craft-magnetic" style="min-height:32px;padding:4px 12px;font-size:0.76rem;">${esc(t("cal_book_slot"))}</button>` : ""}
           </div>
         </div>
         ${
@@ -692,8 +696,8 @@ window.LanApp = window.LanApp || {};
               <strong>${isFamily ? "Support Tasks" : "Agenda"} · ${esc(selPretty)}</strong>
               ${
                 !isFamily
-                  ? `<button type="button" class="btn btn-secondary cal-book-day-btn" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">+ Slot on Day</button>`
-                  : `<button type="button" class="btn btn-secondary cal-fam-offer-btn" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">+ Offer Support</button>`
+                  ? `<button type="button" class="btn btn-secondary cal-book-day-btn" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">${esc(t("cal_slot_day"))}</button>`
+                  : `<button type="button" class="btn btn-secondary cal-fam-offer-btn" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">${esc(t("cal_offer_support"))}</button>`
               }
             </div>
             ${

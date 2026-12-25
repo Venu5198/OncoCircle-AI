@@ -159,9 +159,17 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   background: var(--bg-app);
   border: 1px solid var(--border);
   border-radius: 999px;
+}
+
+.nav-segmented::-webkit-scrollbar {
+  display: none;
 }
 
 .nav-pill-glider {
@@ -684,13 +692,19 @@ body.easy-read-mode .hud-card:hover {
 
 .slider-row {
   display: grid;
-  grid-template-columns: minmax(76px, 94px) minmax(0, 1fr) 82px;
+  grid-template-columns: minmax(80px, 108px) minmax(0, 1fr) minmax(96px, max-content);
   align-items: center;
   gap: 8px;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
   font-size: 0.83rem;
   font-variant-numeric: tabular-nums;
+}
+
+.slider-row > span {
+  min-width: 0;
+  line-height: 1.2;
 }
 
 .slider-row input[type="range"] {
@@ -4409,11 +4423,18 @@ body.neuropathy-mode .craft-heart-wave-group {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   min-width: 0;
-  max-width: 100%;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-align: right;
-  font-size: 0.75rem;
+  text-align: center;
+  justify-self: end;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
 }
 
 .proactive-reminder-bar {
