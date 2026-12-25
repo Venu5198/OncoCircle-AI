@@ -76,11 +76,12 @@ def test_female_skin_glb_model_and_registration_biological_sex(client):
     from pathlib import Path
     import trimesh
 
-    glb_path = Path("frontend/static/models/female_skin.glb")
+    glb_path = Path("frontend/static/models/female_body.glb")
     assert glb_path.is_file()
     scene = trimesh.load(str(glb_path))
     tris = sum(len(g.faces) for g in scene.geometry.values())
-    assert tris > 20000
+    assert tris > 50000
+    assert any("skeleton" in k or "ribs" in k or "pelvis" in k for k in scene.geometry.keys())
 
     reg = client.post(
         "/api/auth/register",

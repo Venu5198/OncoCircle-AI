@@ -3,7 +3,7 @@ window.LanApp = window.LanApp || {};
 
 (function (ns) {
   const MODEL_URL = "/static/models/human_body.glb";
-  const FEMALE_SKIN_URL = "/static/models/female_skin.glb?v=20261225_81";
+  const FEMALE_SKIN_URL = "/static/models/female_body.glb?v=20261225_82";
   const ATLAS_URL = "/static/models/anatomy_atlas.glb?v=20261225_75";
   const THREE_SCRIPT_URL = "/js/vendor/three-bundle.min.js?v=20261216_30";
   let threeLoadPromise = null;
@@ -1074,11 +1074,10 @@ window.LanApp = window.LanApp || {};
     let controls = null;
     let bodyMeshes = [];
     let skinGroups = [];
-    let maleSkinGroup = null;
-    let femaleSkinGroup = null;
-    let maleSkinMeshes = [];
-    let femaleSkinMeshes = [];
-    let femaleSkinLoading = false;
+    let sexBuckets = { male: null, female: null };
+    let bodyLoading = { male: false, female: false };
+    let portNode = null;
+    let portMaterials = [];
     let gltfLoaderRef = null;
     let skinMaterial = null;
     let internalNodes = [];
@@ -1179,8 +1178,8 @@ window.LanApp = window.LanApp || {};
       }
 
       if (canIsolate) {
-        if (maleSkinGroup) maleSkinGroup.visible = false;
-        if (femaleSkinGroup) femaleSkinGroup.visible = false;
+        if (sexBuckets.male?.root) sexBuckets.male.root.visible = false;
+        if (sexBuckets.female?.root) sexBuckets.female.root.visible = false;
         skinGroups.forEach((sg) => (sg.visible = false));
         bodyMeshes.forEach((m) => (m.visible = false));
         internalNodes.forEach((n) => (n.visible = false));
@@ -1214,70 +1213,111 @@ window.LanApp = window.LanApp || {};
     }
 
     function syncSkinSexState() {
-      const useFem = bodySex === "female" && Boolean(femaleSkinGroup);
-      if (maleSkinGroup) maleSkinGroup.visible = !organOnlyMode && !useFem;
-      if (femaleSkinGroup) femaleSkinGroup.visible = !organOnlyMode && useFem;
-      maleSkinMeshes.forEach((m) => (m.visible = !organOnlyMode && !useFem));
-      femaleSkinMeshes.forEach((m) => (m.visible = !organOnlyMode && useFem));
-      bodyMeshes = useFem ? femaleSkinMeshes : maleSkinMeshes;
+      const activeKey = bodySex === "female" && sexBuckets.female ? "female" : sexBuckets.male ? "male" : "female";
+      const activeBucket = sexBuckets[activeKey];
+      const otherBucket = sexBuckets[activeKey === "female" ? "male" : "female"];
+      if (otherBucket?.root) otherBucket.root.visible = false;
+      if (activeBucket?.root) activeBucket.root.visible = !organOnlyMode;
+
+      if (activeBucket) {
+        skinGroups = activeBucket.skinGroups;
+        bodyMeshes = activeBucket.skinMeshes;
+        internalNodes = portNode ? [...activeBucket.internalNodes, portNode] : activeBucket.internalNodes;
+        internalMaterials = portMaterials.length ? [...activeBucket.internalMaterials, ...portMaterials] : activeBucket.internalMaterials;
+        skinGroups.forEach((sg) => (sg.visible = !organOnlyMode));
+        bodyMeshes.forEach((m) => (m.visible = !organOnlyMode));
+      }
       container.querySelectorAll(".bm3d-sex-opt").forEach((b) => {
         b.classList.toggle("active", b.dataset.sex === bodySex);
       });
     }
 
-    function ensureFemaleSkinLoaded() {
-      if (!scene || !window.OncoThree || !gltfLoaderRef || femaleSkinGroup || femaleSkinLoading) return;
-      femaleSkinLoading = true;
+    function ensureBodyLoaded(sexKey, onFirstReady) {
+      const key = sexKey === "female" ? "female" : "male";
+      if (!scene || !window.OncoThree || !gltfLoaderRef || sexBuckets[key] || bodyLoading[key]) return;
+      bodyLoading[key] = true;
       const T = window.OncoThree;
+      const url = key === "female" ? FEMALE_SKIN_URL : MODEL_URL;
       gltfLoaderRef.load(
-        FEMALE_SKIN_URL,
-        (fGltf) => {
-          femaleSkinLoading = false;
+        url,
+        (gltf) => {
+          bodyLoading[key] = false;
           if (disposed || !scene) return;
-          const fRoot = fGltf.scene || fGltf.scenes[0];
-          if (!fRoot) return;
-          // Align Female skin standing box uniformly to the Male body's height & center so internal skeleton/organs align accurately
-          const targetBox = maleSkinGroup ? new T.Box3().setFromObject(maleSkinGroup) : new T.Box3(new T.Vector3(-0.5, -1, -0.2), new T.Vector3(0.5, 1, 0.2));
-          const tSize = new T.Vector3();
-          const tCenter = new T.Vector3();
-          targetBox.getSize(tSize);
-          targetBox.getCenter(tCenter);
-
-          const fBox = new T.Box3().setFromObject(fRoot);
-          const fSize = new T.Vector3();
-          fBox.getSize(fSize);
-          if (fSize.y > 0.01 && tSize.y > 0.01) {
-            const s = tSize.y / fSize.y;
-            fRoot.scale.multiplyScalar(s);
+          const root = gltf.scene || gltf.scenes[0];
+          if (!root) {
+            if (onFirstReady) onFirstReady(false);
+            return;
           }
-          fRoot.updateMatrixWorld(true);
-          const fBox2 = new T.Box3().setFromObject(fRoot);
-          const fCenter2 = new T.Vector3();
-          fBox2.getCenter(fCenter2);
-          fRoot.position.x += tCenter.x - fCenter2.x;
-          fRoot.position.y += targetBox.min.y - fBox2.min.y;
-          fRoot.position.z += tCenter.z - fCenter2.z;
-          fRoot.updateMatrixWorld(true);
+          // Normalize sculpted figure to exact standing height 2.0 units centered at (0, 0, 0)
+          const box = new T.Box3().setFromObject(root);
+          const size = new T.Vector3();
+          const center = new T.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+          if (size.y > 0.01) {
+            const normScale = 2.0 / size.y;
+            root.scale.multiplyScalar(normScale);
+            root.position.sub(center.multiplyScalar(normScale));
+          }
+          root.updateMatrixWorld(true);
 
-          femaleSkinGroup = fRoot;
-          femaleSkinMeshes = [];
-          fRoot.traverse((child) => {
-            if (child.isMesh && child.geometry) {
-              if (!child.geometry.attributes.normal) {
-                child.geometry.computeVertexNormals();
-              }
-              child.material = skinMaterial;
-              child.renderOrder = 10;
-              femaleSkinMeshes.push(child);
+          const bucket = { root, skinGroups: [], skinMeshes: [], internalNodes: [], internalMaterials: [] };
+          root.children.forEach((sysGroup) => {
+            const sysName = (sysGroup.name || "").toLowerCase();
+            if (sysName === "skin") {
+              bucket.skinGroups.push(sysGroup);
+              sysGroup.traverse((child) => {
+                if (child.isMesh && child.geometry) {
+                  if (!child.geometry.attributes.normal) {
+                    child.geometry.computeVertexNormals();
+                  }
+                  child.material = skinMaterial;
+                  child.renderOrder = 10;
+                  bucket.skinMeshes.push(child);
+                }
+              });
+            } else {
+              bucket.internalNodes.push(sysGroup);
+              sysGroup.traverse((child) => {
+                if (child.isMesh && child.geometry) {
+                  if (!child.geometry.attributes.normal) {
+                    child.geometry.computeVertexNormals();
+                  }
+                  const cname = (child.name || "").toLowerCase();
+                  const mat = createSystemMaterial(T, sysName, cname);
+                  child.material = mat;
+                  child.renderOrder = sysName === "vessels" ? 3 : sysName === "organs" ? 2 : 1;
+                  bucket.internalMaterials.push(mat);
+                  if (cancerFocus.target_organ_mesh.includes(cname)) {
+                    targetPulseEntries.push({
+                      mat,
+                      colorHex:
+                        cname.includes("rib") ||
+                        cname.includes("clavicle") ||
+                        cname.includes("sternum") ||
+                        cname.includes("spine") ||
+                        cname.includes("skull") ||
+                        cname === "pelvis"
+                          ? 0x0d9488
+                          : 0x14b8a6,
+                      baseEmissive: 0x000000,
+                      baseIntensity: 0,
+                    });
+                  }
+                }
+              });
             }
           });
-          skinGroups.push(fRoot);
-          scene.add(fRoot);
+          sexBuckets[key] = bucket;
+          scene.add(root);
           syncSkinSexState();
+          applyLayerDepth(layerPct, { keepOrganOnly: true });
+          if (onFirstReady) onFirstReady(true);
         },
         undefined,
         () => {
-          femaleSkinLoading = false;
+          bodyLoading[key] = false;
+          if (onFirstReady) onFirstReady(false);
         }
       );
     }
@@ -1288,10 +1328,11 @@ window.LanApp = window.LanApp || {};
       container.querySelectorAll(".bm3d-sex-opt").forEach((b) => {
         b.classList.toggle("active", b.dataset.sex === bodySex);
       });
-      if (bodySex === "female" && !femaleSkinGroup) {
-        ensureFemaleSkinLoaded();
+      if (!sexBuckets[bodySex] && !use2dFallback) {
+        ensureBodyLoaded(bodySex);
       }
       syncSkinSexState();
+      applyLayerDepth(layerPct, { keepOrganOnly: true });
       if (use2dFallback) mount2DFallback();
     }
 
@@ -1316,11 +1357,13 @@ window.LanApp = window.LanApp || {};
         return;
       }
 
-      const t = layerPct / 100;
+      // 0%–5% renders crisp opaque outer skin only; >5% reveals matched internal anatomy smoothly
+      const effectivePct = layerPct <= 5 ? 0 : layerPct;
+      const t = effectivePct / 100;
       if (skinMaterial) {
-        const nextTransp = layerPct > 0;
+        const nextTransp = effectivePct > 0;
         const transpChanged = skinMaterial.transparent !== nextTransp;
-        if (layerPct === 0) {
+        if (effectivePct === 0) {
           skinMaterial.transparent = false;
           skinMaterial.opacity = 1.0;
           skinMaterial.depthWrite = true;
@@ -1332,7 +1375,7 @@ window.LanApp = window.LanApp || {};
         if (transpChanged) skinMaterial.needsUpdate = true;
       }
 
-      const showInternal = layerPct > 0;
+      const showInternal = effectivePct > 0;
       const internalAlpha = showInternal ? Math.min(1.0, t * 2.2) : 0;
       const solidInternal = internalAlpha >= 0.85;
       internalNodes.forEach((n) => {
@@ -1616,11 +1659,10 @@ window.LanApp = window.LanApp || {};
 
       bodyMeshes = [];
       skinGroups = [];
-      maleSkinGroup = null;
-      femaleSkinGroup = null;
-      maleSkinMeshes = [];
-      femaleSkinMeshes = [];
-      femaleSkinLoading = false;
+      sexBuckets = { male: null, female: null };
+      bodyLoading = { male: false, female: false };
+      portNode = null;
+      portMaterials = [];
       internalNodes = [];
       internalMaterials = [];
       atlasGroups = new Map();
@@ -1656,232 +1698,150 @@ window.LanApp = window.LanApp || {};
       }
       gltfLoaderRef = loader;
 
-      loader.load(
-        MODEL_URL,
-        (gltf) => {
-          if (disposed || !scene) return;
-          const root = gltf.scene || gltf.scenes[0];
-          if (!root) {
-            use2dFallback = true;
-            mount2DFallback();
-            return;
-          }
-
-          // Normalize sculpted figure to exact standing height 2.0 units centered at (0, 0, 0)
-          const box = new T.Box3().setFromObject(root);
-          const size = new T.Vector3();
-          const center = new T.Vector3();
-          box.getSize(size);
-          box.getCenter(center);
-          if (size.y > 0.01) {
-            const normScale = 2.0 / size.y;
-            root.scale.multiplyScalar(normScale);
-            root.position.sub(center.multiplyScalar(normScale));
-          }
-          root.updateMatrixWorld(true);
-
-          // Walk glTF systems: separate outer sculpted skin vs internal skeleton/organs/vessels
-          root.children.forEach((sysGroup) => {
-            const sysName = (sysGroup.name || "").toLowerCase();
-            if (sysName === "skin") {
-              maleSkinGroup = sysGroup;
-              skinGroups.push(sysGroup);
-              sysGroup.traverse((child) => {
-                if (child.isMesh && child.geometry) {
-                  // Preserve quantized GLB Int8 normals; computeVertexNormals() zeroes Int8Array attributes in Three.js
-                  if (!child.geometry.attributes.normal) {
-                    child.geometry.computeVertexNormals();
-                  }
-                  child.material = skinMaterial;
-                  child.renderOrder = 10;
-                  maleSkinMeshes.push(child);
-                  bodyMeshes.push(child);
-                }
-              });
-            } else {
-              internalNodes.push(sysGroup);
-              sysGroup.traverse((child) => {
-                if (child.isMesh && child.geometry) {
-                  if (!child.geometry.attributes.normal) {
-                    child.geometry.computeVertexNormals();
-                  }
-                  const cname = (child.name || "").toLowerCase();
-                  const mat = createSystemMaterial(T, sysName, cname);
-                  child.material = mat;
-                  child.renderOrder = sysName === "vessels" ? 3 : sysName === "organs" ? 2 : 1;
-                  internalMaterials.push(mat);
-                  if (cancerFocus.target_organ_mesh.includes(cname)) {
-                    targetPulseEntries.push({
-                      mat,
-                      colorHex:
-                        cname.includes("rib") ||
-                        cname.includes("clavicle") ||
-                        cname.includes("sternum") ||
-                        cname.includes("spine") ||
-                        cname.includes("skull") ||
-                        cname === "pelvis"
-                          ? 0x0d9488
-                          : 0x14b8a6,
-                      baseEmissive: 0x000000,
-                      baseIntensity: 0,
-                    });
-                  }
-                }
-              });
-            }
-          });
-          scene.add(root);
-
-          // Add Subcutaneous Left Chest Port & Catheter into Superior Vena Cava
-          if (T.TubeGeometry && T.CatmullRomCurve3) {
-            const { portGroup, materials } = buildChemoPortAssembly(T);
-            scene.add(portGroup);
-            internalNodes.push(portGroup);
-            internalMaterials.push(...materials);
-            if (cancerFocus.target_organ_mesh.includes("chemo_port_assembly")) {
-              materials.forEach((mat) => {
-                targetPulseEntries.push({
-                  mat,
-                  colorHex: 0x0ea5e9,
-                  baseEmissive: mat.emissive ? mat.emissive.getHex() : 0x0284c7,
-                  baseIntensity: mat.emissiveIntensity || 0.35,
-                });
-              });
-            }
-          }
-
-          applyLayerDepth(layerPct, { keepOrganOnly: true });
-          if (bodySex === "female") {
-            ensureFemaleSkinLoaded();
-          }
-          syncSkinSexState();
-          if (!cachedView && hasPrimaryFocus && !organOnlyMode) {
-            camGoal = {
-              pos: new T.Vector3(...cancerFocus.camera_preset.pos),
-              target: new T.Vector3(...cancerFocus.camera_preset.target),
-            };
-          }
-          if (loadingBadge) loadingBadge.remove();
-          sync3dPinMarkers();
-          syncPreviewPin();
-
-          // Load segmented Multi-Organ Atlas alongside human_body.glb for Organ Only isolation
-          loader.load(
-            ATLAS_URL,
-            (atlasGltf) => {
-              if (disposed || !scene) return;
-              const aRoot = atlasGltf.scene || atlasGltf.scenes[0];
-              if (!aRoot) return;
-              atlasRoot = aRoot;
-              atlasRoot.visible = false;
-              const targetOrgan = effectiveLoc ? effectiveLoc.target_organ : null;
-              const targetSubsite = effectiveLoc ? effectiveLoc.cancer_subsite : null;
-
-              aRoot.traverse((node) => {
-                const nname = (node.name || "").toLowerCase();
-                if (ORGAN_GROUP_TITLES[nname]) {
-                  atlasGroups.set(nname, node);
-                }
-              });
-
-              const TISSUE_COLORS = {
-                lungs: 0xd98a9c,
-                trachea_bronchi: 0xcfd8e3,
-                liver: 0x9e4747,
-                gallbladder_biliary: 0x4d9458,
-                stomach_fundus_body: 0xd4847c,
-                stomach_antrum: 0xcf7d75,
-                pancreas_head: 0xdcb46c,
-                pancreas_body_tail: 0xdcb46c,
-                colon: 0xd4847c,
-                kidney_left: 0xa24a4a,
-                kidney_right: 0xa24a4a,
-                bladder: 0xd8a67e,
-                prostate: 0xc0808e,
-                uterus_ovaries: 0xd08696,
-                neuro_hn: 0xe0b4ac,
-                cerebellum: 0xc99c96,
-                thyroid: 0xc4767e,
-                cervical_lymph_nodes: 0x5eb8a4,
-                breast: 0xe2a8a4,
-                axillary_lymph_nodes: 0x5eb8a4,
-                chest_port: 0x4a90d9,
-                spleen: 0x984660,
-                lymphatic_chain: 0x5eb8a4,
-              };
-
-              atlasGroups.forEach((grp, organKey) => {
-                const isTargetOrgan = organKey === targetOrgan;
-                grp.traverse((ch) => {
-                  if (!ch.isMesh || !ch.geometry) return;
-                  ch.geometry.computeVertexNormals();
-                  const subName = (ch.name || "").toLowerCase();
-                  const isHitSubsite = Boolean(isTargetOrgan && targetSubsite && subName === targetSubsite);
-                  const baseCol =
-                    TISSUE_COLORS[subName] ||
-                    TISSUE_COLORS[organKey] ||
-                    (ch.material && ch.material.color ? ch.material.color.getHex() : 0xd98a9c);
-                  const MatCtor = T.MeshPhysicalMaterial || T.MeshStandardMaterial;
-                  const matOpts = {
-                    color: isHitSubsite ? 0xf43f5e : baseCol,
-                    emissive: isHitSubsite ? 0xe11d48 : 0x000000,
-                    emissiveIntensity: isHitSubsite ? 0.36 : 0.0,
-                    roughness: isHitSubsite ? 0.32 : 0.40,
-                    metalness: subName === "chest_port" ? 0.25 : 0.03,
-                    flatShading: false,
-                    transparent: isHitSubsite,
-                    opacity: isHitSubsite ? 0.96 : 1.0,
-                    depthWrite: true,
-                    side: subName.includes("breast") ? (T.DoubleSide || 2) : (T.FrontSide || 0),
-                  };
-                  if (T.MeshPhysicalMaterial) {
-                    matOpts.clearcoat = isHitSubsite ? 0.36 : 0.25;
-                    matOpts.clearcoatRoughness = 0.38;
-                    matOpts.sheen = 0.35;
-                    matOpts.sheenRoughness = 0.55;
-                    matOpts.sheenColor = new T.Color(isHitSubsite ? 0xfda4af : 0xfff1f2);
-                  }
-                  const mat = new MatCtor(matOpts);
-                  ch.material = mat;
-                  ch.renderOrder = isHitSubsite ? 12 : 11;
-                  if (isTargetOrgan) {
-                    activeOrganMeshes.push(ch);
-                    if (isHitSubsite || !targetSubsite) {
-                      subsitePulseEntries.push({
-                        mat,
-                        colorHex: isHitSubsite ? 0xe11d48 : 0xd97706,
-                      });
-                    }
-                  }
-                });
-              });
-
-              scene.add(atlasRoot);
-              atlasLoaded = true;
-              if (organOnlyMode && effectiveLoc && atlasGroups.has(effectiveLoc.target_organ)) {
-                applyOrganIsolationState(!cachedView);
-              } else if (organOnlyMode) {
-                organOnlyMode = false;
-                applyLayerDepth(layerPct);
-              }
-            },
-            undefined,
-            () => {
-              // Silent graceful fallback to body X-Ray when atlas fails
-              atlasLoaded = false;
-            }
-          );
-        },
-        undefined,
-        () => {
-          if (disposed) return;
+      ensureBodyLoaded(bodySex, (loadedOk) => {
+        if (!loadedOk) {
           use2dFallback = true;
           const toggleBtn = container.querySelector(".bm3d-toggle-2d");
           if (toggleBtn) toggleBtn.textContent = "3D View";
           mount2DFallback();
           ns.notify.toast("3D anatomy mesh unavailable — switched to 2D anatomical view", "info");
+          return;
         }
-      );
+        // Add Subcutaneous Left Chest Port & Catheter into Superior Vena Cava
+        if (T.TubeGeometry && T.CatmullRomCurve3) {
+          const { portGroup, materials } = buildChemoPortAssembly(T);
+          portNode = portGroup;
+          portMaterials = materials;
+          scene.add(portGroup);
+          if (cancerFocus.target_organ_mesh.includes("chemo_port_assembly")) {
+            materials.forEach((mat) => {
+              targetPulseEntries.push({
+                mat,
+                colorHex: 0x0ea5e9,
+                baseEmissive: mat.emissive ? mat.emissive.getHex() : 0x0284c7,
+                baseIntensity: mat.emissiveIntensity || 0.35,
+              });
+            });
+          }
+        }
+        syncSkinSexState();
+        applyLayerDepth(layerPct, { keepOrganOnly: true });
+        if (!cachedView && hasPrimaryFocus && !organOnlyMode) {
+          camGoal = {
+            pos: new T.Vector3(...cancerFocus.camera_preset.pos),
+            target: new T.Vector3(...cancerFocus.camera_preset.target),
+          };
+        }
+        if (loadingBadge) loadingBadge.remove();
+        sync3dPinMarkers();
+        syncPreviewPin();
+
+        // Load segmented Multi-Organ Atlas alongside active body model for Organ Only isolation
+        loader.load(
+          ATLAS_URL,
+          (atlasGltf) => {
+            if (disposed || !scene) return;
+            const aRoot = atlasGltf.scene || atlasGltf.scenes[0];
+            if (!aRoot) return;
+            atlasRoot = aRoot;
+            atlasRoot.visible = false;
+            const targetOrgan = effectiveLoc ? effectiveLoc.target_organ : null;
+            const targetSubsite = effectiveLoc ? effectiveLoc.cancer_subsite : null;
+
+            aRoot.traverse((node) => {
+              const nname = (node.name || "").toLowerCase();
+              if (ORGAN_GROUP_TITLES[nname]) {
+                atlasGroups.set(nname, node);
+              }
+            });
+
+            const TISSUE_COLORS = {
+              lungs: 0xd98a9c,
+              trachea_bronchi: 0xcfd8e3,
+              liver: 0x9e4747,
+              gallbladder_biliary: 0x4d9458,
+              stomach_fundus_body: 0xd4847c,
+              stomach_antrum: 0xcf7d75,
+              pancreas_head: 0xdcb46c,
+              pancreas_body_tail: 0xdcb46c,
+              colon: 0xd4847c,
+              kidney_left: 0xa24a4a,
+              kidney_right: 0xa24a4a,
+              bladder: 0xd8a67e,
+              prostate: 0xc0808e,
+              uterus_ovaries: 0xd08696,
+              neuro_hn: 0xe0b4ac,
+              cerebellum: 0xc99c96,
+              thyroid: 0xc4767e,
+              cervical_lymph_nodes: 0x5eb8a4,
+              breast: 0xe2a8a4,
+              axillary_lymph_nodes: 0x5eb8a4,
+              chest_port: 0x4a90d9,
+              spleen: 0x984660,
+              lymphatic_chain: 0x5eb8a4,
+            };
+
+            atlasGroups.forEach((grp, organKey) => {
+              const isTargetOrgan = organKey === targetOrgan;
+              grp.traverse((ch) => {
+                if (!ch.isMesh || !ch.geometry) return;
+                ch.geometry.computeVertexNormals();
+                const subName = (ch.name || "").toLowerCase();
+                const isHitSubsite = Boolean(isTargetOrgan && targetSubsite && subName === targetSubsite);
+                const baseCol =
+                  TISSUE_COLORS[subName] ||
+                  TISSUE_COLORS[organKey] ||
+                  (ch.material && ch.material.color ? ch.material.color.getHex() : 0xd98a9c);
+                const MatCtor = T.MeshPhysicalMaterial || T.MeshStandardMaterial;
+                const matOpts = {
+                  color: isHitSubsite ? 0xf43f5e : baseCol,
+                  emissive: isHitSubsite ? 0xe11d48 : 0x000000,
+                  emissiveIntensity: isHitSubsite ? 0.36 : 0.0,
+                  roughness: isHitSubsite ? 0.32 : 0.40,
+                  metalness: subName === "chest_port" ? 0.25 : 0.03,
+                  flatShading: false,
+                  transparent: isHitSubsite,
+                  opacity: isHitSubsite ? 0.96 : 1.0,
+                  depthWrite: true,
+                  side: subName.includes("breast") ? (T.DoubleSide || 2) : (T.FrontSide || 0),
+                };
+                if (T.MeshPhysicalMaterial) {
+                  matOpts.clearcoat = isHitSubsite ? 0.36 : 0.25;
+                  matOpts.clearcoatRoughness = 0.38;
+                  matOpts.sheen = 0.35;
+                  matOpts.sheenRoughness = 0.55;
+                  matOpts.sheenColor = new T.Color(isHitSubsite ? 0xfda4af : 0xfff1f2);
+                }
+                const mat = new MatCtor(matOpts);
+                ch.material = mat;
+                ch.renderOrder = isHitSubsite ? 12 : 11;
+                if (isTargetOrgan) {
+                  activeOrganMeshes.push(ch);
+                  if (isHitSubsite || !targetSubsite) {
+                    subsitePulseEntries.push({
+                      mat,
+                      colorHex: isHitSubsite ? 0xe11d48 : 0xd97706,
+                    });
+                  }
+                }
+              });
+            });
+
+            scene.add(atlasRoot);
+            atlasLoaded = true;
+            if (organOnlyMode && effectiveLoc && atlasGroups.has(effectiveLoc.target_organ)) {
+              applyOrganIsolationState(!cachedView);
+            } else if (organOnlyMode) {
+              organOnlyMode = false;
+              applyLayerDepth(layerPct);
+            }
+          },
+          undefined,
+          () => {
+            atlasLoaded = false;
+          }
+        );
+      });
 
       const raycaster = new T.Raycaster();
       const pointer = new T.Vector2();
