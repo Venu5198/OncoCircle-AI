@@ -50,7 +50,7 @@ services:
       OPS_CHAT_URL: http://ops-chat:9003
       HOST: 0.0.0.0
       PORT: "9001"
-    command: ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "9001", "--workers", "1"]
+    command: ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "9001", "--workers", "2"]
     ports:
       - "9001:9001"
     volumes:
@@ -86,7 +86,7 @@ services:
       OPS_CHAT_URL: http://ops-chat:9003
       HOST: 0.0.0.0
       PORT: "9002"
-    command: ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "9002", "--workers", "1"]
+    command: ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "9002", "--workers", "2"]
     ports:
       - "9002:9002"
     volumes:
@@ -122,7 +122,7 @@ services:
       CLINICAL_AI_URL: http://clinical-ai:9002
       HOST: 0.0.0.0
       PORT: "9003"
-    command: ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "9003", "--workers", "1"]
+    command: ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "9003", "--workers", "2"]
     ports:
       - "9003:9003"
     volumes:

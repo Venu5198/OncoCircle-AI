@@ -78,6 +78,22 @@ class InMemoryRateLimiter:
             )
         bucket.append(now)
 
+    async def check_async(self, key: str, max_requests: int, window_seconds: int) -> None:
+        settings = get_settings()
+        if not settings.rate_limit_enabled:
+            return
+        from backend.app.database.redis_store import redis_store
+
+        if redis_store.is_connected:
+            allowed, _remaining = await redis_store.check_rate_limit(key, max_requests, window_seconds)
+            if not allowed:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Too many requests. Please slow down and try again.",
+                )
+            return
+        self.check(key, max_requests, window_seconds)
+
     def reset(self) -> None:
         self._hits.clear()
 
@@ -86,11 +102,11 @@ rate_limiter = InMemoryRateLimiter()
 
 
 def rate_limit(bucket_name: str, max_requests: int, window_seconds: int):
-    """Dependency factory enforcing per-IP sliding-window rate limits."""
+    """Dependency factory enforcing per-IP sliding/Redis rate limits."""
 
     async def _dependency(request: Request) -> None:
         client_host = request.client.host if request.client else "unknown"
-        rate_limiter.check(f"{bucket_name}:{client_host}", max_requests, window_seconds)
+        await rate_limiter.check_async(f"{bucket_name}:{client_host}", max_requests, window_seconds)
 
     return _dependency
 

@@ -2,14 +2,19 @@
 
 import asyncio
 import contextlib
+import hashlib
+import json
 import logging
+import time
+import uuid
+from collections import deque
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.api import (
@@ -47,13 +52,68 @@ from backend.app.websocket.handlers import handle_websocket_connection
 from backend.app.websocket.manager import ws_manager
 
 
-def configure_logging(level_name: str) -> None:
-    """Configure structured logging without leaking secrets."""
+class _JsonLogFormatter(logging.Formatter):
+    """Compact JSON structured log formatter keeping PHI/secrets out of stdout."""
+
+    def __init__(self, tier: str) -> None:
+        super().__init__()
+        self.tier = tier
+
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "ts": self.formatTime(record, "%Y-%m-%dT%H:%M:%S"),
+            "level": record.levelname,
+            "tier": self.tier,
+            "logger": record.name,
+            "msg": record.getMessage(),
+        }
+        if record.exc_info:
+            payload["exc"] = self.formatException(record.exc_info)
+        return json.dumps(payload, ensure_ascii=False)
+
+
+class _LatencyTracker:
+    """Bounded rolling window tracking p50/p95/p99 API latencies & 5xx errors."""
+
+    def __init__(self, maxlen: int = 2048) -> None:
+        self._samples: deque[float] = deque(maxlen=maxlen)
+        self.total_requests: int = 0
+        self.errors_5xx: int = 0
+
+    def record(self, duration_ms: float, status_code: int) -> None:
+        self.total_requests += 1
+        self._samples.append(round(duration_ms, 2))
+        if status_code >= 500:
+            self.errors_5xx += 1
+
+    def snapshot(self) -> dict[str, object]:
+        if not self._samples:
+            return {"count": 0, "total_requests": self.total_requests, "errors_5xx": self.errors_5xx, "p50": 0.0, "p95": 0.0, "p99": 0.0}
+        ordered = sorted(self._samples)
+        n = len(ordered)
+
+        def pct(p: float) -> float:
+            idx = min(n - 1, max(0, int((n - 1) * p)))
+            return round(ordered[idx], 2)
+
+        return {
+            "count": n,
+            "total_requests": self.total_requests,
+            "errors_5xx": self.errors_5xx,
+            "p50": pct(0.50),
+            "p95": pct(0.95),
+            "p99": pct(0.99),
+        }
+
+
+def configure_logging(level_name: str, service_tier: str = "all") -> None:
+    """Configure JSON structured logging without leaking secrets."""
     level = getattr(logging, level_name.upper(), logging.INFO)
-    logging.basicConfig(
-        level=level,
-        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-    )
+    handler = logging.StreamHandler()
+    handler.setFormatter(_JsonLogFormatter(service_tier))
+    root = logging.getLogger()
+    root.handlers = [handler]
+    root.setLevel(level)
 
 
 async def _expiration_cleanup_loop(stop_event: asyncio.Event, interval_seconds: int) -> None:
@@ -132,7 +192,7 @@ async def _medication_worker_loop(stop_event: asyncio.Event, interval_seconds: i
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Connect MongoDB, ensure storage directories, run background workers, and shut down cleanly."""
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.service_tier)
     logger = logging.getLogger("backend.app.main")
 
     AttachmentService().ensure_storage_dirs()
@@ -188,10 +248,83 @@ def create_app(service_tier: str | None = None) -> FastAPI:
             allow_headers=["Authorization", "Content-Type"],
         )
 
+    latency_tracker = _LatencyTracker()
+
     @app.middleware("http")
-    async def no_stale_static_cache(request, call_next):
-        response = await call_next(request)
+    async def observability_and_idempotency(request, call_next):
+        start_ts = time.perf_counter()
+        req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
         p = request.url.path
+
+        # Idempotency-Key deduplication on POST /api/* mutations (prevents double-submit lag bugs)
+        raw_idem = (request.headers.get("Idempotency-Key") or "").strip()
+        idem_id = None
+        if raw_idem and len(raw_idem) <= 128 and request.method.upper() == "POST" and p.startswith("/api/"):
+            auth_hdr = request.headers.get("Authorization") or request.headers.get("Cookie") or "anon"
+            auth_fp = hashlib.sha256(auth_hdr.encode("utf-8")).hexdigest()[:16]
+            idem_id = hashlib.sha256(f"{p}:{auth_fp}:{raw_idem}".encode("utf-8")).hexdigest()
+            cached = await redis_store.get_idempotent_response(idem_id)
+            if cached is not None:
+                dur_ms = (time.perf_counter() - start_ts) * 1000.0
+                latency_tracker.record(dur_ms, int(cached.get("status_code", 200)))
+                return JSONResponse(
+                    content=cached.get("body"),
+                    status_code=int(cached.get("status_code", 200)),
+                    headers={
+                        "X-Request-ID": req_id,
+                        "X-Response-Time-Ms": f"{dur_ms:.2f}",
+                        "X-Idempotent-Replay": "true",
+                    },
+                )
+            acquired = await redis_store.acquire_idempotency_lock(idem_id, ttl_seconds=20)
+            if not acquired:
+                return JSONResponse(
+                    content={"detail": "Duplicate request currently in progress"},
+                    status_code=409,
+                    headers={"X-Request-ID": req_id},
+                )
+
+        try:
+            response = await call_next(request)
+        except Exception:
+            if idem_id:
+                await redis_store.release_idempotency_lock(idem_id)
+            dur_ms = (time.perf_counter() - start_ts) * 1000.0
+            latency_tracker.record(dur_ms, 500)
+            raise
+
+        if idem_id:
+            try:
+                ct = (response.headers.get("content-type") or "").lower()
+                if response.status_code < 500 and "application/json" in ct:
+                    chunks = []
+                    async for chunk in response.body_iterator:
+                        chunks.append(chunk)
+                    raw_body = b"".join(chunks)
+                    parsed_body = json.loads(raw_body.decode("utf-8"))
+                    await redis_store.set_idempotent_response(
+                        idem_id,
+                        {"status_code": response.status_code, "body": parsed_body},
+                        ttl_seconds=300,
+                    )
+                    new_headers = dict(response.headers)
+                    new_headers.pop("content-length", None)
+                    response = Response(
+                        content=raw_body,
+                        status_code=response.status_code,
+                        headers=new_headers,
+                        media_type=response.media_type,
+                    )
+            except Exception:
+                pass
+            finally:
+                await redis_store.release_idempotency_lock(idem_id)
+
+        dur_ms = (time.perf_counter() - start_ts) * 1000.0
+        latency_tracker.record(dur_ms, response.status_code)
+        response.headers["X-Request-ID"] = req_id
+        response.headers["X-Response-Time-Ms"] = f"{dur_ms:.2f}"
+
         if p in ("/", "/login", "/login.html", "/welcome", "/welcome.html", "/share", "/share.html") or p.startswith(("/css/", "/js/")):
             response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
             response.headers["Pragma"] = "no-cache"
@@ -238,6 +371,17 @@ def create_app(service_tier: str | None = None) -> FastAPI:
             "redis": redis_store.status_label,
             "active_ws_connections": ws_manager.connection_count(),
             "online_users": len(ws_manager.online_user_ids()),
+            "latency_ms": latency_tracker.snapshot(),
+        }
+
+    @app.get("/api/metrics", tags=["health"])
+    async def runtime_metrics() -> dict[str, object]:
+        """Expose live p50/p95/p99 latency and error counters for operations monitoring."""
+        return {
+            "service_tier": tier,
+            "redis": redis_store.status_label,
+            "latency_ms": latency_tracker.snapshot(),
+            "active_ws_connections": ws_manager.connection_count(),
         }
 
     if tier in ("all", "medium"):

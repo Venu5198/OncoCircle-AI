@@ -460,6 +460,7 @@
 .hud-card {
   position: relative;
   overflow: hidden;
+  isolation: isolate;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--bento-radius, 20px);

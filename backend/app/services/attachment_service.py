@@ -270,6 +270,19 @@ class AttachmentService:
         if total_bytes == 0:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty")
 
+        if kind == "attachment" and mime in {"image/jpeg", "image/jpg", "image/png", "image/webp"}:
+            from backend.app.services.media_optimizer import optimize_image_to_webp
+
+            opt_bytes, opt_mime, opt_ext = optimize_image_to_webp(bytes(buf), mime, max_dim=1600, quality=84)
+            if opt_bytes and opt_mime:
+                buf = bytearray(opt_bytes)
+                total_bytes = len(buf)
+                mime = opt_mime
+                if opt_ext == ".webp" and Path(stored_filename).suffix.lower() != ".webp":
+                    stored_filename = f"{Path(stored_filename).stem}.webp"
+                    relative_path = f"{subdir}/{stored_filename}"
+                    disk_path = self.resolve_safe_disk_path(relative_path)
+
         encrypted_blob = encrypt_bytes(bytes(buf), self.settings)
         try:
             async with aiofiles.open(disk_path, "wb") as out_file:

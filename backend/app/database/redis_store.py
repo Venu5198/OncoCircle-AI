@@ -185,6 +185,47 @@ class RedisStore:
                 logger.debug("Redis next_sequence failed (%s), using fallback", exc)
         return await self._fallback.incr_seeded(key, seed=seed)
 
+    async def check_rate_limit(self, key: str, max_requests: int, window_seconds: int) -> tuple[bool, int]:
+        """Fixed-window atomic Redis counter shared across all workers.
+
+        Returns (allowed, remaining_attempts). When Redis is unavailable, returns (True, max_requests)
+        so the caller can enforce its local in-process limiter seamlessly.
+        """
+        if not self.is_connected:
+            return True, max_requests
+        redis_key = f"rl:{key}"
+        try:
+            count = int(await self._client.incr(redis_key))
+            if count == 1:
+                await self._client.expire(redis_key, max(1, int(window_seconds)))
+            remaining = max(0, max_requests - count)
+            return count <= max_requests, remaining
+        except Exception as exc:
+            logger.debug("Redis check_rate_limit failed (%s), using fallback", exc)
+            return True, max_requests
+
+    async def acquire_idempotency_lock(self, key: str, ttl_seconds: int = 20) -> bool:
+        """Acquire a short NX lock for an in-flight idempotent request."""
+        if self.is_connected:
+            try:
+                return bool(await self._client.set(f"idem_lock:{key}", "1", nx=True, ex=ttl_seconds))
+            except Exception:
+                return True
+        existing = await self._fallback.get(f"idem_lock:{key}")
+        if existing:
+            return False
+        await self._fallback.set(f"idem_lock:{key}", "1", ex=ttl_seconds)
+        return True
+
+    async def release_idempotency_lock(self, key: str) -> None:
+        await self.delete(f"idem_lock:{key}")
+
+    async def get_idempotent_response(self, key: str) -> Optional[dict[str, Any]]:
+        return await self.get_json(f"idem_res:{key}")
+
+    async def set_idempotent_response(self, key: str, payload: dict[str, Any], ttl_seconds: int = 300) -> None:
+        await self.set_json(f"idem_res:{key}", payload, ttl_seconds=ttl_seconds)
+
     async def publish_ws_event(self, user_ids: Iterable[str], event: str, data: dict[str, Any]) -> bool:
         """Publish a WebSocket delivery batch over Redis Pub/Sub. Returns True when dispatched."""
         targets = [str(uid) for uid in user_ids if uid]

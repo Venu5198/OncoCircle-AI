@@ -243,6 +243,12 @@ window.LanApp = window.LanApp || {};
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
       }
+      if (method === "POST" && options.idempotencyKey && !headers["Idempotency-Key"]) {
+        headers["Idempotency-Key"] =
+          typeof options.idempotencyKey === "string"
+            ? options.idempotencyKey
+            : (crypto?.randomUUID ? crypto.randomUUID() : `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
+      }
       if (options.body && !(options.body instanceof FormData) && !headers["Content-Type"]) {
         headers["Content-Type"] = "application/json";
       }

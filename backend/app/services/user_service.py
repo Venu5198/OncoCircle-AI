@@ -109,6 +109,23 @@ class UserService:
             disk_path.unlink(missing_ok=True)
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded avatar is empty")
 
+        if mime in {"image/jpeg", "image/jpg", "image/png", "image/webp"}:
+            from backend.app.services.media_optimizer import optimize_image_to_webp
+
+            raw_bytes = disk_path.read_bytes()
+            opt_bytes, opt_mime, opt_ext = optimize_image_to_webp(raw_bytes, mime, max_dim=512, quality=84)
+            if opt_bytes and opt_mime == "image/webp":
+                webp_filename = f"{Path(filename).stem}.webp"
+                webp_rel = f"avatars/{webp_filename}"
+                webp_disk = (root / webp_rel).resolve()
+                if webp_disk.is_relative_to(root):
+                    webp_disk.write_bytes(opt_bytes)
+                    if webp_disk != disk_path:
+                        disk_path.unlink(missing_ok=True)
+                    disk_path = webp_disk
+                    rel_path = webp_rel
+                    mime = opt_mime
+
         if current_user.avatar_storage_path:
             old_path = (root / current_user.avatar_storage_path).resolve()
             if old_path.is_relative_to(root) and old_path.is_file():

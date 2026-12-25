@@ -2115,7 +2115,7 @@ window.LanApp = window.LanApp || {};
 
           const commitWater = async () => {
             try {
-              await ns.api.post(`/api/care-circles/${circle.id}/activities`, { water_ml: ml });
+              await ns.api.post(`/api/care-circles/${circle.id}/activities`, { water_ml: ml }, { idempotencyKey: true });
               refreshHud();
             } catch (err) {
               rollbackWater();
@@ -2262,7 +2262,7 @@ window.LanApp = window.LanApp || {};
         }
         try {
           if (statusVal === "taken") ns.craft?.spawnParticleBurst?.(btn);
-          const runner = () => ns.api.post(`/api/medications/${medId}/log`, { status: statusVal });
+          const runner = () => ns.api.post(`/api/medications/${medId}/log`, { status: statusVal }, { idempotencyKey: true });
           if (ns.craft?.keepWidth) await ns.craft.keepWidth(btn, runner, "Saving…", statusVal === "taken" ? "✓ Taken" : "Skipped");
           else await runner();
           ns.notify.toast(`Medication marked ${statusVal}`, "success");
