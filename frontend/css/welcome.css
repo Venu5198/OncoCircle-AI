@@ -11,7 +11,7 @@
   min-height: 100%;
   background: var(--bg-app);
   color: var(--text-primary);
-  font-family: "Inter", "SF Pro Text", system-ui, sans-serif;
+  font-family: "Onest", "Inter", "SF Pro Text", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
   scroll-behavior: smooth;
@@ -355,7 +355,7 @@ body.footer-in-view .w-bg {
   left: calc(44 * var(--u));
   right: calc(44 * var(--u));
   bottom: calc(374 * var(--u));
-  font: 500 calc(82 * var(--u)) / 1.04 "Inter Tight", "Inter", sans-serif;
+  font: 500 calc(82 * var(--u)) / 1.04 "Inter Tight", "Onest", "Inter", sans-serif;
   letter-spacing: -0.035em;
   color: var(--text-primary);
 }
@@ -719,7 +719,7 @@ body.footer-in-view .w-bg {
 
 .w-drawer-head h2 {
   margin: 0;
-  font-family: "Inter Tight", "Inter", sans-serif;
+  font-family: "Inter Tight", "Onest", "Inter", sans-serif;
   font-size: 1.38rem;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -1161,7 +1161,7 @@ body.footer-in-view #welcome-primary-cta {
 }
 
 .w-footer-watermark span {
-  font-family: "Inter Tight", "Inter", system-ui, sans-serif;
+  font-family: "Inter Tight", "Onest", "Inter", system-ui, sans-serif;
   font-weight: 700;
   font-size: clamp(32px, 4.8vw, 62px);
   letter-spacing: -0.04em;
