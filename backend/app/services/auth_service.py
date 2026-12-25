@@ -59,6 +59,7 @@ class AuthService:
             bio=user.bio,
             role=user.role or "patient",
             specialty=user.specialty,
+            biological_sex=getattr(user, "biological_sex", None),
             easy_read_mode=bool(getattr(user, "easy_read_mode", False)),
             neuropathy_mode=bool(getattr(user, "neuropathy_mode", False)),
             preferred_language=getattr(user, "preferred_language", "en") or "en",
@@ -125,6 +126,7 @@ class AuthService:
             password_hash=self.hash_password(payload.password),
             role=payload.role,
             specialty=(payload.specialty.strip() or None) if payload.specialty else None,
+            biological_sex=payload.biological_sex,
             created_at=now,
             last_seen=now,
         )

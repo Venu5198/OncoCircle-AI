@@ -27,6 +27,7 @@ class User(Document):
     bio: Optional[str] = Field(default=None, max_length=200)
     role: Literal["patient", "caregiver", "family", "clinician", "hospital_admin"] = "patient"
     specialty: Optional[str] = Field(default=None, max_length=80)
+    biological_sex: Optional[Literal["male", "female"]] = None
     easy_read_mode: bool = False
     neuropathy_mode: bool = False
     preferred_language: Literal["en", "hi", "te", "ta"] = "en"

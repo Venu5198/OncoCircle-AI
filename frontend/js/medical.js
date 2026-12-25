@@ -2193,6 +2193,7 @@ window.LanApp = window.LanApp || {};
         mode: "patient",
         cancerType: circle.cancer_type || null,
         cancerLocalization: circle.cancer_localization || null,
+        biologicalSex: circle.biological_sex || circle.patient?.biological_sex || null,
         pins: hudState.painPins || [],
         onPinsChanged: (list, created) => {
           hudState.painPins = list;

@@ -70,3 +70,31 @@ def test_idempotency_replay_and_metrics_headers(client):
     data = metrics_resp.json()
     assert "latency_ms" in data
     assert data["latency_ms"]["total_requests"] >= 2
+
+
+def test_female_skin_glb_model_and_registration_biological_sex(client):
+    from pathlib import Path
+    import trimesh
+
+    glb_path = Path("frontend/static/models/female_skin.glb")
+    assert glb_path.is_file()
+    scene = trimesh.load(str(glb_path))
+    tris = sum(len(g.faces) for g in scene.geometry.values())
+    assert tris > 20000
+
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "username": "anita_breast_fem",
+            "password": "Password123!",
+            "display_name": "Anita Female",
+            "role": "patient",
+            "biological_sex": "female",
+        },
+    )
+    assert reg.status_code == 201
+    auth = reg.json()
+    assert auth["user"]["biological_sex"] == "female"
+    me_circle = client.get("/api/care-circles/me", headers={"Authorization": f"Bearer {auth['access_token']}"})
+    assert me_circle.status_code == 200
+    assert me_circle.json()[0]["biological_sex"] == "female"

@@ -849,6 +849,10 @@ class ClinicianService:
             circle.biological_sex = payload.biological_sex
             circle.updated_at = utc_now()
             await circle.save()
+            pat = await User.get(circle.patient_id)
+            if pat is not None and getattr(pat, "biological_sex", None) != payload.biological_sex:
+                pat.biological_sex = payload.biological_sex
+                await pat.save()
         await self.audit.record(
             actor_id=clinician.id,
             patient_id=circle.patient_id,

@@ -120,6 +120,7 @@ class CareCircleService:
         now = utc_now()
         circle = CareCircle(
             patient_id=patient.id,
+            biological_sex=getattr(patient, "biological_sex", None),
             consent_settings=ConsentSettings(),
             created_at=now,
             updated_at=now,
@@ -165,6 +166,9 @@ class CareCircleService:
             circle.age_years = payload.age_years
         if payload.biological_sex is not None:
             circle.biological_sex = payload.biological_sex
+            if getattr(target_patient, "biological_sex", None) != payload.biological_sex:
+                target_patient.biological_sex = payload.biological_sex
+                await target_patient.save()
         if payload.cancer_type is not None or payload.diagnosis_summary is not None:
             maybe_refresh_circle_localization(circle, "Care Profile")
         circle.updated_at = utc_now()
@@ -284,6 +288,9 @@ class CareCircleService:
             circle.age_years = payload.age_years
         if payload.biological_sex is not None:
             circle.biological_sex = payload.biological_sex
+            if getattr(target_patient, "biological_sex", None) != payload.biological_sex:
+                target_patient.biological_sex = payload.biological_sex
+                await target_patient.save()
         if payload.cancer_type is not None or payload.diagnosis_summary is not None:
             maybe_refresh_circle_localization(circle, "Care Profile")
         circle.updated_at = utc_now()

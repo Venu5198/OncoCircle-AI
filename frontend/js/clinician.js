@@ -759,6 +759,7 @@ window.LanApp = window.LanApp || {};
         mode: "clinician",
         cancerType: p.cancer_type || null,
         cancerLocalization: p.cancer_localization || null,
+        biologicalSex: d.biometrics?.biological_sex || p.biological_sex || null,
         pins: d.pain_pins || [],
       });
     }
@@ -937,6 +938,7 @@ window.LanApp = window.LanApp || {};
           mode: "clinician",
           cancerType: p.cancer_type || null,
           cancerLocalization: rep.cancer_localization,
+          biologicalSex: d.biometrics?.biological_sex || p.biological_sex || null,
           pins: d.pain_pins || [],
         });
         host.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1067,17 +1069,25 @@ window.LanApp = window.LanApp || {};
       });
     });
 
+    document.getElementById("cc-sex")?.addEventListener("change", (e) => {
+      const clinBmHost = document.getElementById("clin-bm3d-host");
+      if (clinBmHost) ns.bodymap3d?.setBiologicalSex?.(clinBmHost, e.target.value);
+    });
+
     document.getElementById("clin-calc-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
+        const nextSex = document.getElementById("cc-sex").value;
         const out = await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/calculators`, {
           weight_kg: parseFloat(document.getElementById("cc-wt").value),
           height_cm: parseFloat(document.getElementById("cc-ht").value),
           age_years: parseInt(document.getElementById("cc-age").value, 10),
-          biological_sex: document.getElementById("cc-sex").value,
+          biological_sex: nextSex,
           serum_creatinine_mg_dl: parseFloat(document.getElementById("cc-scr").value),
           save_biometrics: true,
         });
+        const clinBmHost = document.getElementById("clin-bm3d-host");
+        if (clinBmHost) ns.bodymap3d?.setBiologicalSex?.(clinBmHost, nextSex);
         const box = document.getElementById("clin-calc-result");
         if (box) {
           box.innerHTML = `<div style="margin-top:6px;padding:7px 9px;border-radius:9px;background:#f0fdfa;border:1px solid #99f6e4;color:#0f766e;"><strong>BSA:</strong> ${out.bsa_m2} m² · <strong>CrCl:</strong> ${out.crcl_ml_min} mL/min <div style="font-size:0.69rem;color:var(--text-muted);">${esc(out.units_locked)}</div></div>`;

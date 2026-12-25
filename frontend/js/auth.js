@@ -323,6 +323,8 @@
     setBtnLabel(btn, "Creating account...");
     const selectedRole = roleInput ? roleInput.value : "patient";
     const specEl = document.getElementById("reg-specialty");
+    const bioSexEl = document.getElementById("reg-biological-sex");
+    const biologicalSex = selectedRole === "patient" && bioSexEl ? bioSexEl.value : null;
     try {
       const res = await api.post(
         "/api/auth/register",
@@ -332,6 +334,7 @@
           password: document.getElementById("reg-password").value,
           role: selectedRole,
           specialty: specEl && specEl.value.trim() ? specEl.value.trim() : null,
+          biological_sex: biologicalSex,
         },
         { skipAuthRedirect: true }
       );
@@ -349,6 +352,7 @@
             {
               cancer_type: cancerType,
               stage,
+              biological_sex: biologicalSex,
               allergies,
               emergency_contact_name: ecName,
               emergency_contact_phone: ecPhone,

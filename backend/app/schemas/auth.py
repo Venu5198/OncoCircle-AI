@@ -14,6 +14,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=6, max_length=128)
     role: Literal["patient", "caregiver", "family", "clinician", "hospital_admin"] = "patient"
     specialty: Optional[str] = Field(default=None, max_length=80)
+    biological_sex: Optional[Literal["male", "female"]] = None
 
     @field_validator("username")
     @classmethod
@@ -73,6 +74,7 @@ class UserSummary(BaseModel):
     bio: Optional[str] = None
     role: str = "patient"
     specialty: Optional[str] = None
+    biological_sex: Optional[str] = None
     easy_read_mode: bool = False
     neuropathy_mode: bool = False
     preferred_language: str = "en"

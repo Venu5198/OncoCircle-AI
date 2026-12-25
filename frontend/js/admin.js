@@ -335,6 +335,13 @@ window.LanApp = window.LanApp || {};
 
           <form id="adm-patch-form" class="admin-patch-grid">
             <label class="ux-field"><span class="ux-field-label">Cancer Diagnosis <span class="ux-opt-tag">Optional</span></span><input id="adm-dx" class="input" placeholder="e.g. Stage IIIA NSCLC" value="${esc(sel.cancer_type || "")}" /></label>
+            <label class="ux-field"><span class="ux-field-label">Biological Sex <span class="ux-opt-tag">3D Body</span></span>
+              <select id="adm-sex" class="input">
+                <option value="" ${!sel.biological_sex ? "selected" : ""}>Auto / Unset</option>
+                <option value="female" ${sel.biological_sex === "female" ? "selected" : ""}>Female</option>
+                <option value="male" ${sel.biological_sex === "male" ? "selected" : ""}>Male</option>
+              </select>
+            </label>
             <label class="ux-field"><span class="ux-field-label">Stage <span class="ux-opt-tag">Optional</span></span><input id="adm-stage" class="input" placeholder="e.g. Stage IIIA" value="${esc(sel.stage || "")}" /></label>
             <label class="ux-field"><span class="ux-field-label">Chemo / Therapy Regimen <span class="ux-opt-tag">Optional</span></span><input id="adm-regimen" class="input" placeholder="e.g. Paclitaxel + Carboplatin" /></label>
             <label class="ux-field"><span class="ux-field-label">Starter Medication <span class="ux-opt-tag">Optional</span></span><input id="adm-med-name" class="input" placeholder="e.g. Ondansetron" /></label>
@@ -594,6 +601,7 @@ window.LanApp = window.LanApp || {};
         const med = document.getElementById("adm-med-name").value.trim();
         await ns.api.patch(`/api/admin/patients/${sel.care_circle_id}`, {
           cancer_type: document.getElementById("adm-dx").value.trim() || null,
+          biological_sex: document.getElementById("adm-sex")?.value || null,
           stage: document.getElementById("adm-stage").value.trim() || null,
           regimen_name: reg || null,
           starter_medication_name: med || null,
@@ -832,11 +840,19 @@ window.LanApp = window.LanApp || {};
         </div>
         <div id="adm-c-err" class="ux-inline-err hidden"></div>
         <div class="reg-grid-2">
+          <label class="ux-field"><span class="ux-field-label">Biological Sex <span class="ux-opt-tag">Sets 3D Body</span></span>
+            <select id="adm-c-sex" class="input">
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </select>
+          </label>
           <label class="ux-field"><span class="ux-field-label">Diagnosis <span class="ux-opt-tag">Optional</span></span><input id="adm-c-dx" class="input" placeholder="e.g. Breast Cancer" /></label>
-          <label class="ux-field"><span class="ux-field-label">Stage <span class="ux-opt-tag">Optional</span></span><input id="adm-c-stage" class="input" placeholder="e.g. Stage II" /></label>
         </div>
         <div class="reg-grid-2">
+          <label class="ux-field"><span class="ux-field-label">Stage <span class="ux-opt-tag">Optional</span></span><input id="adm-c-stage" class="input" placeholder="e.g. Stage II" /></label>
           <label class="ux-field"><span class="ux-field-label">Chemo Regimen <span class="ux-opt-tag">Optional</span></span><input id="adm-c-reg" class="input" placeholder="e.g. AC-T" /></label>
+        </div>
+        <div class="form-group" style="margin:0;">
           <label class="ux-field"><span class="ux-field-label">Allergies <span class="ux-opt-tag">Optional · Comma-separated</span></span><input id="adm-c-allergies" class="input" placeholder="e.g. Penicillin, Sulfa" /></label>
         </div>
         <div class="reg-grid-2">
@@ -880,6 +896,7 @@ window.LanApp = window.LanApp || {};
         lastClaimInfo = await ns.api.post("/api/admin/patients", {
           username: rawUser,
           display_name: document.getElementById("adm-c-name").value.trim(),
+          biological_sex: document.getElementById("adm-c-sex")?.value || null,
           cancer_type: document.getElementById("adm-c-dx").value.trim() || null,
           stage: document.getElementById("adm-c-stage").value.trim() || null,
           regimen_name: document.getElementById("adm-c-reg").value.trim() || null,

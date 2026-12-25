@@ -13,6 +13,7 @@ class AdminPatientCreateRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=32)
     display_name: str = Field(..., min_length=1, max_length=64)
     cancer_type: Optional[str] = Field(default=None, max_length=120)
+    biological_sex: Optional[Literal["male", "female"]] = None
     stage: Optional[str] = Field(default=None, max_length=60)
     diagnosis_summary: Optional[str] = Field(default=None, max_length=300)
     allergies: list[str] = Field(default_factory=list)
@@ -37,6 +38,7 @@ class AdminPatientCreateRequest(BaseModel):
 
 class AdminPatientPatchRequest(BaseModel):
     cancer_type: Optional[str] = Field(default=None, max_length=120)
+    biological_sex: Optional[Literal["male", "female"]] = None
     stage: Optional[str] = Field(default=None, max_length=60)
     diagnosis_summary: Optional[str] = Field(default=None, max_length=300)
     allergies: Optional[list[str]] = None
@@ -71,6 +73,7 @@ class AdminPatientRowOut(BaseModel):
     username: str
     display_name: str
     cancer_type: Optional[str] = None
+    biological_sex: Optional[str] = None
     cancer_localization: Optional[CancerLocalizationOut] = None
     stage: Optional[str] = None
     active_regimen: Optional[str] = None

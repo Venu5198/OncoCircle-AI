@@ -102,6 +102,7 @@ class AdminService:
                     username=pat.username,
                     display_name=pat.display_name,
                     cancer_type=c.cancer_type,
+                    biological_sex=getattr(c, "biological_sex", None) or getattr(pat, "biological_sex", None),
                     cancer_localization=localization_to_out(getattr(c, "cancer_localization", None)),
                     stage=c.stage,
                     active_regimen=phase.regimen_name if phase and phase.has_active_cycle else None,
@@ -152,6 +153,7 @@ class AdminService:
             display_name=payload.display_name.strip(),
             password_hash=self.auth_service.hash_password(secrets.token_urlsafe(24)),
             role="patient",
+            biological_sex=payload.biological_sex,
             is_claimed=False,
             created_by_admin_id=admin.id,
             claim_code_hash=self.auth_service.hash_token(raw_claim),
@@ -195,6 +197,7 @@ class AdminService:
             caregiver_ids=caregiver_ids,
             family_ids=family_ids,
             cancer_type=payload.cancer_type.strip() if payload.cancer_type else None,
+            biological_sex=payload.biological_sex,
             stage=payload.stage.strip() if payload.stage else None,
             diagnosis_summary=payload.diagnosis_summary.strip() if payload.diagnosis_summary else None,
             cancer_localization=init_loc if init_loc is not None else CancerLocalization(),
@@ -290,6 +293,12 @@ class AdminService:
         now = utc_now()
         if payload.cancer_type is not None:
             circle.cancer_type = payload.cancer_type.strip() or None
+        if payload.biological_sex is not None:
+            circle.biological_sex = payload.biological_sex
+            pat = await self.user_repo.get_by_id(circle.patient_id)
+            if pat is not None:
+                pat.biological_sex = payload.biological_sex
+                await pat.save()
         if payload.stage is not None:
             circle.stage = payload.stage.strip() or None
         if payload.diagnosis_summary is not None:
