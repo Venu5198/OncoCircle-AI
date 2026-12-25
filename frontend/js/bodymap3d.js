@@ -3,7 +3,7 @@ window.LanApp = window.LanApp || {};
 
 (function (ns) {
   const MODEL_URL = "/static/models/human_body.glb";
-  const FEMALE_SKIN_URL = "/static/models/female_body.glb?v=20261225_82";
+  const FEMALE_SKIN_URL = "/static/models/female_body.glb?v=20261225_83";
   const ATLAS_URL = "/static/models/anatomy_atlas.glb?v=20261225_75";
   const THREE_SCRIPT_URL = "/js/vendor/three-bundle.min.js?v=20261216_30";
   let threeLoadPromise = null;
@@ -463,8 +463,8 @@ window.LanApp = window.LanApp || {};
       metalness: 0.62,
       roughness: 0.26,
       clearcoat: 0.4,
-      transparent: true,
-      opacity: 0,
+      transparent: false,
+      opacity: 1.0,
     });
     const septumMat = new T.MeshPhysicalMaterial({
       color: 0x0ea5e9,
@@ -472,16 +472,16 @@ window.LanApp = window.LanApp || {};
       emissiveIntensity: 0.45,
       roughness: 0.25,
       clearcoat: 0.5,
-      transparent: true,
-      opacity: 0,
+      transparent: false,
+      opacity: 1.0,
     });
     const catheterMat = new T.MeshPhysicalMaterial({
       color: 0x38bdf8,
       emissive: 0x0369a1,
       emissiveIntensity: 0.35,
       roughness: 0.3,
-      transparent: true,
-      opacity: 0,
+      transparent: false,
+      opacity: 1.0,
     });
 
     // Port base & silicone septum nestled just inferior to left clavicle (+0.092, +0.56, +0.098)
@@ -523,8 +523,9 @@ window.LanApp = window.LanApp || {};
         roughness: 0.58,
         metalness: 0.02,
         clearcoat: 0.06,
-        transparent: true,
-        opacity: 0,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
       });
     }
     if (systemName === "vessels") {
@@ -534,11 +535,12 @@ window.LanApp = window.LanApp || {};
         roughness: 0.34,
         metalness: 0.04,
         clearcoat: 0.25,
-        transparent: true,
-        opacity: 0,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
       });
     }
-    // Organs: clean medical color coding
+    // Organs: clean medical color coding (kept opaque in depth buffer to prevent sorting holes during slider drag)
     let col = 0xc98a82;
     let rough = 0.42;
     if (nodeName === "heart") {
@@ -565,8 +567,9 @@ window.LanApp = window.LanApp || {};
       roughness: rough,
       metalness: 0.02,
       clearcoat: 0.16,
-      transparent: true,
-      opacity: 0,
+      transparent: false,
+      opacity: 1.0,
+      depthWrite: true,
     });
   }
 
@@ -1342,54 +1345,51 @@ window.LanApp = window.LanApp || {};
         organOnlyMode = false;
       }
       layerPct = Math.max(0, Math.min(100, Number(pct) || 0));
-      const isolatedNow = applyOrganIsolationState(false);
+      if (organOnlyMode || use2dFallback) {
+        const isolatedNow = applyOrganIsolationState(false);
+        const readout = container.querySelector("#bm3d-layer-readout");
+        if (readout && !isolatedNow) readout.textContent = layerBadgeLabel(layerPct);
+        if (isolatedNow || use2dFallback) {
+          if (use2dFallback && !isolatedNow) {
+            mount2DFallback();
+            saveCameraState();
+          }
+          return;
+        }
+      }
       const readout = container.querySelector("#bm3d-layer-readout");
-      if (readout && !isolatedNow) readout.textContent = layerBadgeLabel(layerPct);
+      if (readout) readout.textContent = layerBadgeLabel(layerPct);
       const slider = container.querySelector("#bm3d-layer-slider");
       if (slider && Number(slider.value) !== layerPct) slider.value = String(layerPct);
       container.querySelectorAll(".bm3d-layer-quick").forEach((b) => {
-        b.classList.toggle("active", !isolatedNow && Number(b.dataset.layer) === layerPct);
+        b.classList.toggle("active", Number(b.dataset.layer) === layerPct);
       });
-      if (isolatedNow) return;
-      if (use2dFallback) {
-        mount2DFallback();
-        saveCameraState();
-        return;
-      }
 
-      // 0%–5% renders crisp opaque outer skin only; >5% reveals matched internal anatomy smoothly
+      // 0%–5%: solid opaque skin only. 6%–100%: skin melts smoothly over opaque internal anatomy (zero shader recompiles or sorting pops).
       const effectivePct = layerPct <= 5 ? 0 : layerPct;
-      const t = effectivePct / 100;
-      if (skinMaterial) {
-        const nextTransp = effectivePct > 0;
-        const transpChanged = skinMaterial.transparent !== nextTransp;
-        if (effectivePct === 0) {
-          skinMaterial.transparent = false;
-          skinMaterial.opacity = 1.0;
-          skinMaterial.depthWrite = true;
-        } else {
-          skinMaterial.transparent = true;
-          skinMaterial.opacity = Number((1.0 - 0.88 * t).toFixed(3));
-          skinMaterial.depthWrite = false;
-        }
-        if (transpChanged) skinMaterial.needsUpdate = true;
+      const showInternal = effectivePct > 0;
+      const skinFadeT = showInternal ? Math.min(1.0, (effectivePct - 5) / 95) : 0;
+      const nextSkinOpacity = showInternal ? Number(Math.max(0, 1.0 - Math.pow(skinFadeT, 0.85)).toFixed(3)) : 1.0;
+      const hideSkinFully = effectivePct >= 96 || nextSkinOpacity <= 0.02;
+
+      skinGroups.forEach((sg) => {
+        sg.visible = !hideSkinFully;
+      });
+      bodyMeshes.forEach((m) => {
+        m.visible = !hideSkinFully;
+      });
+
+      if (skinMaterial && !hideSkinFully) {
+        skinMaterial.opacity = nextSkinOpacity;
+        skinMaterial.depthWrite = effectivePct === 0;
       }
 
-      const showInternal = effectivePct > 0;
-      const internalAlpha = showInternal ? Math.min(1.0, t * 2.2) : 0;
-      const solidInternal = internalAlpha >= 0.85;
       internalNodes.forEach((n) => {
         n.visible = showInternal;
       });
-      internalMaterials.forEach((m) => {
-        const nextTransp = !solidInternal;
-        const changed = m.transparent !== nextTransp;
-        m.transparent = nextTransp;
-        m.opacity = internalAlpha;
-        m.depthWrite = true;
-        if (changed) m.needsUpdate = true;
-      });
-      saveCameraState();
+      if (!optsDepth || !optsDepth.skipCache) {
+        saveCameraState();
+      }
     }
 
     function syncPreviewPin() {
@@ -1679,12 +1679,18 @@ window.LanApp = window.LanApp || {};
             metalness: 0.02,
             clearcoat: 0.08,
             clearcoatRoughness: 0.62,
+            transparent: true,
+            opacity: 1.0,
+            depthWrite: true,
             side: T.FrontSide || 0,
           })
         : new T.MeshStandardMaterial({
             color: 0xe6cfc1,
             roughness: 0.52,
             metalness: 0.02,
+            transparent: true,
+            opacity: 1.0,
+            depthWrite: true,
           });
 
       pinGroup = new T.Group();
@@ -2049,7 +2055,10 @@ window.LanApp = window.LanApp || {};
     renderPinsList();
 
     container.querySelector("#bm3d-layer-slider")?.addEventListener("input", (e) => {
-      applyLayerDepth(e.target.value);
+      applyLayerDepth(e.target.value, { skipCache: true });
+    });
+    container.querySelector("#bm3d-layer-slider")?.addEventListener("change", () => {
+      saveCameraState();
     });
     container.querySelectorAll(".bm3d-layer-quick").forEach((b) => {
       b.addEventListener("click", () => applyLayerDepth(b.dataset.layer));

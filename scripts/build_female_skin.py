@@ -57,15 +57,8 @@ def build_female_body_glb(out_path: str = "frontend/static/models/female_body.gl
     hra = FemaleAtlasLoader()
     parts = hra.meta.get("parts", [])
 
-    # 1. Sculpted Female Outer Skin
-    skin_raw = _simplify_cap(hra.get_part("VH_F_skin"), max_faces=28000, min_faces=18000)
-    skin_mesh = trimesh.util.concatenate([
-        skin_raw,
-        _simplify_cap(hra.get_part("VH_F_areola_L"), 700, 200),
-        _simplify_cap(hra.get_part("VH_F_nipple_L"), 400, 150),
-        _simplify_cap(hra.get_part("VH_F_areola_R"), 700, 200),
-        _simplify_cap(hra.get_part("VH_F_nipple_R"), 400, 150),
-    ])
+    # 1. Sculpted Female Outer Skin (single continuous surface avoids coplanar double-alpha overlap during X-Ray fade)
+    skin_mesh = _simplify_cap(hra.get_part("VH_F_skin"), max_faces=28000, min_faces=18000)
 
     # Shared standing normalization computed strictly from VH_F_skin
     b_min, b_max = skin_mesh.bounds
