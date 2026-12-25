@@ -153,6 +153,7 @@ class ClinicianService:
             patient_id=str(circle.patient_id),
             patient_name=patient_name,
             cancer_type=circle.cancer_type,
+            biological_sex=getattr(circle, "biological_sex", None),
             cancer_localization=localization_to_out(getattr(circle, "cancer_localization", None)),
             stage=circle.stage,
             urgency_tier=tier,

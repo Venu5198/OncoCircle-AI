@@ -13,6 +13,7 @@ class UrgencyRosterItemOut(BaseModel):
     patient_id: str
     patient_name: str
     cancer_type: Optional[str] = None
+    biological_sex: Optional[str] = None
     cancer_localization: Optional[CancerLocalizationOut] = None
     stage: Optional[str] = None
     urgency_tier: Literal["red", "amber", "green"] = "green"

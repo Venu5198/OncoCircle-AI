@@ -3068,9 +3068,17 @@ window.LanApp = window.LanApp || {};
     card.innerHTML = `
       <div class="modal-header"><h3>Edit Medical &amp; ER Card Info</h3><button type="button" class="icon-btn" id="er-ed-close">✕</button></div>
       <form id="er-ed-form" style="display:flex;flex-direction:column;gap:10px;">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
           <div><label for="er-ed-cancer" style="font-size:0.78rem;">Cancer Type</label><input id="er-ed-cancer" class="input" maxlength="120" value="${esc(circle.cancer_type || "")}" placeholder="e.g. Breast Cancer" /></div>
           <div><label for="er-ed-stage" style="font-size:0.78rem;">Stage</label><input id="er-ed-stage" class="input" maxlength="60" value="${esc(circle.stage || "")}" placeholder="e.g. Stage II" /></div>
+          <div>
+            <label for="er-ed-sex" style="font-size:0.78rem;">Biological Sex</label>
+            <select id="er-ed-sex" class="input">
+              <option value="" ${!circle.biological_sex ? "selected" : ""}>Auto / Unset</option>
+              <option value="female" ${circle.biological_sex === "female" ? "selected" : ""}>Female</option>
+              <option value="male" ${circle.biological_sex === "male" ? "selected" : ""}>Male</option>
+            </select>
+          </div>
         </div>
         <div><label for="er-ed-allergies" style="font-size:0.78rem;">Drug Allergies (comma-separated)</label><input id="er-ed-allergies" class="input" value="${esc((circle.allergies || []).join(", "))}" placeholder="e.g. Penicillin, Sulfa" /></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -3090,6 +3098,7 @@ window.LanApp = window.LanApp || {};
         await ns.api.patch(`/api/care-circles/${circle.id}`, {
           cancer_type: document.getElementById("er-ed-cancer").value.trim() || null,
           stage: document.getElementById("er-ed-stage").value.trim() || null,
+          biological_sex: document.getElementById("er-ed-sex")?.value || null,
           allergies,
           emergency_contact_name: document.getElementById("er-ed-ec-name").value.trim() || null,
           emergency_contact_phone: document.getElementById("er-ed-ec-phone").value.trim() || null,

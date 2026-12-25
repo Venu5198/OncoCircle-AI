@@ -896,6 +896,8 @@ window.LanApp = window.LanApp || {};
       cancerType = null,
       cancerLocalization = null,
       biologicalSex = null,
+      sex = null,
+      gender = null,
       pins = [],
       onPinsChanged = null,
     } = opts || {};
@@ -903,7 +905,7 @@ window.LanApp = window.LanApp || {};
     const consumedPending = pendingFocusByCircle.get(String(circleId || ""));
     if (consumedPending) pendingFocusByCircle.delete(String(circleId || ""));
     const effectiveLoc = resolveEffectiveLocalization(cancerType, consumedPending || cancerLocalization);
-    let bodySex = inferBiologicalSex(biologicalSex, cancerType, effectiveLoc);
+    let bodySex = inferBiologicalSex(biologicalSex || sex || gender, cancerType, effectiveLoc);
 
     const cancerFocus = resolveCancerAnatomy(cancerType);
     const hasPrimaryFocus = cancerFocus.key !== "general" || Boolean(effectiveLoc);
@@ -962,10 +964,7 @@ window.LanApp = window.LanApp || {};
               <button type="button" class="quick-pill bm3d-snap ${activePreset === "chest" ? "active" : ""}" data-snap="chest">Port/Chest</button>
             </div>
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
-              <div class="bm3d-sex-toggle" role="group" aria-label="Anatomical body type" style="display:inline-flex;gap:2px;background:var(--bg-app);border:1px solid var(--border);border-radius:999px;padding:2px;">
-                <button type="button" class="quick-pill bm3d-sex-opt ${bodySex === "female" ? "active" : ""}" data-sex="female" style="font-size:0.68rem;padding:2px 7px;min-height:22px;border:none;">♀ Female</button>
-                <button type="button" class="quick-pill bm3d-sex-opt ${bodySex === "male" ? "active" : ""}" data-sex="male" style="font-size:0.68rem;padding:2px 7px;min-height:22px;border:none;">♂ Male</button>
-              </div>
+              <span class="role-pill bm3d-sex-badge" style="font-size:0.68rem;padding:2px 8px;" title="Matched automatically from patient profile">${bodySex === "female" ? "Female Anatomy" : "Male Anatomy"}</span>
               <button type="button" class="btn btn-secondary bm3d-zoom" data-dir="in" style="min-height:26px;padding:2px 9px;font-size:0.78rem;${use2dFallback ? "display:none;" : ""}" title="Zoom In">+</button>
               <button type="button" class="btn btn-secondary bm3d-zoom" data-dir="out" style="min-height:26px;padding:2px 9px;font-size:0.78rem;${use2dFallback ? "display:none;" : ""}" title="Zoom Out">-</button>
               <button type="button" class="btn btn-secondary bm3d-toggle-2d" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">${use2dFallback ? "3D View" : "2D Tap"}</button>
@@ -1230,9 +1229,8 @@ window.LanApp = window.LanApp || {};
         skinGroups.forEach((sg) => (sg.visible = !organOnlyMode));
         bodyMeshes.forEach((m) => (m.visible = !organOnlyMode));
       }
-      container.querySelectorAll(".bm3d-sex-opt").forEach((b) => {
-        b.classList.toggle("active", b.dataset.sex === bodySex);
-      });
+      const badge = container.querySelector(".bm3d-sex-badge");
+      if (badge) badge.textContent = bodySex === "female" ? "Female Anatomy" : "Male Anatomy";
     }
 
     function ensureBodyLoaded(sexKey, onFirstReady) {
@@ -1328,9 +1326,8 @@ window.LanApp = window.LanApp || {};
     function setActiveSex(nextSex) {
       const normalized = String(nextSex || "").trim().toLowerCase() === "female" ? "female" : "male";
       bodySex = normalized;
-      container.querySelectorAll(".bm3d-sex-opt").forEach((b) => {
-        b.classList.toggle("active", b.dataset.sex === bodySex);
-      });
+      const badge = container.querySelector(".bm3d-sex-badge");
+      if (badge) badge.textContent = bodySex === "female" ? "Female Anatomy" : "Male Anatomy";
       if (!sexBuckets[bodySex] && !use2dFallback) {
         ensureBodyLoaded(bodySex);
       }
@@ -1341,11 +1338,12 @@ window.LanApp = window.LanApp || {};
 
     function applyLayerDepth(pct, optsDepth) {
       const keepOrgan = Boolean(optsDepth && optsDepth.keepOrganOnly);
+      const wasOrganOnly = organOnlyMode || Boolean(atlasRoot && atlasRoot.visible);
       if (!keepOrgan && organOnlyMode) {
         organOnlyMode = false;
       }
       layerPct = Math.max(0, Math.min(100, Number(pct) || 0));
-      if (organOnlyMode || use2dFallback) {
+      if (wasOrganOnly || organOnlyMode || use2dFallback) {
         const isolatedNow = applyOrganIsolationState(false);
         const readout = container.querySelector("#bm3d-layer-readout");
         if (readout && !isolatedNow) readout.textContent = layerBadgeLabel(layerPct);
@@ -2016,7 +2014,6 @@ window.LanApp = window.LanApp || {};
         return;
       }
       // Returning to Front / Back / Hands / Port exits Organ Only cleanly
-      organOnlyMode = false;
       applyLayerDepth(layerPct);
       const p = PRESETS[preset];
       if (!p) return;
@@ -2063,9 +2060,6 @@ window.LanApp = window.LanApp || {};
     container.querySelectorAll(".bm3d-layer-quick").forEach((b) => {
       b.addEventListener("click", () => applyLayerDepth(b.dataset.layer));
     });
-    container.querySelectorAll(".bm3d-sex-opt").forEach((b) => {
-      b.addEventListener("click", () => setActiveSex(b.dataset.sex));
-    });
     container.querySelector("#bm3d-organ-only-btn")?.addEventListener("click", () => {
       const hasAtlasTarget = Boolean(
         effectiveLoc &&
@@ -2077,8 +2071,8 @@ window.LanApp = window.LanApp || {};
         ns.notify.toast("Showing translucent X-Ray view (no isolated sub-organ mapped)", "info");
         return;
       }
-      organOnlyMode = !organOnlyMode;
-      if (organOnlyMode) {
+      if (!organOnlyMode) {
+        organOnlyMode = true;
         applyOrganIsolationState(true);
         activePreset = "primary";
         container.querySelectorAll(".bm3d-snap").forEach((b) => b.classList.toggle("active", b.dataset.snap === "primary"));
