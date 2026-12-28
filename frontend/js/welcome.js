@@ -186,7 +186,7 @@
     const sc = HERO_SCENES[key];
     if (!sc || key === activeScene || !sceneStage) return;
     activeScene = key;
-    document.querySelectorAll(".w-word.w-trigger").forEach((el) => {
+    document.querySelectorAll(".w-word.w-trigger, .ms-float-chip[data-scene]").forEach((el) => {
       el.classList.toggle("is-scene-active", el.dataset.scene === key);
     });
     if (!reduce) {
@@ -202,11 +202,24 @@
     if (inlineCardThumb && sc.thumbSvg) inlineCardThumb.innerHTML = sc.thumbSvg;
   }
 
-  document.querySelectorAll(".w-word.w-trigger").forEach((el) => {
+  document.querySelectorAll(".w-word.w-trigger, .ms-float-chip[data-scene]").forEach((el) => {
     const key = el.dataset.scene;
     el.addEventListener("mouseenter", () => setHeroScene(key));
     el.addEventListener("focus", () => setHeroScene(key));
     el.addEventListener("click", () => setHeroScene(key));
+  });
+
+  // Safety FAQ Zero-Jump Grid Accordion
+  document.querySelectorAll(".ms-faq-trigger").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = btn.closest(".ms-faq-item");
+      if (!item) return;
+      const wasOpen = item.getAttribute("data-open") === "true";
+      item.setAttribute("data-open", wasOpen ? "false" : "true");
+      btn.setAttribute("aria-expanded", wasOpen ? "false" : "true");
+      const plus = btn.querySelector(".ms-faq-plus");
+      if (plus) plus.textContent = wasOpen ? "+" : "−";
+    });
   });
 
   // Ambient Cursor Light + Subtle Dynamic Shadow Offset (skipped under reduced-motion)

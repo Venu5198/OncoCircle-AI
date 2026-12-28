@@ -3,222 +3,409 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>OncoCircle AI — Advancing Care Circles That Protect Every Day</title>
-  <meta name="description" content="Private, multi-role oncology care coordination with Sculpted 3D Organ Atlas, 1-minute CTCAE triage, encrypted PHI vault, and Smart Care Calendar." />
+  <title>OncoCircle AI — Oncology Care That Protects Every Day</title>
+  <meta name="description" content="Private, local-first multi-role oncology care coordination with Sculpted 3D Organ Atlas, 1-minute CTCAE triage, encrypted PHI vault, e-Rx QR verification, and Smart Care Calendar." />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="OncoCircle AI — Cancer Care & Clinical Messenger" />
   <meta property="og:description" content="5 role-isolated oncology portals with 3D tumor site visualization, 1-min triage, and AES-256 encrypted reports." />
   <meta property="og:image" content="/assets/og-preview.svg" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/fonts.css?v=20261225_76" />
-  <link rel="stylesheet" href="/css/themes.css?v=20261219_53" />
-  <link rel="stylesheet" href="/css/welcome.css?v=20261225_80" />
+  <link rel="stylesheet" href="/css/fonts.css?v=20261228_90" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261228_90" />
+  <link rel="stylesheet" href="/css/welcome.css?v=20261228_90" />
 </head>
 <body class="welcome-body">
-  <main class="w-hero" id="welcome-hero">
-    <!-- 100% Local-First Atmospheric Cellular Backdrop + Ambient Cursor Light + Blinds Scene Stage -->
-    <div class="w-bg" aria-hidden="true">
-      <div class="w-ambient-light" id="w-ambient-light"></div>
-      <div class="w-orb w-orb-primary"></div>
-      <div class="w-orb w-orb-secondary"></div>
-      <div class="w-scene-stage" id="w-scene-stage" data-scene="organs">
-        <div class="w-blinds" aria-hidden="true">
-          <span class="w-blind"></span>
-          <span class="w-blind"></span>
-          <span class="w-blind"></span>
-          <span class="w-blind"></span>
-        </div>
-        <div class="w-scene-visual" id="w-scene-visual">
-          <svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
-            <circle cx="160" cy="130" r="108" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="5 5" />
-            <path d="M150 48 L170 48 L170 104 L196 126 L186 136 L160 116 L134 136 L124 126 L150 104 Z" fill="rgba(13,148,136,0.16)" stroke="currentColor" stroke-width="1.8" />
-            <path d="M136 68 C108 68 82 96 76 134 C72 164 96 190 128 186 C138 184 142 152 138 118 Z" fill="rgba(225,29,72,0.16)" stroke="#e11d48" stroke-width="1.8" />
-            <path d="M184 68 C212 68 238 96 244 134 C248 164 224 190 192 186 C182 184 178 152 182 118 Z" fill="rgba(13,148,136,0.14)" stroke="currentColor" stroke-width="1.6" />
-            <circle cx="110" cy="108" r="16" stroke="#059669" stroke-width="1.6" stroke-dasharray="4 3" />
-            <circle cx="110" cy="108" r="7" fill="#e11d48" />
+  <!-- Editorial Top Navigation -->
+  <header class="ms-header">
+    <div class="ms-container ms-nav-bar">
+      <a class="ms-brand" href="/welcome" aria-label="OncoCircle AI Home">
+        <span class="ms-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 34 34" fill="none">
+            <circle cx="17" cy="17" r="14" stroke="currentColor" stroke-width="2.2" />
+            <path d="M5 17c4.2-5.4 8.4-5.4 12 0s7.8 5.4 12 0" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            <circle cx="17" cy="9" r="2.8" fill="#C5DEE6" />
           </svg>
-        </div>
-        <div class="w-scene-pill" id="w-scene-pill">Hover headline words · 3D &amp; 2D Organ Tumor Atlas</div>
+        </span>
+        <span class="ms-brand-text">OncoCircle AI</span>
+      </a>
+
+      <nav class="ms-nav-links" aria-label="Welcome Navigation">
+        <a href="#sec-about">Architecture</a>
+        <a href="#sec-capabilities">Capabilities</a>
+        <a href="#sec-portals">Role Portals</a>
+        <a href="#sec-faq">Safety FAQ</a>
+        <button type="button" class="ms-nav-drawer-btn" data-drawer="triage">Modules</button>
+      </nav>
+
+      <div class="ms-nav-actions">
+        <a class="ms-pill-cta ms-pill-dark" id="welcome-signin-link" href="/login">
+          <span class="ms-arrow-circle" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 14 14 6M7 6h7v7" /></svg>
+          </span>
+          <span>Sign In</span>
+        </a>
+        <button type="button" id="welcome-menu-btn" class="w-burger" aria-label="Explore Care Circle Modules" aria-expanded="false">
+          <i></i><i></i>
+        </button>
       </div>
-      <svg class="w-cell-mesh" viewBox="0 0 1440 900" fill="none" preserveAspectRatio="xMidYMid slice">
-        <defs>
-          <radialGradient id="cellGlow" cx="72%" cy="46%" r="48%">
-            <stop offset="0%" stop-color="currentColor" stop-opacity="0.22" />
-            <stop offset="55%" stop-color="currentColor" stop-opacity="0.06" />
-            <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
-          </radialGradient>
-        </defs>
-        <circle cx="1040" cy="410" r="390" fill="url(#cellGlow)" />
-        <g stroke="currentColor" stroke-opacity="0.14" stroke-width="1.2">
-          <circle cx="1040" cy="410" r="190" />
-          <circle cx="1040" cy="410" r="285" stroke-dasharray="6 10" />
-          <circle cx="1040" cy="410" r="380" />
-        </g>
-      </svg>
     </div>
-    <div class="w-shade" aria-hidden="true"></div>
+  </header>
 
-    <!-- Top Navigation -->
-    <a class="w-logo w-fade" href="/welcome" aria-label="OncoCircle AI Home">
-      <svg viewBox="0 0 34 34" fill="none" aria-hidden="true">
-        <circle cx="17" cy="17" r="15.5" stroke="currentColor" stroke-width="2" />
-        <path d="M3 17c4.7-6 9.3-6 14 0s9.3 6 14 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-        <circle cx="17" cy="9" r="2.8" fill="var(--apricot)" />
-      </svg>
-      <span>OncoCircle AI</span>
-    </a>
+  <!-- Section 1: Editorial Split Hero (#FAFAFA top -> #C5DEE6 glacier horizon) -->
+  <section class="ms-hero" id="welcome-hero">
+    <div class="ms-ambient-light" id="w-ambient-light" aria-hidden="true"></div>
+    <div class="ms-container ms-hero-grid">
+      <div class="ms-hero-copy">
+        <span class="ms-eyebrow">(LOCAL-FIRST ONCOLOGY CARE)</span>
+        <h1 class="ms-h1 w-head" aria-label="Advancing Care Circles That Protect Every Day.">
+          <span class="w-word w-trigger is-scene-active" tabindex="0" role="button" data-scene="organs"><span>Advancing</span></span>
+          <span class="w-word w-trigger" tabindex="0" role="button" data-scene="circles"><span>Care Circles</span></span><br />
+          <span>That </span><em class="ms-serif-italic w-word w-trigger" tabindex="0" role="button" data-scene="protect"><span>Protect</span></em>
+          <span class="w-word w-trigger" tabindex="0" role="button" data-scene="triage"><span>every day</span></span>
+        </h1>
+        <p class="ms-lead">
+          Connect patients, caregivers, oncologists, family helpers, and hospital intake desks on one private, encrypted network built for active cancer treatment.
+        </p>
 
-    <nav class="w-nav w-fade" aria-label="Welcome Navigation">
-      <button type="button" class="w-nav-link" data-drawer="triage">Triage Safety</button>
-      <button type="button" class="w-nav-link" data-drawer="rooms">Care Rooms</button>
-      <button type="button" class="w-nav-link" data-drawer="vault">ER &amp; Vault</button>
-      <a class="w-nav-signin" id="welcome-signin-link" href="/login">Sign In</a>
-      <button type="button" id="welcome-menu-btn" class="w-burger" aria-label="Explore Care Circle Modules" aria-expanded="false">
-        <i></i><i></i>
-      </button>
-    </nav>
-
-    <!-- Balanced 2-Line Interactive Display Headline -->
-    <h1 class="w-head" aria-label="Advancing Care Circles That Protect Every Day.">
-      <span class="w-ln w-ln1">
-        <span class="w-word w-trigger is-scene-active" tabindex="0" role="button" data-scene="organs"><span>Advancing</span></span><span class="w-sp"></span>
-        <span class="w-word w-trigger" tabindex="0" role="button" data-scene="triage"><span>Care</span></span><span class="w-sp"></span>
-        <span class="w-word w-trigger" tabindex="0" role="button" data-scene="circles"><span>Circles</span></span>
-      </span>
-      <span class="w-ln w-ln2">
-        <span class="w-word"><span>That</span></span><span class="w-sp"></span>
-        <span class="w-word w-trigger" tabindex="0" role="button" data-scene="protect"><span>Protect</span></span><span class="w-sp"></span>
-        <span class="w-word"><span>Every</span></span><span class="w-sp"></span>
-        <span class="w-word"><span>Day.</span></span>
-      </span>
-    </h1>
-
-    <!-- Inline Feature Pill Card -->
-    <a class="w-inline-card w-fade" id="w-inline-card" href="/login?tab=register">
-      <span class="w-thumb w-thumb-pulse" id="w-inline-card-thumb" aria-hidden="true">
-        <svg viewBox="0 0 108 76" fill="none">
-          <circle cx="54" cy="38" r="24" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.4" />
-          <path d="M51 20h6v14l9 8-4 4-8-7-8 7-4-4 9-8z" fill="currentColor" fill-opacity="0.2" />
-          <path d="M46 28c-9 0-16 9-17 18-1 8 5 14 14 13 3 0 5-8 4-17z" fill="rgba(225,29,72,0.18)" stroke="#e11d48" stroke-width="1.6" />
-          <path d="M62 28c9 0 16 9 17 18 1 8-5 14-14 13-3 0-5-8-4-17z" fill="rgba(13,148,136,0.18)" stroke="var(--apricot)" stroke-width="1.6" />
-        </svg>
-      </span>
-      <p id="w-inline-card-text">3D/2D Organ Atlas<br />&amp; Shrinkage</p>
-      <span class="w-sq" aria-hidden="true">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
-      </span>
-    </a>
-
-    <div class="w-rule" aria-hidden="true"></div>
-
-    <!-- Bottom Row: Care Circle Visual, 2 Tabular Stats, Copy, Primary CTA -->
-    <div class="w-duo-card w-fade" aria-hidden="true">
-      <svg viewBox="0 0 160 160" fill="none">
-        <rect width="160" height="160" rx="12" fill="currentColor" fill-opacity="0.06" />
-        <circle cx="80" cy="80" r="56" stroke="currentColor" stroke-opacity="0.18" stroke-width="1.2" />
-        <circle cx="80" cy="52" r="14" fill="var(--apricot)" fill-opacity="0.92" />
-        <circle cx="52" cy="100" r="12" fill="currentColor" fill-opacity="0.82" />
-        <circle cx="108" cy="100" r="12" fill="currentColor" fill-opacity="0.6" />
-        <path d="M80 66 58 90M80 66l22 24M64 100h32" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.8" stroke-linecap="round" />
-      </svg>
-    </div>
-
-    <div class="w-stat s1 w-fade">
-      <b>24/7</b>
-      <small>RED-FLAG WATCH</small>
-      <p>Fever &amp; symptom alerts<br />in real time.</p>
-      <a class="w-sq" href="/login?tab=register" aria-label="Start Triage Safety Watch">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
-      </a>
-    </div>
-
-    <span class="w-vsep w-fade" aria-hidden="true"></span>
-
-    <div class="w-stat s2 w-fade">
-      <b>3 Rooms</b>
-      <small>STRUCTURED CARE</small>
-      <p>Clinical, Family &amp;<br />Peer Buddy spaces.</p>
-      <a class="w-sq" href="/login?tab=register" aria-label="Explore Structured Care Rooms">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
-      </a>
-    </div>
-
-    <p class="w-copy w-fade">
-      <u>Local-first oncology messaging</u> uniting patients, caregivers, and clinicians without cloud tracking.
-    </p>
-
-    <a class="w-cta w-fade" id="welcome-primary-cta" href="/login">
-      <span id="welcome-cta-label">Enter Care Circle</span>
-      <span class="w-sq" aria-hidden="true">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
-      </span>
-    </a>
-
-    <a href="#welcome-footer" class="w-scroll-cue w-fade" aria-label="Scroll to architecture and role portals">
-      <span>Local-First Architecture &amp; Portals</span>
-      <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 8l5 5 5-5"/></svg>
-    </a>
-    <svg class="w-curve-edge" viewBox="0 0 1440 64" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0,64 C360,4 1080,4 1440,64 L1440,64 L0,64 Z" fill="currentColor" />
-    </svg>
-  </main>
-
-  <!-- Visitor Footer: Blurred Half-Covered Emblem + Frosted Glass Overlay -->
-  <footer class="w-footer" id="welcome-footer" aria-label="OncoCircle AI trust commitments and role portals">
-    <div class="w-footer-watermark" aria-hidden="true">
-      <svg viewBox="0 0 64 64" fill="none">
-        <circle cx="32" cy="32" r="28" stroke="currentColor" stroke-width="2.8" />
-        <path d="M6 32c8.6-11 17.2-11 26 0s17.4 11 26 0" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" />
-        <circle cx="32" cy="17" r="4.8" fill="currentColor" />
-      </svg>
-      <span>OncoCircle AI</span>
-    </div>
-
-    <div class="w-footer-glass">
-      <div class="w-footer-inner">
-        <div class="w-footer-brand">
-          <div class="w-footer-badge">100% LOCAL-FIRST · ONCOLOGY CARE</div>
-          <h3>Private LAN care circles that never leave your hospital or home.</h3>
-          <p>Deterministic red-flag symptom triage, plain-English lab translations, and role-isolated rooms built with calm accessibility.</p>
+        <div class="ms-hero-ctas">
+          <a class="ms-pill-cta ms-pill-dark" id="welcome-primary-cta" href="/login">
+            <span class="ms-arrow-circle" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 14 14 6M7 6h7v7" /></svg>
+            </span>
+            <span id="welcome-cta-label">Enter Care Circle</span>
+          </a>
+          <a class="ms-pill-cta ms-pill-ghost" id="w-how-btn" href="#sec-portals">
+            <span class="ms-arrow-circle light" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 14 14 6M7 6h7v7" /></svg>
+            </span>
+            <span>Open 5 Portals</span>
+          </a>
         </div>
 
-        <div class="w-footer-cols">
-          <div class="w-footer-col">
-            <span class="w-footer-col-title">Dedicated Role Portals</span>
-            <div class="w-footer-portals">
-              <a href="http://localhost:8001/login" data-portal-port="8001">Patient <code>:8001</code></a>
-              <a href="http://localhost:8002/login" data-portal-port="8002">Caregiver <code>:8002</code></a>
-              <a href="http://localhost:8003/login" data-portal-port="8003">Family <code>:8003</code></a>
-              <a href="http://localhost:8004/login" data-portal-port="8004">Clinician <code>:8004</code></a>
-              <a href="http://localhost:8005/login" data-portal-port="8005">Hospital Admin <code>:8005</code></a>
+        <div class="ms-hero-highlights">
+          <div class="ms-hl-item">
+            <strong>Sculpted 3D Organ Atlas</strong>
+            <span>38 anatomical organ sub-meshes auto-highlight pathology sites and symptom pins.</span>
+          </div>
+          <div class="ms-hl-item">
+            <strong>Deterministic Fever Triage</strong>
+            <span>Catches Temp &ge; 38.0&deg;C &amp; SpO2 &lt; 92% instantly across Patient &amp; Clinician desks.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ms-hero-stage-col">
+        <div class="ms-hero-stage w-scene-stage" id="w-scene-stage" data-scene="organs">
+          <div class="w-blinds" aria-hidden="true">
+            <span class="w-blind"></span>
+            <span class="w-blind"></span>
+            <span class="w-blind"></span>
+            <span class="w-blind"></span>
+          </div>
+          <div class="w-scene-visual" id="w-scene-visual">
+            <svg viewBox="0 0 320 260" fill="none" class="w-scene-svg">
+              <circle cx="160" cy="130" r="108" stroke="#243B42" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="5 5" />
+              <path d="M150 48 L170 48 L170 104 L196 126 L186 136 L160 116 L134 136 L124 126 L150 104 Z" fill="rgba(36,59,66,0.12)" stroke="#243B42" stroke-width="1.8" />
+              <path d="M136 68 C108 68 82 96 76 134 C72 164 96 190 128 186 C138 184 142 152 138 118 Z" fill="rgba(220,38,38,0.14)" stroke="#dc2626" stroke-width="1.8" />
+              <path d="M184 68 C212 68 238 96 244 134 C248 164 224 190 192 186 C182 184 178 152 182 118 Z" fill="rgba(13,148,136,0.16)" stroke="#0d9488" stroke-width="1.6" />
+              <circle cx="110" cy="108" r="16" stroke="#243B42" stroke-width="1.6" stroke-dasharray="4 3" />
+              <circle cx="110" cy="108" r="7" fill="#dc2626" />
+            </svg>
+          </div>
+          <div class="w-scene-pill" id="w-scene-pill">Advancing · 3D &amp; 2D Organ Tumor Atlas</div>
+        </div>
+
+        <div class="ms-float-pills">
+          <button type="button" class="ms-float-chip is-scene-active" data-scene="organs">
+            <span class="ms-chip-dot teal"></span>
+            <span>3D &amp; 2D Organ Atlas</span>
+          </button>
+          <button type="button" class="ms-float-chip" data-scene="triage">
+            <span class="ms-chip-dot amber"></span>
+            <span>BLE Oximeter &amp; SOS</span>
+          </button>
+          <button type="button" class="ms-float-chip" data-scene="protect">
+            <span class="ms-chip-dot slate"></span>
+            <span>AES-256 PHI Vault</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: About & Honest Architecture Bento -->
+  <section class="ms-section" id="sec-about">
+    <div class="ms-container ms-about-grid">
+      <div class="ms-about-copy">
+        <span class="ms-eyebrow">(About OncoCircle AI)</span>
+        <h2 class="ms-h2">Calm coordination for patients, zero-ambiguity speed for <em class="ms-serif-italic">oncologists</em></h2>
+        <p class="ms-body-text">
+          Chemotherapy touches five different groups every week — the patient, primary caregiver, extended family helpers, oncologist, and hospital desk. OncoCircle AI separates every role onto dedicated local ports with strict medical redaction and encrypted document storage.
+        </p>
+        <div class="ms-about-footer">
+          <div class="ms-avatar-stack" aria-hidden="true">
+            <span class="ms-av">RK</span>
+            <span class="ms-av">MK</span>
+            <span class="ms-av">KI</span>
+            <span class="ms-av plus">+5</span>
+          </div>
+          <a class="ms-pill-cta ms-pill-slate" href="/login?tab=register">
+            <span class="ms-arrow-circle" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 14 14 6M7 6h7v7" /></svg>
+            </span>
+            <span>Create Care Account</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="ms-bento-stats">
+        <div class="ms-stat-card light">
+          <strong class="ms-stat-num">5 Portals</strong>
+          <span>Role-Isolated Ports (:8001–:8005)</span>
+        </div>
+        <div class="ms-stat-card glacier">
+          <strong class="ms-stat-num">AES-256</strong>
+          <span>Encrypted Lab &amp; Pathology Vault</span>
+        </div>
+        <div class="ms-stat-card slate">
+          <strong class="ms-stat-num">24/7</strong>
+          <span>Neutropenic Fever &amp; SpO2 Triage</span>
+        </div>
+        <div class="ms-stat-card charcoal">
+          <strong class="ms-stat-num">38 Organs</strong>
+          <span>Segmented 3D Oncology Atlas</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Capabilities Grid (Glacier-Sky Cards) -->
+  <section class="ms-section ms-section-subtle" id="sec-capabilities">
+    <div class="ms-container">
+      <div class="ms-center-head">
+        <span class="ms-eyebrow">(Capabilities)</span>
+        <h2 class="ms-h2"><em class="ms-serif-italic">Precision</em> Care Modules for Every Stage</h2>
+      </div>
+
+      <div class="ms-cap-grid">
+        <article class="ms-cap-card" data-drawer="triage">
+          <div class="ms-cap-top">
+            <h3>3D Organ Localization</h3>
+            <span class="ms-card-arrow" aria-hidden="true">↗</span>
+          </div>
+          <p>Auto-frames affected anatomy from PDF pathology reports and generates dual patient/doctor explanations per pin.</p>
+          <div class="ms-cap-tags">
+            <span>Female &amp; Male Mesh</span>
+            <span>X-Ray Slider</span>
+            <span>Tumor Size Track</span>
+          </div>
+        </article>
+
+        <article class="ms-cap-card" data-drawer="triage">
+          <div class="ms-cap-top">
+            <h3>Wearable &amp; Fever SOS</h3>
+            <span class="ms-card-arrow" aria-hidden="true">↗</span>
+          </div>
+          <p>Real-time Smart BLE pulse oximeter stream pairs with CTCAE v5 toxicity grading and urgent doctor alerts.</p>
+          <div class="ms-cap-tags">
+            <span>PPG Pulse Wave</span>
+            <span>Temp &ge; 38.0&deg;C</span>
+            <span>5-Sec Med Undo</span>
+          </div>
+        </article>
+
+        <article class="ms-cap-card" data-drawer="rooms">
+          <div class="ms-cap-top">
+            <h3>Smart Calendar &amp; Queue</h3>
+            <span class="ms-card-arrow" aria-hidden="true">↗</span>
+          </div>
+          <p>Tracks Nadir Watch (Days 7–14), 48h pre-chemo labs, <code>.ics</code> phone calendar export, and live OPD serving tokens.</p>
+          <div class="ms-cap-tags">
+            <span>Call Next Token</span>
+            <span>Next Open Day</span>
+            <span>48h Lab Auto-Pin</span>
+          </div>
+        </article>
+
+        <article class="ms-cap-card" data-drawer="vault">
+          <div class="ms-cap-top">
+            <h3>Hospital Ops &amp; Privacy</h3>
+            <span class="ms-card-arrow" aria-hidden="true">↗</span>
+          </div>
+          <p>Generates e-Rx sheets with NMC ID + SVG Pharmacy QR/Barcode, HL7 FHIR mCODE JSON, and Family PHI firewalls.</p>
+          <div class="ms-cap-tags">
+            <span>QR &amp; Barcode e-Rx</span>
+            <span>FHIR R4 mCODE</span>
+            <span>Family Redaction</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Dark #243B42 Dedicated Portals Band -->
+  <section class="ms-dark-band" id="sec-portals">
+    <div class="ms-container ms-dark-grid">
+      <div class="ms-dark-intro">
+        <span class="ms-eyebrow light">(5 Dedicated Portals)</span>
+        <h2 class="ms-h2 light">Choose Your <em class="ms-serif-italic">Role Workspace</em></h2>
+        <p>Every stakeholder signs into an isolated port with strict permission boundaries and WebSocket real-time sync.</p>
+        <a class="ms-pill-cta ms-pill-light" href="/login">
+          <span class="ms-arrow-circle dark" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 14 14 6M7 6h7v7" /></svg>
+          </span>
+          <span>Sign In Directly</span>
+        </a>
+      </div>
+
+      <div class="ms-portal-cards">
+        <a class="ms-portal-card" href="http://localhost:8001/login" data-portal-port="8001">
+          <span class="ms-portal-port">Port :8001</span>
+          <strong>Patient Portal</strong>
+          <small>Today Check-In, BLE Vitals, 3D Map, Meds &amp; Vault</small>
+        </a>
+        <a class="ms-portal-card" href="http://localhost:8002/login" data-portal-port="8002">
+          <span class="ms-portal-port">Port :8002</span>
+          <strong>Caregiver Portal</strong>
+          <small>Proxy Vitals Logging, Med Schedule &amp; Care Rooms</small>
+        </a>
+        <a class="ms-portal-card" href="http://localhost:8003/login" data-portal-port="8003">
+          <span class="ms-portal-port">Port :8003</span>
+          <strong>Family Support</strong>
+          <small>Rides &amp; Meals Calendar Only (Zero PHI / Labs)</small>
+        </a>
+        <a class="ms-portal-card" href="http://localhost:8004/login" data-portal-port="8004">
+          <span class="ms-portal-port">Port :8004</span>
+          <strong>Clinician Desk</strong>
+          <small>Urgency Roster, Slide-Over SOAP/e-Rx &amp; Clearance</small>
+        </a>
+        <a class="ms-portal-card" href="http://localhost:8005/login" data-portal-port="8005">
+          <span class="ms-portal-port">Port :8005</span>
+          <strong>Hospital Admin</strong>
+          <small>3-Step PDF Intake, Claim PINs &amp; Call Next OPD Token</small>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Smart Care Starts with Clear Information (FAQ Accordion) -->
+  <section class="ms-section" id="sec-faq">
+    <div class="ms-container ms-faq-grid">
+      <div>
+        <span class="ms-eyebrow">(Safety &amp; Architecture FAQ)</span>
+        <h2 class="ms-h2">Smart Care Starts with <em class="ms-serif-italic">Clear Information</em></h2>
+        <p class="ms-body-text">Built with calm medical ergonomics — predictable clicks, zero-jump accordions, and verifiable clinical guardrails.</p>
+      </div>
+
+      <div class="ms-faq-list" id="ms-faq-list">
+        <div class="ms-faq-item" data-open="true">
+          <button type="button" class="ms-faq-trigger" aria-expanded="true">
+            <span>Q1: How does OncoCircle protect sensitive lab reports from extended family?</span>
+            <span class="ms-faq-plus" aria-hidden="true">−</span>
+          </button>
+          <div class="ms-faq-panel">
+            <div class="ms-faq-inner">
+              <p>Extended family users on Port <code>:8003</code> pass through a strict backend RBAC filter. API endpoints strip clinical diagnoses, chemo drugs, biomarkers, and Nadir alerts — returning only claimed/open ride &amp; meal tasks.</p>
             </div>
           </div>
+        </div>
 
-          <div class="w-footer-col">
-            <span class="w-footer-col-title">Clinical Safety First</span>
-            <ul class="w-footer-list">
-              <li>Fever &ge; 38.0&deg;C &amp; SOS escalation</li>
-              <li>Non-diagnostic supportive AI guidance</li>
-              <li>Neuropathy Big-Tap &amp; A+ Easy-Read modes</li>
-            </ul>
+        <div class="ms-faq-item" data-open="false">
+          <button type="button" class="ms-faq-trigger" aria-expanded="false">
+            <span>Q2: What triggers an automatic RED Triage Alert to the Oncologist?</span>
+            <span class="ms-faq-plus" aria-hidden="true">+</span>
+          </button>
+          <div class="ms-faq-panel">
+            <div class="ms-faq-inner">
+              <p>Deterministic safety rules (never LLM guesswork) escalate immediately whenever Temperature &ge; 38.0&deg;C, SpO2 &lt; 92%, CTCAE Grade 3+ symptoms, or critical red-flag chips (fever, chest pain, breathing distress) are logged via manual check-in or BLE stream.</p>
+            </div>
           </div>
         </div>
 
-        <div class="w-footer-cta-col">
-          <a href="/login" class="w-cta w-cta-compact">
-            <span>Open Care Circle</span>
-            <span class="w-sq" aria-hidden="true">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
+        <div class="ms-faq-item" data-open="false">
+          <button type="button" class="ms-faq-trigger" aria-expanded="false">
+            <span>Q3: Can hospitals onboard patients directly from existing PDF pathology reports?</span>
+            <span class="ms-faq-plus" aria-hidden="true">+</span>
+          </button>
+          <div class="ms-faq-panel">
+            <div class="ms-faq-inner">
+              <p>Yes. Hospital Admin (<code>:8005</code>) uploads de-identified or clinical PDFs to pre-fill diagnosis, stage, chemo regimen, allergies, biomarkers, and 3D anatomical organ focus, generating a 1-time 8-character Claim PIN for the patient.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="ms-faq-item" data-open="false">
+          <button type="button" class="ms-faq-trigger" aria-expanded="false">
+            <span>Q4: Does the app run offline or require cloud AI APIs?</span>
+            <span class="ms-faq-plus" aria-hidden="true">+</span>
+          </button>
+          <div class="ms-faq-panel">
+            <div class="ms-faq-inner">
+              <p>OncoCircle AI runs 100% locally via FastAPI, MongoDB, Redis, local Three.js 3D models, and bundled fonts. PHI attachments stay encrypted with AES-256-GCM inside local vault storage.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Editorial Glacier CTA + Deep #243B42 Footer -->
+  <footer class="ms-footer" id="welcome-footer" aria-label="OncoCircle AI commitments and footer">
+    <div class="ms-container">
+      <div class="ms-cta-banner">
+        <div>
+          <span class="ms-eyebrow">100% LOCAL-FIRST · ONCOLOGY CARE</span>
+          <h3>Ready to coordinate your <em class="ms-serif-italic">Care Circle</em> safely?</h3>
+          <p>Deterministic red-flag triage, live OPD queue tracking, and AES-256 encrypted reports on one unified network.</p>
+        </div>
+        <a href="/login" class="ms-pill-cta ms-pill-dark">
+          <span class="ms-arrow-circle" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 14 14 6M7 6h7v7" /></svg>
+          </span>
+          <span>Open Care Circle</span>
+        </a>
+      </div>
+
+      <div class="ms-footer-bottom">
+        <div class="ms-footer-brand">
+          <div class="ms-brand">
+            <span class="ms-brand-mark light" aria-hidden="true">
+              <svg viewBox="0 0 34 34" fill="none">
+                <circle cx="17" cy="17" r="14" stroke="currentColor" stroke-width="2.2" />
+                <path d="M5 17c4.2-5.4 8.4-5.4 12 0s7.8 5.4 12 0" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                <circle cx="17" cy="9" r="2.8" fill="#C5DEE6" />
+              </svg>
             </span>
-          </a>
-          <span class="w-footer-note">Informational care coordination · Not a standalone diagnosis.</span>
+            <span class="ms-brand-text light">OncoCircle AI</span>
+          </div>
+          <p>Precision oncology care coordination with human compassion.</p>
+        </div>
+
+        <div class="ms-footer-links">
+          <div>
+            <strong>Role Portals</strong>
+            <a href="http://localhost:8001/login" data-portal-port="8001">Patient (:8001)</a>
+            <a href="http://localhost:8002/login" data-portal-port="8002">Caregiver (:8002)</a>
+            <a href="http://localhost:8003/login" data-portal-port="8003">Family (:8003)</a>
+          </div>
+          <div>
+            <strong>Clinical Desk</strong>
+            <a href="http://localhost:8004/login" data-portal-port="8004">Oncologist (:8004)</a>
+            <a href="http://localhost:8005/login" data-portal-port="8005">Hospital Admin (:8005)</a>
+            <a href="/login?tab=register">Register Account</a>
+          </div>
+        </div>
+
+        <div class="ms-footer-urgent">
+          <strong>Important Clinical Notice</strong>
+          <p>Informational supportive care tool only — never replaces urgent oncology or emergency physician evaluation.</p>
         </div>
       </div>
     </div>
   </footer>
 
-  <!-- Layered Right-Side Drawer (opened from nav pills or burger button) -->
+  <!-- Layered Right-Side Drawer (preserved for nav module quick-peek) -->
   <div id="welcome-drawer" class="w-drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="w-drawer-title">
     <div class="w-drawer-stage">
       <div class="w-drawer-layer" aria-hidden="true"></div>
@@ -233,15 +420,15 @@
         <div class="w-drawer-grid">
           <section class="w-drawer-item" data-topic="triage">
             <strong>1-Min Red-Flag Triage &amp; Nadir Watch</strong>
-            <p>Deterministic safety rules catch fevers (&ge; 38.0&deg;C / 100.4&deg;F), chills, and chemo Day 7–14 nadir risk, escalating top SOS banners across connected devices.</p>
+            <p>Deterministic safety rules catch fevers (&ge; 38.0&deg;C), chills, and chemo Day 7–14 nadir risk, escalating SOS banners across connected portals.</p>
           </section>
           <section class="w-drawer-item" data-topic="rooms">
             <strong>Clinical, Family &amp; Peer Care Rooms</strong>
-            <p>Keep doctors/caregivers in a focused Clinical Room, coordinate rides and meals in the Family Help Board, and support Caregiver Proxy posting when resting.</p>
+            <p>Keep doctors/caregivers in a focused Clinical Room, coordinate rides and meals in Family Support, and support Caregiver Proxy posting.</p>
           </section>
           <section class="w-drawer-item" data-topic="vault">
             <strong>ER Wallet Card, Lab Vault &amp; OncoGuide AI</strong>
-            <p>Translate blood reports into plain English, generate 28-day visit summaries, access printable ER cards, and approve OncoGuide AI tools locally.</p>
+            <p>Translate blood reports into plain English, export HL7 FHIR mCODE JSON, print Pharmacy QR e-Rx sheets, and approve AI actions safely.</p>
           </section>
         </div>
         <div class="w-drawer-portals">
@@ -255,11 +442,11 @@
           </div>
         </div>
         <div class="w-drawer-actions">
-          <a href="/login?tab=register" class="w-cta w-cta-compact">
-            <span>Create Care Account</span>
-            <span class="w-sq" aria-hidden="true">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
+          <a href="/login?tab=register" class="ms-pill-cta ms-pill-dark">
+            <span class="ms-arrow-circle" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 14 14 6M7 6h7v7" /></svg>
             </span>
+            <span>Create Care Account</span>
           </a>
           <a href="/login" class="w-drawer-secondary">Already registered? Sign In</a>
         </div>
@@ -267,17 +454,9 @@
     </div>
   </div>
 
-  <!-- Curtain Loader -->
-  <div class="w-loader" id="welcome-loader" aria-hidden="true">
-    <svg viewBox="0 0 34 34" fill="none">
-      <circle cx="17" cy="17" r="15.5" stroke="currentColor" stroke-width="2" />
-      <path d="M3 17c4.7-6 9.3-6 14 0s9.3 6 14 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-      <circle cx="17" cy="9" r="2.8" fill="var(--apricot)" />
-    </svg>
-    <span class="w-lw">OncoCircle AI</span>
-  </div>
+  <div class="w-loader" id="welcome-loader" aria-hidden="true"></div>
 
-  <script defer src="/js/api.js?v=20261225_80"></script>
-  <script defer src="/js/welcome.js?v=20261225_78"></script>
+  <script defer src="/js/api.js?v=20261228_90"></script>
+  <script defer src="/js/welcome.js?v=20261228_90"></script>
 </body>
 </html>
