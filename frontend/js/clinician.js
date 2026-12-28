@@ -8,7 +8,32 @@ window.LanApp = window.LanApp || {};
   let clinOps = { prescriptions: [], discharges: [], timeline: [], tumorBoards: [], digitalTwin: null };
   let rosterFilter = "all"; // "all" | "red" | "amber" | "pending"
   let rosterQuery = "";
+  let drawerOpen = false;
+  let drawerTab = "soap"; // "soap" | "rx" | "orders"
   const RECENT_KEY = "oncocircle_recent_clinician";
+  const CLIN_THEME_KEY = "oncocircle_clin_theme";
+
+  function isClinicalDark() {
+    try {
+      return localStorage.getItem(CLIN_THEME_KEY) === "clinical-dark";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function applyClinTheme(dark) {
+    try {
+      if (dark) {
+        document.documentElement.setAttribute("data-theme", "clinical-dark");
+        localStorage.setItem(CLIN_THEME_KEY, "clinical-dark");
+      } else {
+        if (document.documentElement.getAttribute("data-theme") === "clinical-dark") {
+          document.documentElement.removeAttribute("data-theme");
+        }
+        localStorage.setItem(CLIN_THEME_KEY, "light");
+      }
+    } catch (_) {}
+  }
 
   function pushRecentCircle(circleId) {
     if (!circleId) return;
@@ -205,9 +230,95 @@ window.LanApp = window.LanApp || {};
 
     const ctcaeEntries = Object.entries(d.ctcae_summary || {});
     const bio = d.biometrics || {};
+    const darkOn = isClinicalDark();
+    applyClinTheme(darkOn);
 
     hudEl.innerHTML = `
       <div id="clin-roster-backdrop" class="clin-roster-backdrop"></div>
+      <div id="clin-drawer-backdrop" class="clinical-drawer-backdrop ${drawerOpen ? "is-open" : ""}"></div>
+      <aside id="clin-slide-drawer" class="clinical-drawer ${drawerOpen ? "is-open" : ""}" role="dialog" aria-modal="true" aria-label="Clinical Action Drawer">
+        <div class="clinical-drawer-header">
+          <div>
+            <strong style="font-size:0.96rem;">Clinical Action Drawer</strong>
+            <div style="font-size:0.74rem;color:var(--text-muted);">${esc(p.patient_name)} · ${esc(p.active_regimen || p.cancer_type || "Oncology Care")}</div>
+          </div>
+          <button type="button" id="clin-drawer-close" class="icon-btn" aria-label="Close clinical drawer (Esc)" style="width:32px;height:32px;">✕</button>
+        </div>
+        <div class="clinical-drawer-tabs" role="tablist">
+          <button type="button" class="clinical-drawer-tab ${drawerTab === "soap" ? "active" : ""}" data-dtab="soap">SOAP Note</button>
+          <button type="button" class="clinical-drawer-tab ${drawerTab === "rx" ? "active" : ""}" data-dtab="rx">Quick e-Rx</button>
+          <button type="button" class="clinical-drawer-tab ${drawerTab === "orders" ? "active" : ""}" data-dtab="orders">Orders</button>
+        </div>
+        <div class="clinical-drawer-body">
+          <div class="${drawerTab === "soap" ? "" : "hidden"}" data-dpanel="soap">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <span class="clin-lock-badge">Clinician-Only · Private Note</span>
+              <button type="button" id="clin-drw-soap-fill" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Fill Vitals</button>
+            </div>
+            <form id="clin-drw-soap-form" style="display:flex;flex-direction:column;gap:8px;">
+              <label style="font-size:0.74rem;font-weight:700;">S · Subjective <textarea id="drw-soap-s" class="input" rows="2" maxlength="4000" placeholder="Patient-reported symptoms..."></textarea></label>
+              <label style="font-size:0.74rem;font-weight:700;">O · Objective <textarea id="drw-soap-o" class="input" rows="2" maxlength="4000" placeholder="Vitals, ANC/CBC, cycle day..."></textarea></label>
+              <label style="font-size:0.74rem;font-weight:700;">A · Assessment <textarea id="drw-soap-a" class="input" rows="2" maxlength="4000" placeholder="CTCAE grade & clinical impression..."></textarea></label>
+              <label style="font-size:0.74rem;font-weight:700;">P · Plan <textarea id="drw-soap-p" class="input" rows="2" maxlength="4000" placeholder="Next steps, dose hold or follow-up..."></textarea></label>
+              <button type="submit" class="btn btn-primary" style="min-height:38px;">Save Private SOAP Note</button>
+            </form>
+          </div>
+          <div class="${drawerTab === "rx" ? "" : "hidden"}" data-dpanel="rx">
+            ${d.er_allergies?.length ? `<div class="nadir-banner" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;margin-bottom:8px;"><strong>Allergies:</strong> ${esc(d.er_allergies.join(", "))}</div>` : ""}
+            <form id="clin-drw-rx-form" style="display:flex;flex-direction:column;gap:8px;">
+              <label style="font-size:0.74rem;font-weight:700;">Medication Name <input id="drw-rx-drug" class="input" required placeholder="e.g. Ondansetron" /></label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label style="font-size:0.74rem;font-weight:700;">Strength <input id="drw-rx-str" class="input" value="8 mg" placeholder="8 mg" /></label>
+                <label style="font-size:0.74rem;font-weight:700;">Frequency
+                  <select id="drw-rx-freq" class="input">
+                    <option value="1-0-1">1-0-1 (Morning &amp; Night)</option>
+                    <option value="1-0-0">1-0-0 (Morning)</option>
+                    <option value="0-0-1">0-0-1 (Night / Bedtime)</option>
+                    <option value="1-1-1">1-1-1 (Thrice Daily)</option>
+                  </select>
+                </label>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 90px;gap:8px;">
+                <label style="font-size:0.74rem;font-weight:700;">Timing
+                  <select id="drw-rx-timing" class="input">
+                    <option value="After Food">After Food</option>
+                    <option value="Before Meals">Before Meals</option>
+                    <option value="Bedtime">Bedtime</option>
+                  </select>
+                </label>
+                <label style="font-size:0.74rem;font-weight:700;">Days <input id="drw-rx-days" class="input" type="number" min="1" max="180" value="7" /></label>
+              </div>
+              <label style="font-size:0.74rem;font-weight:700;">Clinical Instructions <input id="drw-rx-notes" class="input" placeholder="Optional pharmacy notes..." /></label>
+              <button type="submit" class="btn btn-primary" style="min-height:38px;">Issue Signed e-Rx</button>
+            </form>
+          </div>
+          <div class="${drawerTab === "orders" ? "" : "hidden"}" data-dpanel="orders">
+            <form id="clin-drw-order-form" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label style="font-size:0.74rem;font-weight:700;">Order Type
+                  <select id="drw-co-type" class="input">
+                    <option value="lab">Lab Draw (CBC/CMP)</option>
+                    <option value="imaging">Imaging / Scan</option>
+                    <option value="medication">Medication Order</option>
+                    <option value="hold_instruction">Hold / Defer Chemo</option>
+                    <option value="consult">Oncology Consult</option>
+                  </select>
+                </label>
+                <label style="font-size:0.74rem;font-weight:700;">Priority
+                  <select id="drw-co-prio" class="input">
+                    <option value="routine">Routine</option>
+                    <option value="urgent">Urgent</option>
+                    <option value="stat">STAT</option>
+                  </select>
+                </label>
+              </div>
+              <label style="font-size:0.74rem;font-weight:700;">Order Title <input id="drw-co-title" class="input" required placeholder="e.g. STAT CBC w/ Diff + Blood Culture" /></label>
+              <label style="font-size:0.74rem;font-weight:700;">Instructions <textarea id="drw-co-inst" class="input" rows="2" placeholder="Clinical instructions..."></textarea></label>
+              <button type="submit" class="btn btn-primary" style="min-height:38px;">Issue Clinical Order</button>
+            </form>
+          </div>
+        </div>
+      </aside>
       <div class="clin-shell">
         <!-- Column 1: Sticky Urgency Patient Roster (Slide-Over Drawer on 768-1199px Tablet/Mobile) -->
         <aside id="clin-roster-col" class="clin-col clin-roster-col" aria-label="Patient urgency roster">
@@ -250,7 +361,7 @@ window.LanApp = window.LanApp || {};
                 items
                   .map(
                     (r) => `
-                  <button type="button" class="clin-roster-item ${r.care_circle_id === selectedCircleId ? "active" : ""}" data-cid="${esc(r.care_circle_id)}" data-flip-id="${esc(r.care_circle_id)}">
+                  <button type="button" class="clin-roster-item ${r.care_circle_id === selectedCircleId ? "active" : ""}" data-tier="${esc(r.urgency_tier)}" data-cid="${esc(r.care_circle_id)}" data-flip-id="${esc(r.care_circle_id)}">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                       <span style="display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:0.88rem;">
                         <span class="clin-tier-dot ${esc(r.urgency_tier)}"></span>
@@ -297,9 +408,11 @@ window.LanApp = window.LanApp || {};
               </div>
               <div style="display:flex;gap:7px;flex-wrap:wrap;">
                 <button type="button" id="clin-roster-toggle" class="btn btn-secondary clin-drawer-only" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Patients (${roster.length})</button>
-                <button type="button" id="clin-write-rx-btn" class="btn btn-primary craft-magnetic" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">+ Write e-Rx</button>
+                <button type="button" id="clin-open-drawer-btn" class="btn btn-primary craft-magnetic" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">📋 Chart Drawer</button>
+                <button type="button" id="clin-write-rx-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Write e-Rx</button>
                 <button type="button" id="clin-write-ds-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Discharge</button>
                 <button type="button" id="clin-write-tb-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Tumor Board</button>
+                <button type="button" id="clin-theme-toggle" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${darkOn ? "☀ Day Mode" : "☾ Night Shift"}</button>
                 <button type="button" id="clin-open-chat-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Open Clinical Room</button>
                 <button type="button" id="clin-open-vault-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Vault &amp; ER</button>
               </div>
@@ -803,6 +916,116 @@ window.LanApp = window.LanApp || {};
     document.getElementById("clin-roster-toggle")?.addEventListener("click", () => toggleDrawer(true));
     document.getElementById("clin-roster-close")?.addEventListener("click", () => toggleDrawer(false));
     rosterBackdrop?.addEventListener("click", () => toggleDrawer(false));
+
+    // Phase 1: Mount Right 440px Clinical Action Drawer directly on body so fixed height covers full viewport on mobile too
+    document.querySelectorAll("body > #clin-drawer-backdrop, body > #clin-slide-drawer").forEach((el) => el.remove());
+    const slideDrawer = document.getElementById("clin-slide-drawer");
+    const slideBackdrop = document.getElementById("clin-drawer-backdrop");
+    if (slideBackdrop && slideBackdrop.parentNode !== document.body) document.body.appendChild(slideBackdrop);
+    if (slideDrawer && slideDrawer.parentNode !== document.body) document.body.appendChild(slideDrawer);
+    const setSlideDrawer = (show, tabName = null) => {
+      drawerOpen = !!show;
+      if (tabName) drawerTab = tabName;
+      slideDrawer?.classList.toggle("is-open", drawerOpen);
+      slideBackdrop?.classList.toggle("is-open", drawerOpen);
+      if (tabName) {
+        slideDrawer?.querySelectorAll(".clinical-drawer-tab").forEach((tb) => tb.classList.toggle("active", tb.dataset.dtab === drawerTab));
+        slideDrawer?.querySelectorAll("[data-dpanel]").forEach((pn) => pn.classList.toggle("hidden", pn.dataset.dpanel !== drawerTab));
+      }
+    };
+    document.getElementById("clin-open-drawer-btn")?.addEventListener("click", () => setSlideDrawer(true));
+    document.getElementById("clin-drawer-close")?.addEventListener("click", () => setSlideDrawer(false));
+    slideBackdrop?.addEventListener("click", () => setSlideDrawer(false));
+    slideDrawer?.querySelectorAll(".clinical-drawer-tab").forEach((tb) => {
+      tb.addEventListener("click", () => setSlideDrawer(true, tb.dataset.dtab));
+    });
+    if (ns._clinDrawerEscHandler) {
+      document.removeEventListener("keydown", ns._clinDrawerEscHandler);
+    }
+    ns._clinDrawerEscHandler = (ev) => {
+      if (ev.key === "Escape" && drawerOpen) {
+        setSlideDrawer(false);
+      }
+    };
+    document.addEventListener("keydown", ns._clinDrawerEscHandler);
+
+    document.getElementById("clin-theme-toggle")?.addEventListener("click", () => {
+      const nextDark = !isClinicalDark();
+      applyClinTheme(nextDark);
+      const btn = document.getElementById("clin-theme-toggle");
+      if (btn) btn.textContent = nextDark ? "☀ Day Mode" : "☾ Night Shift";
+    });
+
+    document.getElementById("clin-drw-soap-fill")?.addEventListener("click", () => {
+      const latest = d.vitals_series?.[0];
+      const oEl = document.getElementById("drw-soap-o");
+      const aEl = document.getElementById("drw-soap-a");
+      if (oEl) {
+        oEl.value = `Cycle Day ${p.cycle_day || 1} (${p.active_regimen || "Oncology"}). Temp ${latest?.temperature_c ?? "—"}°C, SpO2 ${latest?.spo2 ?? "—"}%, Pain ${latest?.pain_score ?? "—"}/10.`;
+      }
+      if (aEl) {
+        aEl.value = `${p.cancer_type || "Oncology Care"}${p.stage ? ` (${p.stage})` : ""} · Triage ${p.urgency_tier.toUpperCase()}.`;
+      }
+    });
+
+    document.getElementById("clin-drw-soap-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/notes`, {
+          subjective: document.getElementById("drw-soap-s").value.trim(),
+          objective: document.getElementById("drw-soap-o").value.trim(),
+          assessment: document.getElementById("drw-soap-a").value.trim(),
+          plan: document.getElementById("drw-soap-p").value.trim(),
+        });
+        ns.notify.toast("Private SOAP note saved", "success");
+        setSlideDrawer(false);
+        loadWorkspace(selectedCircleId);
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("clin-drw-rx-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await ns.api.post(`/api/care-circles/${p.care_circle_id}/prescriptions`, {
+          sync_to_meds: true,
+          notes: document.getElementById("drw-rx-notes").value.trim() || null,
+          items: [
+            {
+              drug_name: document.getElementById("drw-rx-drug").value.trim(),
+              strength: document.getElementById("drw-rx-str").value.trim(),
+              frequency_code: document.getElementById("drw-rx-freq").value,
+              timing: document.getElementById("drw-rx-timing").value,
+              duration_days: parseInt(document.getElementById("drw-rx-days").value || "7", 10),
+            },
+          ],
+        });
+        ns.notify.toast("Signed e-Rx issued & synced", "success");
+        setSlideDrawer(false);
+        loadWorkspace(selectedCircleId);
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("clin-drw-order-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/orders`, {
+          order_type: document.getElementById("drw-co-type").value,
+          priority: document.getElementById("drw-co-prio").value,
+          title: document.getElementById("drw-co-title").value.trim(),
+          instructions: document.getElementById("drw-co-inst").value.trim() || null,
+          notify_clinical_room: true,
+        });
+        ns.notify.toast("Clinical order issued", "success");
+        setSlideDrawer(false);
+        loadWorkspace(selectedCircleId);
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
 
     if (window.innerWidth < 768) {
       hudEl.querySelectorAll("details.clin-accordion").forEach((det) => {

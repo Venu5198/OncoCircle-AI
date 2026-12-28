@@ -2134,6 +2134,7 @@ body.easy-read-mode .auth-subtitle {
   width: 100%;
   text-align: left;
   border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
   background: var(--bg-surface);
   border-radius: 14px;
   padding: 10px 12px;
@@ -2141,6 +2142,21 @@ body.easy-read-mode .auth-subtitle {
   flex-direction: column;
   gap: 5px;
   transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.clin-roster-item[data-tier="red"],
+.clin-roster-item.active[data-tier="red"] {
+  border-left-color: var(--triage-red);
+}
+
+.clin-roster-item[data-tier="amber"],
+.clin-roster-item.active[data-tier="amber"] {
+  border-left-color: var(--triage-amber);
+}
+
+.clin-roster-item[data-tier="green"],
+.clin-roster-item.active[data-tier="green"] {
+  border-left-color: var(--triage-green);
 }
 
 .clin-roster-item:hover {
@@ -2366,11 +2382,23 @@ body.easy-read-mode .auth-subtitle {
 .bm3d-stage-wrap {
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: radial-gradient(circle at 50% 40%, #ffffff 0%, #f1f5f9 74%, #e2e8f0 100%);
+  background: radial-gradient(circle at 50% 45%, #f8fafc 0%, #e2e8f0 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.bm3d-viewport-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 360px;
+}
+
+[data-theme="clinical-dark"] .bm3d-stage-wrap {
+  background: radial-gradient(circle at 50% 45%, #1e293b 0%, #0f172a 100%);
 }
 
 @container (max-width: 620px) {
@@ -2394,8 +2422,13 @@ body.easy-read-mode .auth-subtitle {
 .bm3d-canvas-host {
   width: 100%;
   flex: 1 1 auto;
-  min-height: 330px;
+  min-height: 360px;
   position: relative;
+  background: radial-gradient(circle at 50% 45%, #f8fafc 0%, #e2e8f0 100%);
+}
+
+[data-theme="clinical-dark"] .bm3d-canvas-host {
+  background: radial-gradient(circle at 50% 45%, #1e293b 0%, #0f172a 100%);
 }
 
 .bm3d-organ-callout {
@@ -2428,6 +2461,26 @@ body.easy-read-mode .auth-subtitle {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.bm3d-layer-bar.studio-glass-dock {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 6;
+  padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: 0 10px 28px -4px rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="clinical-dark"] .bm3d-layer-bar.studio-glass-dock {
+  background: rgba(15, 23, 42, 0.82);
+  border-color: rgba(148, 163, 184, 0.24);
 }
 
 .bm3d-layer-title {
@@ -4725,6 +4778,351 @@ body.neuropathy-mode .cal-cell:active {
   color: #b91c1c;
   background: #fef2f2;
 }
+
+/* Phase 1: Clinician Right Slide-Over Drawer + Night-Shift Dark Mode */
+.clinical-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(4px);
+  z-index: 89;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms var(--ease-out);
+}
+
+.clinical-drawer-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.clinical-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: min(440px, 100vw);
+  height: 100dvh;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-left: 1px solid var(--border);
+  box-shadow: -16px 0 42px rgba(15, 23, 42, 0.16);
+  transform: translateX(100%);
+  transition: transform 280ms var(--spring-ios);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+}
+
+.clinical-drawer.is-open {
+  transform: translateX(0);
+}
+
+.clinical-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.clinical-drawer-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface-muted);
+}
+
+.clinical-drawer-tab {
+  min-height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.clinical-drawer-tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.clinical-drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-theme="clinical-dark"] .input,
+[data-theme="clinical-dark"] select.input,
+[data-theme="clinical-dark"] textarea.input {
+  background: #0f172a;
+  color: #f1f5f9;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+[data-theme="clinical-dark"] .clin-order-card,
+[data-theme="clinical-dark"] .clin-soap-card,
+[data-theme="clinical-dark"] .med-row,
+[data-theme="clinical-dark"] .metric-chip,
+[data-theme="clinical-dark"] .ops-queue-live-banner,
+[data-theme="clinical-dark"] .adm-queue-board-bar {
+  background: #182235;
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+[data-theme="clinical-dark"] .role-pill,
+[data-theme="clinical-dark"] .badge-pill {
+  background: #1e293b;
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.24);
+}
+
+[data-theme="clinical-dark"] .recent-chip {
+  background: #1e293b;
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+[data-theme="clinical-dark"] .clin-clear-box.hold {
+  background: rgba(127, 29, 29, 0.34);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #f1f5f9;
+}
+
+[data-theme="clinical-dark"] .clin-clear-box.review {
+  background: rgba(120, 53, 15, 0.34);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #f1f5f9;
+}
+
+[data-theme="clinical-dark"] .clin-clear-box.ready {
+  background: rgba(6, 78, 59, 0.34);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #f1f5f9;
+}
+
+/* Phase 2: Care Focus Hero Card, Pill Time Badges, Tactile Meds & Zero-Jump Accordions */
+.care-focus-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);
+  border: 1px solid rgba(13, 148, 136, 0.24);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 10px 24px rgba(13, 148, 136, 0.07);
+}
+
+.care-focus-hero.red {
+  background: linear-gradient(135deg, #ffffff 0%, #fef2f2 100%);
+  border-color: rgba(220, 38, 38, 0.32);
+}
+
+.care-focus-hero.amber {
+  background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
+  border-color: rgba(217, 119, 6, 0.28);
+}
+
+[data-theme="clinical-dark"] .care-focus-hero {
+  background: linear-gradient(135deg, #111827 0%, #0f292e 100%);
+}
+
+.care-focus-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.care-focus-hero.red .care-focus-kicker {
+  color: var(--triage-red);
+}
+
+.care-focus-hero.amber .care-focus-kicker {
+  color: var(--triage-amber);
+}
+
+.care-focus-title {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin-top: 2px;
+}
+
+.care-focus-sub {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.med-time-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.med-time-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  background: rgba(13, 148, 136, 0.08);
+  color: #0f766e;
+  border: 1px solid rgba(13, 148, 136, 0.18);
+}
+
+[data-theme="clinical-dark"] .med-time-chip {
+  background: rgba(20, 184, 166, 0.16);
+  color: #5eead4;
+}
+
+.med-log-btn {
+  min-height: 48px !important;
+  padding: 8px 16px !important;
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), box-shadow 160ms ease;
+}
+
+.med-log-btn:active {
+  transform: scale(0.96);
+}
+
+/* Zero-jump CSS grid-template-rows accordions */
+.ux-acc-box {
+  display: flex;
+  flex-direction: column;
+}
+
+.ux-acc-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 4px 0;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.ux-acc-chevron {
+  display: inline-block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  transition: transform 240ms var(--spring-ios);
+}
+
+.ux-acc-box[data-open="true"] .ux-acc-chevron {
+  transform: rotate(180deg);
+}
+
+.ux-acc-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 320ms var(--spring-ios);
+}
+
+.ux-acc-box[data-open="true"] .ux-acc-panel {
+  grid-template-rows: 1fr;
+}
+
+.ux-acc-inner {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Phase 3: HR-Synced SVG PPG Pulse Waveform */
+.ble-ppg-wrap {
+  width: 100%;
+  height: 28px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.ble-ppg-svg {
+  width: 100%;
+  height: 26px;
+  display: block;
+}
+
+.ble-ppg-bg {
+  fill: none;
+  stroke: rgba(13, 148, 136, 0.16);
+  stroke-width: 1.5;
+}
+
+.ble-ppg-line {
+  fill: none;
+  stroke: #0d9488;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 44 196;
+  stroke-dashoffset: 240;
+  animation: blePpgSweep var(--hr-dur, 0.77s) linear infinite;
+}
+
+.ble-oximeter-bar.ble-danger .ble-ppg-bg {
+  stroke: rgba(220, 38, 38, 0.2);
+}
+
+.ble-oximeter-bar.ble-danger .ble-ppg-line {
+  stroke: #dc2626;
+}
+
+.ble-oximeter-bar.ble-paused .ble-ppg-line {
+  animation-play-state: paused;
+}
+
+@keyframes blePpgSweep {
+  from {
+    stroke-dashoffset: 240;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ble-ppg-line {
+    animation: none !important;
+    stroke-dasharray: none !important;
+  }
+  .ux-acc-panel,
+  .clinical-drawer {
+    transition: none !important;
+  }
+}
+
+
 
 
 

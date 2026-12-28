@@ -971,21 +971,22 @@ window.LanApp = window.LanApp || {};
             </div>
           </div>
 
-          <div class="bm3d-layer-bar">
-            <span class="bm3d-layer-title">Anatomical Layer</span>
-            <input type="range" id="bm3d-layer-slider" class="bm3d-layer-slider" min="0" max="100" value="${layerPct}" aria-label="Anatomical Layer X-Ray Depth" />
-            <span class="bm3d-layer-readout" id="bm3d-layer-readout">${layerBadgeLabel(layerPct)}</span>
-            <div style="display:flex;gap:3px;flex-wrap:wrap;">
-              <button type="button" class="quick-pill bm3d-layer-quick" data-layer="0" style="font-size:0.68rem;padding:2px 6px;">Skin</button>
-              <button type="button" class="quick-pill bm3d-layer-quick" data-layer="55" style="font-size:0.68rem;padding:2px 6px;">X-Ray</button>
-              <button type="button" class="quick-pill bm3d-layer-quick" data-layer="100" style="font-size:0.68rem;padding:2px 6px;">Deep</button>
-              <button type="button" id="bm3d-organ-only-btn" class="quick-pill bm3d-organ-only ${organOnlyMode ? "active" : ""}" ${effectiveLoc ? "" : "disabled"} style="font-size:0.68rem;padding:2px 7px;" title="${effectiveLoc ? `Isolate ${esc(ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ)}` : "Organ isolation disabled — cancer type is unmapped, using translucent X-Ray"}">Organ Only</button>
-            </div>
-            ${!effectiveLoc ? `<span class="ux-disabled-hint">Organ Only unavailable (unmapped diagnosis) — X-Ray active</span>` : ""}
-          </div>
-
           <div id="bm3d-organ-callout-${circleId}-${mode}" class="bm3d-organ-callout hidden"></div>
-          <div class="bm3d-canvas-host" id="bm3d-host-${circleId}-${mode}"></div>
+          <div class="bm3d-viewport-wrap">
+            <div class="bm3d-canvas-host" id="bm3d-host-${circleId}-${mode}"></div>
+            <div class="bm3d-layer-bar studio-glass-dock" aria-label="Anatomical layer controls">
+              <span class="bm3d-layer-title">Layer</span>
+              <input type="range" id="bm3d-layer-slider" class="bm3d-layer-slider" min="0" max="100" value="${layerPct}" aria-label="Anatomical Layer X-Ray Depth" />
+              <span class="bm3d-layer-readout" id="bm3d-layer-readout">${layerBadgeLabel(layerPct)}</span>
+              <div style="display:flex;gap:3px;flex-wrap:wrap;">
+                <button type="button" class="quick-pill bm3d-layer-quick" data-layer="0" style="font-size:0.68rem;padding:2px 6px;">Skin</button>
+                <button type="button" class="quick-pill bm3d-layer-quick" data-layer="55" style="font-size:0.68rem;padding:2px 6px;">X-Ray</button>
+                <button type="button" class="quick-pill bm3d-layer-quick" data-layer="100" style="font-size:0.68rem;padding:2px 6px;">Deep</button>
+                <button type="button" id="bm3d-organ-only-btn" class="quick-pill bm3d-organ-only ${organOnlyMode ? "active" : ""}" ${effectiveLoc ? "" : "disabled"} style="font-size:0.68rem;padding:2px 7px;" title="${effectiveLoc ? `Isolate ${esc(ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ)}` : "Organ isolation disabled — cancer type is unmapped, using translucent X-Ray"}">Organ Only</button>
+              </div>
+              ${!effectiveLoc ? `<span class="ux-disabled-hint">X-Ray active (unmapped)</span>` : ""}
+            </div>
+          </div>
 
           <div class="bm3d-credit-bar">
             <span>Sculpted 3D Anatomy · Segmented Multi-Organ Oncology Atlas</span>

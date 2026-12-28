@@ -899,6 +899,32 @@ window.LanApp = window.LanApp || {};
     `;
   }
 
+  function formatMedTimeBadges(m) {
+    const times = Array.isArray(m.schedule_times) ? m.schedule_times : [];
+    const txt = `${m.dosage || ""} ${m.instructions || ""}`.toLowerCase();
+    const badges = [];
+    const hasHourRange = (lo, hi) =>
+      times.some((tm) => {
+        const hr = parseInt(String(tm).split(":")[0], 10);
+        return !Number.isNaN(hr) && hr >= lo && hr <= hi;
+      });
+    if (hasHourRange(4, 11) || /\bmorning\b|\bbreakfast\b|1-0-0|1-0-1|1-1-1/.test(txt)) {
+      badges.push("☀️ Morning");
+    }
+    if (hasHourRange(12, 16) || /\bafternoon\b|\blunch\b|0-1-0|1-1-1/.test(txt)) {
+      badges.push("🌤️ Afternoon");
+    }
+    if (hasHourRange(17, 23) || /\bnight\b|\bbedtime\b|\bevening\b|0-0-1|1-0-1|1-1-1/.test(txt)) {
+      badges.push("🌙 Night");
+    }
+    if (/after food|after meal|after breakfast|with food/.test(txt)) {
+      badges.push("🍽️ After Food");
+    } else if (/before meal|empty stomach|30 mins before/.test(txt)) {
+      badges.push("⏱️ Before Meals");
+    }
+    return badges;
+  }
+
   function renderProactiveReminderBar(circle) {
     const esc = ns.api.escapeHtml;
     const now = Date.now();
@@ -906,7 +932,21 @@ window.LanApp = window.LanApp || {};
     const labs = hudState.labOrders || [];
     const meds = hudState.meds || [];
     const cycles = hudState.cycles || [];
+    const alerts = (hudState.alerts || []).filter((a) => a.status !== "resolved");
     const items = [];
+
+    const urgentAlert = alerts.find((a) => (a.severity || "").toLowerCase() === "red") || alerts[0];
+    if (urgentAlert) {
+      items.push({
+        id: "rem-urgent-triage",
+        tone: (urgentAlert.severity || "").toLowerCase() === "red" ? "red" : "amber",
+        kicker: (urgentAlert.severity || "").toLowerCase() === "red" ? "URGENT SAFETY PRIORITY" : "CARE TEAM WATCH",
+        title: urgentAlert.title,
+        subtitle: "Keep phone nearby or tap below to run a fresh vitals check-in with your team.",
+        actionId: "rem-checkin-btn",
+        actionLabel: "Update Check-In",
+      });
+    }
 
     const soonChemo = appts.find((a) => {
       if (a.status !== "scheduled" || a.appointment_type !== "chemo_infusion") return false;
@@ -918,7 +958,9 @@ window.LanApp = window.LanApp || {};
       items.push({
         id: "rem-prechemo-lab",
         tone: "amber",
-        text: `Pre-Chemo CBC/RFT lab recommended before ${soonChemo.title}`,
+        kicker: "48H PRE-CHEMO CHECK",
+        title: `Pre-Chemo CBC/RFT lab needed before ${soonChemo.title}`,
+        subtitle: "Book a home phlebotomy draw or hospital counter slot so chemo isn't delayed.",
         actionId: "rem-book-lab-btn",
         actionLabel: "Book Lab Test",
       });
@@ -929,10 +971,12 @@ window.LanApp = window.LanApp || {};
       items.push({
         id: "rem-med-due",
         tone: pendingCritMed.is_critical ? "amber" : "teal",
-        text: `${pendingCritMed.is_critical ? "Critical " : ""}Med due today: ${pendingCritMed.name} (${pendingCritMed.dosage})`,
+        kicker: pendingCritMed.is_critical ? "CRITICAL MEDICATION DUE" : "TODAY'S NEXT ACTION",
+        title: `${pendingCritMed.name} (${pendingCritMed.dosage})`,
+        subtitle: `Scheduled: ${(pendingCritMed.schedule_times || []).join(", ") || "Today"}${pendingCritMed.instructions ? ` · ${pendingCritMed.instructions}` : ""}`,
         actionId: "rem-mark-med-btn",
         dataAttr: `data-med-id="${esc(pendingCritMed.id)}"`,
-        actionLabel: t("mark_taken"),
+        actionLabel: `✓ ${t("mark_taken")}`,
       });
     }
 
@@ -941,26 +985,40 @@ window.LanApp = window.LanApp || {};
       items.push({
         id: "rem-cycle-hold",
         tone: "amber",
-        text: `Cycle #${pausedCycle.cycle_number} currently held${pausedCycle.defer_reason ? `: ${pausedCycle.defer_reason}` : ""}`,
+        kicker: "SCHEDULE UPDATE",
+        title: `Cycle #${pausedCycle.cycle_number} currently held`,
+        subtitle: pausedCycle.defer_reason || "Your oncology team shifted this cycle to protect recovery.",
         actionId: "rem-view-cal-btn",
         actionLabel: "View Calendar",
       });
     }
 
-    if (!items.length) return "";
+    const primary = items[0] || {
+      id: "rem-daily-checkin",
+      tone: "teal",
+      kicker: "CARE FOCUS · TODAY",
+      title: "1-Minute Daily Cancer Check-In",
+      subtitle: "Log today's temperature, hydration, and symptoms so your Care Circle stays synced.",
+      actionId: "rem-checkin-btn",
+      actionLabel: "Start Check-In ↓",
+    };
+
     return `
-      <div class="proactive-reminder-bar" role="region" aria-label="Next-up care reminders">
-        ${items
-          .slice(0, 2)
-          .map(
-            (it) => `
-          <div class="proactive-reminder-item ${esc(it.tone)}">
-            <span><strong>${esc(t("next_up_lbl"))}</strong> ${esc(it.text)}</span>
-            <button type="button" id="${esc(it.actionId)}" ${it.dataAttr || ""} class="btn btn-secondary" style="min-height:28px;padding:3px 10px;font-size:0.75rem;white-space:nowrap;">${esc(it.actionLabel)}</button>
-          </div>`
-          )
-          .join("")}
-      </div>
+      <section class="care-focus-hero ${esc(primary.tone)}" role="region" aria-label="Next Best Action Care Focus">
+        <div style="min-width:0;flex:1 1 280px;">
+          <div class="care-focus-kicker">${esc(primary.kicker)}</div>
+          <div class="care-focus-title">${esc(primary.title)}</div>
+          <div class="care-focus-sub">${esc(primary.subtitle)}</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" id="${esc(primary.actionId)}" ${primary.dataAttr || ""} class="btn btn-primary" style="min-height:44px;padding:8px 16px;font-size:0.84rem;white-space:nowrap;">${esc(primary.actionLabel)}</button>
+          ${
+            items[1]
+              ? `<button type="button" id="${esc(items[1].actionId)}" ${items[1].dataAttr || ""} class="btn btn-secondary" style="min-height:44px;padding:8px 14px;font-size:0.78rem;white-space:nowrap;">Next: ${esc(items[1].actionLabel)}</button>`
+              : ""
+          }
+        </div>
+      </section>
     `;
   }
 
@@ -1013,7 +1071,9 @@ window.LanApp = window.LanApp || {};
       : hudState.meds.length
       ? hudState.meds
           .map(
-            (m) => `
+            (m) => {
+              const badges = formatMedTimeBadges(m);
+              return `
           <div class="med-row" data-med-id="${m.id}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <div>
@@ -1022,12 +1082,14 @@ window.LanApp = window.LanApp || {};
               </div>
               <span class="triage-badge med-status-badge ${m.taken_today ? "green" : "amber"}">${m.taken_today ? `${SPRING_CHECK_SVG} Taken` : "Pending"}</span>
             </div>
+            ${badges.length ? `<div class="med-time-badges">${badges.map((b) => `<span class="med-time-chip">${esc(b)}</span>`).join("")}</div>` : ""}
             <div style="font-size:0.76rem;color:var(--text-muted);">Times: ${esc((m.schedule_times || []).join(", "))}${m.instructions ? ` · ${highlightClinicalPhrases(m.instructions)}` : ""}</div>
-            <div style="display:flex;gap:6px;margin-top:2px;">
-              <button type="button" class="btn btn-primary med-log-btn" data-id="${m.id}" data-status="taken" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${esc(t("mark_taken"))}</button>
-              <button type="button" class="btn btn-secondary med-log-btn" data-id="${m.id}" data-status="skipped" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${esc(t("skip_btn"))}</button>
+            <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary med-log-btn" data-id="${m.id}" data-status="taken">${esc(t("mark_taken"))}</button>
+              <button type="button" class="btn btn-secondary med-log-btn" data-id="${m.id}" data-status="skipped">${esc(t("skip_btn"))}</button>
             </div>
-          </div>`
+          </div>`;
+            }
           )
           .join("")
       : `<div class="ux-empty-teach"><strong>No medications scheduled yet</strong><span>Add chemo anti-nausea pills or daily prescriptions via <strong>+ Medication</strong> so missed doses are flagged automatically.</span></div>`;
@@ -1130,6 +1192,12 @@ window.LanApp = window.LanApp || {};
                   <span class="ble-metric" id="ble-temp-val" title="Skin Temp">36.8°C</span>
                 </div>
               </div>
+              <div class="ble-ppg-wrap" aria-hidden="true">
+                <svg class="ble-ppg-svg" viewBox="0 0 240 28" preserveAspectRatio="none">
+                  <path class="ble-ppg-bg" d="M0,18 L24,18 L30,18 L35,6 L40,24 L45,12 L50,18 L84,18 L90,18 L95,6 L100,24 L105,12 L110,18 L144,18 L150,18 L155,6 L160,24 L165,12 L170,18 L204,18 L210,18 L215,6 L220,24 L225,12 L230,18 L240,18" />
+                  <path class="ble-ppg-line" d="M0,18 L24,18 L30,18 L35,6 L40,24 L45,12 L50,18 L84,18 L90,18 L95,6 L100,24 L105,12 L110,18 L144,18 L150,18 L155,6 L160,24 L165,12 L170,18 L204,18 L210,18 L215,6 L220,24 L225,12 L230,18 L240,18" />
+                </svg>
+              </div>
               <div class="ble-actions-row">
                 <button type="button" id="ble-toggle-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Pause BLE</button>
                 <button type="button" id="ble-sync-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Sync Vitals</button>
@@ -1218,15 +1286,24 @@ window.LanApp = window.LanApp || {};
             </div>
             ${medsHtml}
             ${tips ? `
-            <div class="med-row" style="border-color:var(--accent);">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="med-row ux-acc-box" data-open="true" style="border-color:var(--accent);">
+              <button type="button" class="ux-acc-trigger" aria-expanded="true">
                 <strong style="font-size:0.86rem;color:var(--accent);">${esc(t("comfort_tips_lbl"))} · ${esc(tips.title || "")}</strong>
-                <button type="button" class="listen-btn" data-speak="${esc(tipsListenText)}">${esc(t("listen_btn"))}</button>
+                <span style="display:inline-flex;align-items:center;gap:8px;">
+                  <span class="ux-acc-chevron" aria-hidden="true">▾</span>
+                </span>
+              </button>
+              <div class="ux-acc-panel">
+                <div class="ux-acc-inner">
+                  <div style="display:flex;justify-content:flex-end;">
+                    <button type="button" class="listen-btn" data-speak="${esc(tipsListenText)}">${esc(t("listen_btn"))}</button>
+                  </div>
+                  <ul style="margin:2px 0;padding-left:18px;font-size:0.8rem;color:var(--text-secondary);">
+                    ${(tips.tips || []).map((tp) => `<li>${highlightClinicalPhrases(tp)}</li>`).join("")}
+                  </ul>
+                  <div class="clinical-disclaimer">${esc(tips.warning || tips.source_note || "")}</div>
+                </div>
               </div>
-              <ul style="margin:4px 0;padding-left:18px;font-size:0.8rem;color:var(--text-secondary);">
-                ${(tips.tips || []).map((t) => `<li>${highlightClinicalPhrases(t)}</li>`).join("")}
-              </ul>
-              <div class="clinical-disclaimer">${esc(tips.warning || tips.source_note || "")}</div>
             </div>` : ""}
           </article>
 
@@ -1435,7 +1512,7 @@ window.LanApp = window.LanApp || {};
               return `<span class="role-pill" style="${st}">${isCrit || isWarn ? "⚠️" : "⚡"} ${esc(act)}</span>`;
             }).join("")}</div>` : ""}
             ${r.ai_plain_summary ? `<div class="report-summary-prose" style="font-size:0.82rem;color:var(--text-secondary);line-height:1.52;">${highlightClinicalPhrases(r.ai_plain_summary).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</div>` : ""}
-            ${r.doctor_questions && r.doctor_questions.length ? `<details style="font-size:0.78rem;"><summary style="cursor:pointer;color:var(--accent);font-weight:600;">Smart Oncologist Questions (${r.doctor_questions.length})</summary><ul style="margin:6px 0 0;padding-left:18px;">${r.doctor_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></details>` : ""}
+            ${r.doctor_questions && r.doctor_questions.length ? `<div class="ux-acc-box" data-open="false" style="font-size:0.78rem;"><button type="button" class="ux-acc-trigger" aria-expanded="false" style="color:var(--accent);font-weight:600;"><span>Smart Oncologist Questions (${r.doctor_questions.length})</span><span class="ux-acc-chevron" aria-hidden="true">▾</span></button><div class="ux-acc-panel"><div class="ux-acc-inner"><ul style="margin:4px 0 0;padding-left:18px;">${r.doctor_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div></div></div>` : ""}
             <div class="clinical-disclaimer">${esc(r.disclaimer)}</div>
           </div>`;
       })
@@ -1575,14 +1652,17 @@ window.LanApp = window.LanApp || {};
     const snapshotHtml =
       !hudState.restricted?.reports && allReps.length
         ? `
-      <div class="vault-snapshot-bar">
-        <div class="vault-stats-row">
+      <div class="vault-snapshot-bar ux-acc-box" data-open="true">
+        <button type="button" class="ux-acc-trigger vault-stats-row" aria-expanded="true">
           <div style="font-size:0.84rem;font-weight:700;">10-Second Clinical Snapshot · ${allReps.length} Report(s)</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <span class="triage-badge ${unreviewedCount ? "amber" : "green"}">${unreviewedCount ? `${unreviewedCount} Pending Doctor Review` : "All Reviewed"}</span>
             <span class="triage-badge ${flaggedCount ? "amber" : "green"}">${flaggedCount} With Flagged Markers</span>
+            <span class="ux-acc-chevron" aria-hidden="true">▾</span>
           </div>
-        </div>
+        </button>
+        <div class="ux-acc-panel">
+          <div class="ux-acc-inner">
         ${
           trends.length
             ? `<div class="biomarker-grid">${trends
@@ -1593,6 +1673,8 @@ window.LanApp = window.LanApp || {};
                 .join("")}</div>`
             : ""
         }
+          </div>
+        </div>
         <div class="vault-toolbar">
           <div class="vault-filter-pills" role="tablist" aria-label="Filter health reports">
             ${[
@@ -1817,6 +1899,17 @@ window.LanApp = window.LanApp || {};
     document.querySelectorAll(".listen-btn[data-speak]").forEach((btn) => {
       btn.addEventListener("click", () => ns.notify.speakText(btn.dataset.speak, btn));
     });
+    document.querySelectorAll(".ux-acc-trigger").forEach((trg) => {
+      if (trg.dataset.accBound) return;
+      trg.dataset.accBound = "1";
+      trg.addEventListener("click", () => {
+        const box = trg.closest(".ux-acc-box");
+        if (!box) return;
+        const isOpen = box.getAttribute("data-open") === "true";
+        box.setAttribute("data-open", isOpen ? "false" : "true");
+        trg.setAttribute("aria-expanded", isOpen ? "false" : "true");
+      });
+    });
     document.getElementById("onboard-restore-btn")?.addEventListener("click", () => {
       const ob = getOnboardState(circle);
       ob.dismissed = false;
@@ -1882,6 +1975,11 @@ window.LanApp = window.LanApp || {};
     document.getElementById("rem-book-lab-btn")?.addEventListener("click", () => {
       if (ns.ops?.openBookLabModal) ns.ops.openBookLabModal(circle.id, refreshHud);
       else setMode("vault");
+    });
+    document.getElementById("rem-checkin-btn")?.addEventListener("click", () => {
+      const form = document.getElementById("checkin-card") || document.getElementById("daily-checkin-form");
+      if (form) form.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById("dc-energy")?.focus();
     });
     document.getElementById("rem-mark-med-btn")?.addEventListener("click", async (e) => {
       const medId = e.currentTarget.dataset.medId;
@@ -2246,7 +2344,9 @@ window.LanApp = window.LanApp || {};
         if (hrEl) hrEl.textContent = `${st.hr} bpm`;
         if (spo2El) spo2El.textContent = `${st.spo2}%`;
         if (tempEl) tempEl.textContent = `${st.temp.toFixed(1)}°C`;
+        bleBar.style.setProperty("--hr-dur", `${(60 / Math.max(40, st.hr || 78)).toFixed(2)}s`);
         bleBar.classList.toggle("ble-danger", !!st.spike);
+        bleBar.classList.toggle("ble-paused", !st.streaming);
         if (dotEl) dotEl.classList.toggle("paused", !st.streaming);
         if (toggleBtn) toggleBtn.textContent = st.streaming ? "Pause BLE" : "Resume BLE";
         if (resetBtn) resetBtn.classList.toggle("hidden", !st.spike);
@@ -2378,20 +2478,32 @@ window.LanApp = window.LanApp || {};
           badgeEl.innerHTML = statusVal === "taken" ? `${SPRING_CHECK_SVG} Taken` : "Skipped";
           ns.craft?.flashChange?.(medRow || badgeEl);
         }
-        try {
-          if (statusVal === "taken") ns.craft?.spawnParticleBurst?.(btn);
-          const runner = () => ns.api.post(`/api/medications/${medId}/log`, { status: statusVal }, { idempotencyKey: true });
-          if (ns.craft?.keepWidth) await ns.craft.keepWidth(btn, runner, "Saving…", statusVal === "taken" ? "✓ Taken" : "Skipped");
-          else await runner();
-          ns.notify.toast(`Medication marked ${statusVal}`, "success");
-          refreshHud();
-        } catch (err) {
+        if (statusVal === "taken") ns.craft?.spawnParticleBurst?.(btn);
+
+        const revertMed = () => {
           if (medObj && prevTaken !== null) medObj.taken_today = prevTaken;
           if (badgeEl) {
             badgeEl.className = prevBadgeClass;
             badgeEl.innerHTML = prevBadgeHtml;
           }
-          ns.notify.toast(err.message || "Failed to update medication", "error");
+          ns.notify.toast("Medication log cancelled", "info");
+        };
+
+        const commitMed = async () => {
+          try {
+            await ns.api.post(`/api/medications/${medId}/log`, { status: statusVal }, { idempotencyKey: true });
+            refreshHud();
+          } catch (err) {
+            revertMed();
+            ns.notify.toast(err.message || "Failed to update medication", "error");
+          }
+        };
+
+        if (ns.notify?.toastWithUndo) {
+          ns.notify.toastWithUndo(`Medication marked ${statusVal}`, commitMed, { onUndo: revertMed });
+        } else {
+          await commitMed();
+          ns.notify.toast(`Medication marked ${statusVal}`, "success");
         }
       });
     });
