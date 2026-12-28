@@ -50,6 +50,9 @@
   /* 04 Saturation budget + 06 Repeat accent + 07 Same meaning same color */
   --accent: #0d9488;
   --accent-hover: #0f766e;
+  --accent-deep: #053834;
+  --accent-mist: #87cfc8;
+  --accent-mist-soft: rgba(135, 207, 200, 0.22);
   --accent-gradient: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
   --accent-soft: rgba(13, 148, 136, 0.09);
   --tick-read: #0ea5e9;

@@ -591,8 +591,9 @@ body.easy-read-mode .hud-card:hover {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--bg-surface-muted);
+  border: 1px solid var(--border);
+  color: var(--accent-deep);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2487,8 +2488,9 @@ body.easy-read-mode .auth-subtitle {
 .bm3d-layer-readout {
   font-size: 0.7rem;
   font-weight: 700;
-  color: #0f766e;
-  background: #ccfbf1;
+  color: var(--accent-deep);
+  background: var(--accent-mist-soft);
+  border: 1px solid rgba(135, 207, 200, 0.55);
   border-radius: 999px;
   padding: 2px 8px;
   white-space: nowrap;
@@ -4860,7 +4862,7 @@ body.neuropathy-mode .cal-cell:active {
   margin-bottom: 14px;
   border-radius: 18px;
   background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);
-  border: 1px solid rgba(13, 148, 136, 0.24);
+  border: 1px solid var(--accent-mist);
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 10px 24px rgba(13, 148, 136, 0.07);
 }
 
@@ -4882,7 +4884,7 @@ body.neuropathy-mode .cal-cell:active {
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-deep);
 }
 
 .care-focus-hero.red .care-focus-kicker {
@@ -4921,9 +4923,9 @@ body.neuropathy-mode .cal-cell:active {
   border-radius: 999px;
   font-size: 0.71rem;
   font-weight: 700;
-  background: rgba(13, 148, 136, 0.08);
-  color: #0f766e;
-  border: 1px solid rgba(13, 148, 136, 0.18);
+  background: var(--bg-surface-muted);
+  color: var(--accent-deep);
+  border: 1px solid var(--accent-mist);
 }
 
 .med-log-btn {
