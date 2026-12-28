@@ -38,6 +38,7 @@ window.LanApp = window.LanApp || {};
   let selectedReportIds = new Set();
   let pendingScrollTargetId = null;
   let todayAsyncMounts = [];
+  const fullCheckinDrafts = {};
   const t = (k) => (ns.i18n ? ns.i18n.t(k) : k);
 
   function activeCircle() {
@@ -1458,7 +1459,7 @@ window.LanApp = window.LanApp || {};
         const isSel = selectedReportIds.has(r.id);
         const isHeldForPatient = Boolean(r.hold_for_clinician_review) && !p.isClinician;
         return `
-          <div class="report-card ${isSel ? "craft-multi-selected" : ""}" data-report-id="${r.id}" data-flip-id="${r.id}">
+          <div class="report-card ${isSel ? "craft-multi-selected" : ""} ${isHeldForPatient ? "" : "clickable-card"}" data-report-id="${r.id}" data-flip-id="${r.id}">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1 1 260px;min-width:0;">
                 ${isHeldForPatient ? "" : `<input type="checkbox" class="report-select-chk" data-rep-id="${r.id}" ${isSel ? "checked" : ""} title="Select to compare reports with OncoGuide AI" aria-label="Select ${esc(r.title)} to compare" />`}
@@ -1552,6 +1553,13 @@ window.LanApp = window.LanApp || {};
     listRoot.querySelectorAll(".report-preview-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const rep = (hudState.reports || []).find((x) => x.id === btn.dataset.id);
+        if (rep) openReportPreviewModal(circle, rep, false);
+      });
+    });
+    listRoot.querySelectorAll(".report-card.clickable-card").forEach((cardEl) => {
+      cardEl.addEventListener("click", (ev) => {
+        if (ev.target.closest("button, input, a, label, .ux-acc-trigger, .biomarker-pill")) return;
+        const rep = (hudState.reports || []).find((x) => x.id === cardEl.dataset.reportId);
         if (rep) openReportPreviewModal(circle, rep, false);
       });
     });
@@ -1959,6 +1967,7 @@ window.LanApp = window.LanApp || {};
       guidedStep = 0;
       guidedValues.flags = [];
       guidedValues.notes = "";
+      delete fullCheckinDrafts[circle.id];
       const sym = res.symptom;
       ns.notify.toast(
         sym.urgent_guidance || `Check-in complete (Triage: ${sym.triage_level.toUpperCase()})`,
@@ -2422,6 +2431,51 @@ window.LanApp = window.LanApp || {};
         paintBle();
         ns.notify.toast("BLE Oximeter stream reset to baseline", "info");
       });
+    }
+
+    const dcForm = document.getElementById("daily-checkin-form");
+    if (dcForm) {
+      const draft = fullCheckinDrafts[circle.id];
+      if (draft) {
+        ["dc-temp", "dc-sleep", "dc-water", "dc-weight", "dc-bp-sys", "dc-bp-dia", "dc-spo2", "dc-urine", "dc-stools", "dc-notes", "dc-nutrition", "dc-oral", "dc-adl"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el && draft[id] !== undefined) el.value = draft[id];
+        });
+        [
+          ["dc-energy", "dc-energy-v", "energy"],
+          ["dc-pain", "dc-pain-v", "pain"],
+          ["dc-nausea", "dc-nausea-v", "nausea"],
+          ["dc-neuro", "dc-neuro-v", "neuro"],
+          ["dc-distress", "dc-distress-v", "distress"],
+        ].forEach(([i, o, kind]) => {
+          const el = document.getElementById(i);
+          const out = document.getElementById(o);
+          if (el && draft[i] !== undefined) {
+            el.value = draft[i];
+            if (out) out.textContent = ns.craft?.formatRatingMeaning?.(kind, el.value) || el.value;
+          }
+        });
+        if (Array.isArray(draft.flags)) {
+          document.querySelectorAll("#dc-flags .flag-chip").forEach((b) => b.classList.toggle("selected", draft.flags.includes(b.dataset.flag)));
+        }
+        if (Array.isArray(draft.df)) {
+          document.querySelectorAll("#dc-distress-factors .distress-chip").forEach((b) => b.classList.toggle("selected", draft.df.includes(b.dataset.df)));
+        }
+      }
+      const saveFullDraft = () => {
+        const next = {
+          flags: Array.from(document.querySelectorAll("#dc-flags .flag-chip.selected")).map((b) => b.dataset.flag),
+          df: Array.from(document.querySelectorAll("#dc-distress-factors .distress-chip.selected")).map((b) => b.dataset.df),
+        };
+        ["dc-temp", "dc-sleep", "dc-water", "dc-weight", "dc-bp-sys", "dc-bp-dia", "dc-spo2", "dc-urine", "dc-stools", "dc-notes", "dc-nutrition", "dc-oral", "dc-adl", "dc-energy", "dc-pain", "dc-nausea", "dc-neuro", "dc-distress"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) next[id] = el.value;
+        });
+        fullCheckinDrafts[circle.id] = next;
+      };
+      dcForm.addEventListener("input", saveFullDraft);
+      dcForm.addEventListener("change", saveFullDraft);
+      dcForm.querySelectorAll(".flag-chip, .distress-chip").forEach((ch) => ch.addEventListener("click", () => setTimeout(saveFullDraft, 0)));
     }
 
     document.getElementById("daily-checkin-form")?.addEventListener("submit", async (e) => {
@@ -3329,8 +3383,9 @@ window.LanApp = window.LanApp || {};
         <div><label for="er-ed-allergies" style="font-size:0.78rem;">Drug Allergies (comma-separated)</label><input id="er-ed-allergies" class="input" value="${esc((circle.allergies || []).join(", "))}" placeholder="e.g. Penicillin, Sulfa" /></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
           <div><label for="er-ed-ec-name" style="font-size:0.78rem;">Emergency Contact Name</label><input id="er-ed-ec-name" class="input" maxlength="80" value="${esc(circle.emergency_contact_name || "")}" placeholder="e.g. Mark (Spouse)" /></div>
-          <div><label for="er-ed-ec-phone" style="font-size:0.78rem;">Emergency Contact Phone</label><input id="er-ed-ec-phone" class="input" maxlength="40" value="${esc(circle.emergency_contact_phone || "")}" placeholder="e.g. +1-555-0199" /></div>
+          <div><label for="er-ed-ec-phone" style="font-size:0.78rem;">Emergency Contact Phone</label><input id="er-ed-ec-phone" class="input" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" value="${esc(circle.emergency_contact_phone || "")}" placeholder="e.g. +91-98450-12345" /></div>
         </div>
+        <div id="er-ed-err" class="ux-inline-err hidden"></div>
         <button type="submit" class="btn btn-primary btn-full">Save ER Card Info</button>
       </form>
     `;
@@ -3338,6 +3393,17 @@ window.LanApp = window.LanApp || {};
     document.getElementById("er-ed-close").onclick = () => backdrop.classList.add("hidden");
     document.getElementById("er-ed-form").onsubmit = async (e) => {
       e.preventDefault();
+      const ecPhone = document.getElementById("er-ed-ec-phone").value.trim();
+      const errBox = document.getElementById("er-ed-err");
+      if (ecPhone && ecPhone.replace(/\D/g, "").length < 7) {
+        if (errBox) {
+          errBox.textContent = "Emergency Contact Phone needs at least 7 digits (for example: +91-98450-12345).";
+          errBox.classList.remove("hidden");
+        }
+        document.getElementById("er-ed-ec-phone").focus();
+        return;
+      }
+      errBox?.classList.add("hidden");
       const rawAllergies = document.getElementById("er-ed-allergies").value || "";
       const allergies = rawAllergies.split(",").map((s) => s.trim()).filter(Boolean);
       try {
@@ -3559,13 +3625,14 @@ window.LanApp = window.LanApp || {};
       ${teamMembersHtml}
       ${p.canEditMedicalMeta ? `
       <div class="form-group">
-        <label for="cc-cancer-type">Medical Profile &amp; ER Contacts</label>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
-          <input id="cc-cancer-type" class="input" placeholder="Cancer Type (e.g. Breast Cancer)" value="${esc(circle.cancer_type || "")}" />
-          <input id="cc-allergies" class="input" placeholder="Allergies (comma-separated)" value="${esc((circle.allergies || []).join(", "))}" />
-          <input id="cc-ec-name" class="input" placeholder="Emergency Contact Name" value="${esc(circle.emergency_contact_name || "")}" />
-          <input id="cc-ec-phone" class="input" placeholder="Emergency Contact Phone" value="${esc(circle.emergency_contact_phone || "")}" />
+        <div style="font-size:0.84rem;font-weight:700;margin-bottom:6px;">Medical Profile &amp; ER Contacts</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+          <label class="ux-field"><span class="ux-field-label">Cancer Type</span><input id="cc-cancer-type" class="input" placeholder="e.g. Breast Cancer" value="${esc(circle.cancer_type || "")}" /></label>
+          <label class="ux-field"><span class="ux-field-label">Allergies <span class="ux-opt-tag">Comma-separated</span></span><input id="cc-allergies" class="input" placeholder="e.g. Penicillin, Sulfa" value="${esc((circle.allergies || []).join(", "))}" /></label>
+          <label class="ux-field"><span class="ux-field-label">Emergency Contact Name</span><input id="cc-ec-name" class="input" placeholder="e.g. Mark (Spouse)" value="${esc(circle.emergency_contact_name || "")}" /></label>
+          <label class="ux-field"><span class="ux-field-label">Emergency Contact Phone</span><input id="cc-ec-phone" class="input" type="tel" inputmode="tel" autocomplete="tel" placeholder="e.g. +91-98450-12345" value="${esc(circle.emergency_contact_phone || "")}" /></label>
         </div>
+        <div id="cc-meta-err" class="ux-inline-err hidden" style="margin-bottom:6px;"></div>
         <button type="button" id="cc-save-meta" class="btn btn-secondary btn-full">Save Medical Profile</button>
       </div>
       ${candidates.length ? `
@@ -3613,13 +3680,24 @@ window.LanApp = window.LanApp || {};
     }
     const saveMetaBtn = document.getElementById("cc-save-meta");
     saveMetaBtn?.addEventListener("click", async () => {
+      const ecPhone = (document.getElementById("cc-ec-phone").value || "").trim();
+      const metaErr = document.getElementById("cc-meta-err");
+      if (ecPhone && ecPhone.replace(/\D/g, "").length < 7) {
+        if (metaErr) {
+          metaErr.textContent = "Emergency Contact Phone needs at least 7 digits (for example: +91-98450-12345).";
+          metaErr.classList.remove("hidden");
+        }
+        document.getElementById("cc-ec-phone").focus();
+        return;
+      }
+      metaErr?.classList.add("hidden");
       const allergies = (document.getElementById("cc-allergies").value || "").split(",").map((s) => s.trim()).filter(Boolean);
       const runSaveMeta = async () => {
         await ns.api.patch(`/api/care-circles/${circle.id}`, {
           cancer_type: document.getElementById("cc-cancer-type").value.trim() || null,
           allergies,
           emergency_contact_name: document.getElementById("cc-ec-name").value.trim() || null,
-          emergency_contact_phone: document.getElementById("cc-ec-phone").value.trim() || null,
+          emergency_contact_phone: ecPhone || null,
         });
         ns.notify.toast("Care Circle profile updated", "success");
         refreshHud();

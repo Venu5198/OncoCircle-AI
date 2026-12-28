@@ -201,21 +201,21 @@ window.LanApp = window.LanApp || {};
             <select id="cal-bk-doc" class="input">${docOpts}</select>
           </label>
           <label class="ux-field"><span class="ux-field-label">Preferred Date</span>
-            <input id="cal-bk-date" class="input" type="date" required value="${esc(initialDate)}" />
+            <input id="cal-bk-date" class="input" type="date" required value="${esc(ns._calBookDraft?.date || initialDate)}" />
           </label>
           <label class="ux-field"><span class="ux-field-label">Visit Type</span>
             <select id="cal-bk-type" class="input">
-              <option value="oncologist_visit" ${defaultType === "oncologist_visit" ? "selected" : ""}>Oncologist Consultation</option>
-              <option value="chemo_infusion" ${defaultType === "chemo_infusion" ? "selected" : ""}>Chemotherapy Infusion</option>
-              <option value="lab_draw" ${defaultType === "lab_draw" ? "selected" : ""}>Lab Draw (CBC / Renal)</option>
-              <option value="imaging_scan" ${defaultType === "imaging_scan" ? "selected" : ""}>Imaging Scan (CT / PET)</option>
-              <option value="radiation" ${defaultType === "radiation" ? "selected" : ""}>Radiation Fraction</option>
+              <option value="oncologist_visit" ${(ns._calBookDraft?.type || defaultType) === "oncologist_visit" ? "selected" : ""}>Oncologist Consultation</option>
+              <option value="chemo_infusion" ${(ns._calBookDraft?.type || defaultType) === "chemo_infusion" ? "selected" : ""}>Chemotherapy Infusion</option>
+              <option value="lab_draw" ${(ns._calBookDraft?.type || defaultType) === "lab_draw" ? "selected" : ""}>Lab Draw (CBC / Renal)</option>
+              <option value="imaging_scan" ${(ns._calBookDraft?.type || defaultType) === "imaging_scan" ? "selected" : ""}>Imaging Scan (CT / PET)</option>
+              <option value="radiation" ${(ns._calBookDraft?.type || defaultType) === "radiation" ? "selected" : ""}>Radiation Fraction</option>
             </select>
           </label>
           <label class="ux-field"><span class="ux-field-label">Visit Mode</span>
             <select id="cal-bk-mode" class="input">
-              <option value="in_person">In-Person Clinic</option>
-              <option value="telehealth">Video Telehealth</option>
+              <option value="in_person" ${(ns._calBookDraft?.mode || "in_person") === "in_person" ? "selected" : ""}>In-Person Clinic</option>
+              <option value="telehealth" ${ns._calBookDraft?.mode === "telehealth" ? "selected" : ""}>Video Telehealth</option>
             </select>
           </label>
         </div>
@@ -223,19 +223,36 @@ window.LanApp = window.LanApp || {};
         <div>
           <span style="display:block;font-size:0.78rem;font-weight:700;color:var(--text-secondary);margin-bottom:5px;">Open Slots (click to pick)</span>
           <div id="cal-bk-slots" class="cal-slot-grid"><div class="muted-state" style="padding:8px;">Loading open slots…</div></div>
+          <div id="cal-bk-next-open-host" style="margin-top:6px;"></div>
           <input type="hidden" id="cal-bk-chosen" />
         </div>
         <label id="cal-bk-lab-pair-row" class="toggle-row hidden" style="padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg-chat);">
           <span>Auto-schedule <strong>48h Pre-Chemo CBC Lab</strong> (08:30 AM)</span>
           <input id="cal-bk-pair-lab" type="checkbox" checked />
         </label>
-        <label class="ux-field"><span class="ux-field-label">Title (optional)</span><input id="cal-bk-title" class="input" maxlength="140" placeholder="Auto-filled from visit type if blank" /></label>
-        <label class="ux-field"><span class="ux-field-label">Prep Notes (optional)</span><input id="cal-bk-prep" class="input" maxlength="500" placeholder="e.g. Bring Cycle 3 labs / mild fatigue questions" /></label>
+        <label class="ux-field"><span class="ux-field-label">Title (optional)</span><input id="cal-bk-title" class="input" maxlength="140" value="${esc(ns._calBookDraft?.title || "")}" placeholder="Auto-filled from visit type if blank" /></label>
+        <label class="ux-field"><span class="ux-field-label">Prep Notes (optional)</span><input id="cal-bk-prep" class="input" maxlength="500" value="${esc(ns._calBookDraft?.prep || "")}" placeholder="e.g. Bring Cycle 3 labs / mild fatigue questions" /></label>
+        <div id="cal-bk-err" class="ux-inline-err hidden"></div>
+        <div id="cal-bk-disabled-hint" class="ux-disabled-hint hidden">Button locked: pick an available time slot above (or jump to the next open day) to enable booking.</div>
         <button type="submit" id="cal-bk-submit" class="btn btn-primary btn-full">Confirm Slot Booking</button>
       </form>
     `;
     backdrop.classList.remove("hidden");
     document.getElementById("cal-bk-close").onclick = () => backdrop.classList.add("hidden");
+
+    const saveCalDraft = () => {
+      ns._calBookDraft = {
+        date: document.getElementById("cal-bk-date")?.value || "",
+        type: document.getElementById("cal-bk-type")?.value || "",
+        mode: document.getElementById("cal-bk-mode")?.value || "",
+        title: document.getElementById("cal-bk-title")?.value || "",
+        prep: document.getElementById("cal-bk-prep")?.value || "",
+      };
+    };
+    ["cal-bk-date", "cal-bk-type", "cal-bk-mode", "cal-bk-title", "cal-bk-prep"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("input", saveCalDraft);
+      document.getElementById(id)?.addEventListener("change", saveCalDraft);
+    });
 
     const typeSel = document.getElementById("cal-bk-type");
     const pairRow = document.getElementById("cal-bk-lab-pair-row");
@@ -243,12 +260,43 @@ window.LanApp = window.LanApp || {};
     typeSel.addEventListener("change", syncLabToggle);
     syncLabToggle();
 
+    const syncSubmitLock = () => {
+      const hasSlot = Boolean(document.getElementById("cal-bk-chosen")?.value);
+      const subBtn = document.getElementById("cal-bk-submit");
+      const lockHint = document.getElementById("cal-bk-disabled-hint");
+      if (subBtn) subBtn.disabled = !hasSlot;
+      if (lockHint) lockHint.classList.toggle("hidden", hasSlot);
+    };
+
+    async function findNextOpenDay(fromDateStr, docId) {
+      const base = new Date(`${fromDateStr}T00:00:00Z`);
+      if (Number.isNaN(base.getTime())) return null;
+      const probes = [];
+      for (let i = 1; i <= 14; i++) {
+        const dt = new Date(base.getTime() + i * 86400000);
+        const ymd = dt.toISOString().slice(0, 10);
+        const q = new URLSearchParams({ date: ymd });
+        if (docId) q.set("clinician_id", docId);
+        probes.push(
+          ns.api
+            .get(`/api/care-circles/${circleId}/calendar/slots?${q.toString()}`)
+            .then((arr) => ({ ymd, openCount: (arr || []).filter((s) => s.available).length }))
+            .catch(() => ({ ymd, openCount: 0 }))
+        );
+      }
+      const results = await Promise.all(probes);
+      return results.find((r) => r.openCount > 0) || null;
+    }
+
     async function loadSlots() {
       const slotsEl = document.getElementById("cal-bk-slots");
+      const nextHost = document.getElementById("cal-bk-next-open-host");
       const warnEl = document.getElementById("cal-bk-nadir-warn");
       const chosenEl = document.getElementById("cal-bk-chosen");
       if (!slotsEl) return;
       chosenEl.value = "";
+      if (nextHost) nextHost.innerHTML = "";
+      syncSubmitLock();
       slotsEl.innerHTML = `<div class="muted-state" style="padding:8px;">Checking doctor slots…</div>`;
       const dStr = document.getElementById("cal-bk-date").value;
       const docId = document.getElementById("cal-bk-doc").value;
@@ -264,28 +312,54 @@ window.LanApp = window.LanApp || {};
           warnEl.classList.add("hidden");
         }
         if (!list.length) {
-          slotsEl.innerHTML = `<div class="muted-state" style="padding:8px;">No clinic hours configured on this date. Pick another weekday.</div>`;
-          return;
+          slotsEl.innerHTML = `<div class="muted-state" style="padding:8px;">No clinic hours configured on this date.</div>`;
+        } else {
+          slotsEl.innerHTML = list
+            .map(
+              (s) => `
+            <button type="button" class="cal-slot-btn ${s.available ? "" : "is-taken"}" data-iso="${esc(s.start_at)}" ${s.available ? "" : `disabled title="Already booked — pick another green slot"`}>
+              <strong>${esc(s.label)} UTC</strong>
+              <span>${s.available ? esc(s.clinician_name.split(" ")[0]) : "Booked"}</span>
+            </button>`
+            )
+            .join("");
         }
-        slotsEl.innerHTML = list
-          .map(
-            (s) => `
-          <button type="button" class="cal-slot-btn ${s.available ? "" : "is-taken"}" data-iso="${esc(s.start_at)}" ${s.available ? "" : "disabled"}>
-            <strong>${esc(s.label)} UTC</strong>
-            <span>${s.available ? esc(s.clinician_name.split(" ")[0]) : "Booked"}</span>
-          </button>`
-          )
-          .join("");
         const firstOpen = slotsEl.querySelector(".cal-slot-btn:not(:disabled)");
         if (firstOpen) {
           firstOpen.classList.add("selected");
           chosenEl.value = firstOpen.dataset.iso;
+          syncSubmitLock();
+        } else if (nextHost) {
+          syncSubmitLock();
+          nextHost.innerHTML = `<div class="muted-state" style="padding:6px 8px;font-size:0.75rem;">Searching next open clinic day…</div>`;
+          const nxt = await findNextOpenDay(dStr, docId);
+          if (nxt && document.getElementById("cal-bk-next-open-host")) {
+            const label = new Date(`${nxt.ymd}T00:00:00Z`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+            document.getElementById("cal-bk-next-open-host").innerHTML = `
+              <div class="cal-next-open-banner">
+                <span>No open slots on ${esc(dStr)}. Next open day: <strong>${esc(label)}</strong> (${nxt.openCount} slot${nxt.openCount > 1 ? "s" : ""})</span>
+                <button type="button" id="cal-next-open-btn" class="btn btn-primary" data-date="${esc(nxt.ymd)}" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Jump to ${esc(label)} &rarr;</button>
+              </div>`;
+            document.getElementById("cal-next-open-btn")?.addEventListener("click", (ev) => {
+              const targetDate = ev.currentTarget.dataset.date;
+              const dateInp = document.getElementById("cal-bk-date");
+              if (dateInp && targetDate) {
+                dateInp.value = targetDate;
+                saveCalDraft();
+                loadSlots();
+              }
+            });
+          } else if (document.getElementById("cal-bk-next-open-host")) {
+            document.getElementById("cal-bk-next-open-host").innerHTML = `<div class="ux-disabled-hint">No open slots in the next 14 days — pick another doctor or custom date.</div>`;
+          }
         }
         slotsEl.querySelectorAll(".cal-slot-btn:not(:disabled)").forEach((b) => {
           b.onclick = () => {
             slotsEl.querySelectorAll(".cal-slot-btn").forEach((x) => x.classList.remove("selected"));
             b.classList.add("selected");
             chosenEl.value = b.dataset.iso;
+            document.getElementById("cal-bk-err")?.classList.add("hidden");
+            syncSubmitLock();
           };
         });
       } catch (err) {
@@ -299,11 +373,16 @@ window.LanApp = window.LanApp || {};
 
     document.getElementById("cal-bk-form").onsubmit = async (e) => {
       e.preventDefault();
+      const errEl = document.getElementById("cal-bk-err");
       const slotIso = document.getElementById("cal-bk-chosen").value;
       if (!slotIso) {
-        ns.notify.toast("Choose an open time slot first", "error");
+        if (errEl) {
+          errEl.textContent = "Select one green open time slot above (or click Jump to Next Open Day) before confirming.";
+          errEl.classList.remove("hidden");
+        }
         return;
       }
+      errEl?.classList.add("hidden");
       const btn = document.getElementById("cal-bk-submit");
       const runBook = async () => {
         const res = await ns.api.post(`/api/care-circles/${circleId}/calendar/book`, {
@@ -317,6 +396,7 @@ window.LanApp = window.LanApp || {};
             Boolean(document.getElementById("cal-bk-pair-lab")?.checked),
           prep_notes: document.getElementById("cal-bk-prep").value.trim() || null,
         });
+        ns._calBookDraft = null;
         backdrop.classList.add("hidden");
         ns.notify.toast(
           res.paired_lab_appointment
@@ -333,7 +413,12 @@ window.LanApp = window.LanApp || {};
           await runBook();
         }
       } catch (err) {
-        ns.notify.toast(err.message || "Could not book slot", "error");
+        if (errEl) {
+          errEl.textContent = err.message || "Could not book slot — try another time.";
+          errEl.classList.remove("hidden");
+        } else {
+          ns.notify.toast(err.message || "Could not book slot", "error");
+        }
       }
     };
   }

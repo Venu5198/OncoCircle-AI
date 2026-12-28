@@ -8,6 +8,7 @@ window.LanApp = window.LanApp || {};
   let registryFilter = "all"; // "all" | "pending" | "claimed"
   let adminSubTab = "intake"; // "intake" | "queue" | "billing" | "discharge"
   let lastClaimInfo = null;
+  let intakeDraft = {};
   const ADM_RECENT_KEY = "oncocircle_recent_admin";
 
   function pushRecentAdmin(circleId) {
@@ -845,70 +846,175 @@ window.LanApp = window.LanApp || {};
     const backdrop = document.getElementById("modal-backdrop");
     const card = document.getElementById("modal-card");
     const dir = overview?.directory || { clinicians: [], caregivers: [], family_members: [] };
+    let step = 1;
+    const d = intakeDraft;
     card.innerHTML = `
       <div class="modal-header"><h3>New Hospital Patient Intake</h3><button type="button" class="icon-btn" id="adm-c-close">✕</button></div>
-      <form id="adm-create-form" style="display:flex;flex-direction:column;gap:8px;">
-        <div class="reg-grid-2">
-          <label class="ux-field">
-            <span class="ux-field-label">Patient Username</span>
-            <input id="adm-c-user" class="input" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\\-]+" placeholder="e.g. anita_p" />
-            <span class="ux-format-hint">3–32 chars: letters, numbers, ., _, -</span>
-          </label>
-          <label class="ux-field">
-            <span class="ux-field-label">Full Name</span>
-            <input id="adm-c-name" class="input" required maxlength="64" placeholder="e.g. Anita Rao" />
-          </label>
+      <div class="ux-wizard-steps" aria-live="polite">
+        <span id="adm-c-step-lbl">Step 1 of 3 · Identity &amp; Sex</span>
+        <div class="ux-wizard-bars" aria-hidden="true">
+          <span class="ux-wizard-bar active" data-wbar="1"></span>
+          <span class="ux-wizard-bar" data-wbar="2"></span>
+          <span class="ux-wizard-bar" data-wbar="3"></span>
         </div>
-        <div id="adm-c-err" class="ux-inline-err hidden"></div>
-        <div class="reg-grid-2">
-          <label class="ux-field"><span class="ux-field-label">Biological Sex <span class="ux-opt-tag">Sets 3D Body</span></span>
+      </div>
+      <form id="adm-create-form" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;" novalidate>
+        <div class="adm-step-panel" data-step="1">
+          <div class="reg-grid-2">
+            <label class="ux-field">
+              <span class="ux-field-label">Patient Username</span>
+              <input id="adm-c-user" class="input" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\\-]+" value="${esc(d.username || "")}" placeholder="e.g. anita_p" />
+              <span class="ux-format-hint">3–32 chars: letters, numbers, ., _, -</span>
+            </label>
+            <label class="ux-field">
+              <span class="ux-field-label">Full Name</span>
+              <input id="adm-c-name" class="input" required maxlength="64" value="${esc(d.display_name || "")}" placeholder="e.g. Anita Rao" />
+            </label>
+          </div>
+          <label class="ux-field" style="margin-top:6px;"><span class="ux-field-label">Biological Sex <span class="ux-opt-tag">Sets 3D Body</span></span>
             <select id="adm-c-sex" class="input">
-              <option value="female">Female</option>
-              <option value="male">Male</option>
-            </select>
-          </label>
-          <label class="ux-field"><span class="ux-field-label">Diagnosis <span class="ux-opt-tag">Optional</span></span><input id="adm-c-dx" class="input" placeholder="e.g. Breast Cancer" /></label>
-        </div>
-        <div class="reg-grid-2">
-          <label class="ux-field"><span class="ux-field-label">Stage <span class="ux-opt-tag">Optional</span></span><input id="adm-c-stage" class="input" placeholder="e.g. Stage II" /></label>
-          <label class="ux-field"><span class="ux-field-label">Chemo Regimen <span class="ux-opt-tag">Optional</span></span><input id="adm-c-reg" class="input" placeholder="e.g. AC-T" /></label>
-        </div>
-        <div class="form-group" style="margin:0;">
-          <label class="ux-field"><span class="ux-field-label">Allergies <span class="ux-opt-tag">Optional · Comma-separated</span></span><input id="adm-c-allergies" class="input" placeholder="e.g. Penicillin, Sulfa" /></label>
-        </div>
-        <div class="reg-grid-2">
-          <label class="ux-field"><span class="ux-field-label">Emergency Contact <span class="ux-opt-tag">Optional</span></span><input id="adm-c-ec-name" class="input" placeholder="e.g. Mark (Spouse)" /></label>
-          <label class="ux-field"><span class="ux-field-label">Emergency Phone <span class="ux-opt-tag">Optional</span></span><input id="adm-c-ec-phone" class="input" placeholder="e.g. +1-555-0199" /></label>
-        </div>
-        <div class="reg-grid-2">
-          <label class="ux-field"><span class="ux-field-label">Assign Oncologist <span class="ux-opt-tag">Optional</span></span>
-            <select id="adm-c-doc" class="input">
-              <option value="">Select Oncologist...</option>
-              ${dir.clinicians.map((u) => `<option value="${u.id}">${esc(u.display_name)}</option>`).join("")}
-            </select>
-          </label>
-          <label class="ux-field"><span class="ux-field-label">Assign Caregiver <span class="ux-opt-tag">Optional</span></span>
-            <select id="adm-c-cg" class="input">
-              <option value="">Select Caregiver...</option>
-              ${dir.caregivers.map((u) => `<option value="${u.id}">${esc(u.display_name)}</option>`).join("")}
+              <option value="female" ${d.biological_sex === "female" ? "selected" : ""}>Female</option>
+              <option value="male" ${d.biological_sex === "male" ? "selected" : ""}>Male</option>
             </select>
           </label>
         </div>
-        <div class="sticky-action-bar">
-          <button type="button" class="btn btn-secondary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
-          <button type="submit" class="btn btn-primary">Create Profile &amp; Claim PIN</button>
+
+        <div class="adm-step-panel hidden" data-step="2">
+          <div class="reg-grid-2">
+            <label class="ux-field"><span class="ux-field-label">Diagnosis <span class="ux-opt-tag">Optional</span></span><input id="adm-c-dx" class="input" value="${esc(d.cancer_type || "")}" placeholder="e.g. Breast Cancer" /></label>
+            <label class="ux-field"><span class="ux-field-label">Stage <span class="ux-opt-tag">Optional</span></span><input id="adm-c-stage" class="input" value="${esc(d.stage || "")}" placeholder="e.g. Stage II" /></label>
+          </div>
+          <div class="reg-grid-2" style="margin-top:6px;">
+            <label class="ux-field"><span class="ux-field-label">Chemo Regimen <span class="ux-opt-tag">Optional</span></span><input id="adm-c-reg" class="input" value="${esc(d.regimen_name || "")}" placeholder="e.g. AC-T" /></label>
+            <label class="ux-field"><span class="ux-field-label">Allergies <span class="ux-opt-tag">Comma-separated</span></span><input id="adm-c-allergies" class="input" value="${esc(d.allergies || "")}" placeholder="e.g. Penicillin, Sulfa" /></label>
+          </div>
+        </div>
+
+        <div class="adm-step-panel hidden" data-step="3">
+          <div class="reg-grid-2">
+            <label class="ux-field"><span class="ux-field-label">Emergency Contact <span class="ux-opt-tag">Optional</span></span><input id="adm-c-ec-name" class="input" value="${esc(d.ec_name || "")}" placeholder="e.g. Mark (Spouse)" /></label>
+            <label class="ux-field"><span class="ux-field-label">Emergency Phone <span class="ux-opt-tag">Optional</span></span><input id="adm-c-ec-phone" class="input" type="tel" inputmode="tel" autocomplete="tel" value="${esc(d.ec_phone || "")}" placeholder="e.g. +91-98450-12345" /></label>
+          </div>
+          <div class="reg-grid-2" style="margin-top:6px;">
+            <label class="ux-field"><span class="ux-field-label">Assign Oncologist <span class="ux-opt-tag">Optional</span></span>
+              <select id="adm-c-doc" class="input">
+                <option value="">Select Oncologist...</option>
+                ${dir.clinicians.map((u) => `<option value="${u.id}" ${d.doc === u.id ? "selected" : ""}>${esc(u.display_name)}</option>`).join("")}
+              </select>
+            </label>
+            <label class="ux-field"><span class="ux-field-label">Assign Caregiver <span class="ux-opt-tag">Optional</span></span>
+              <select id="adm-c-cg" class="input">
+                <option value="">Select Caregiver...</option>
+                ${dir.caregivers.map((u) => `<option value="${u.id}" ${d.cg === u.id ? "selected" : ""}>${esc(u.display_name)}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div id="adm-c-err" class="ux-inline-err hidden"></div>
+        <div class="sticky-action-bar fixed-footer">
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-secondary" id="adm-c-cancel">Cancel</button>
+            <button type="button" class="btn btn-secondary hidden" id="adm-c-back">&larr; Back</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-primary" id="adm-c-next">Next &rarr;</button>
+            <button type="submit" class="btn btn-primary hidden" id="adm-c-submit">Create Profile &amp; Claim PIN</button>
+          </div>
         </div>
       </form>
     `;
     backdrop.classList.remove("hidden");
-    document.getElementById("adm-c-close").onclick = () => backdrop.classList.add("hidden");
+
+    const stepTitles = {
+      1: "Step 1 of 3 · Identity & Sex",
+      2: "Step 2 of 3 · Diagnosis & Safety",
+      3: "Step 3 of 3 · Care Team & Claim PIN",
+    };
+    const saveDraft = () => {
+      intakeDraft = {
+        username: document.getElementById("adm-c-user")?.value || "",
+        display_name: document.getElementById("adm-c-name")?.value || "",
+        biological_sex: document.getElementById("adm-c-sex")?.value || "female",
+        cancer_type: document.getElementById("adm-c-dx")?.value || "",
+        stage: document.getElementById("adm-c-stage")?.value || "",
+        regimen_name: document.getElementById("adm-c-reg")?.value || "",
+        allergies: document.getElementById("adm-c-allergies")?.value || "",
+        ec_name: document.getElementById("adm-c-ec-name")?.value || "",
+        ec_phone: document.getElementById("adm-c-ec-phone")?.value || "",
+        doc: document.getElementById("adm-c-doc")?.value || "",
+        cg: document.getElementById("adm-c-cg")?.value || "",
+      };
+    };
+    card.querySelectorAll("input, select").forEach((el) => {
+      el.addEventListener("input", saveDraft);
+      el.addEventListener("change", saveDraft);
+    });
+
+    const errBox = document.getElementById("adm-c-err");
+    const syncStep = () => {
+      document.getElementById("adm-c-step-lbl").textContent = stepTitles[step];
+      card.querySelectorAll("[data-wbar]").forEach((b) => b.classList.toggle("active", Number(b.dataset.wbar) <= step));
+      card.querySelectorAll(".adm-step-panel").forEach((p) => p.classList.toggle("hidden", Number(p.dataset.step) !== step));
+      document.getElementById("adm-c-back").classList.toggle("hidden", step === 1);
+      document.getElementById("adm-c-next").classList.toggle("hidden", step === 3);
+      document.getElementById("adm-c-submit").classList.toggle("hidden", step !== 3);
+      errBox.classList.add("hidden");
+    };
+    syncStep();
+
+    document.getElementById("adm-c-close").onclick = () => { saveDraft(); backdrop.classList.add("hidden"); };
+    document.getElementById("adm-c-cancel").onclick = () => { saveDraft(); backdrop.classList.add("hidden"); };
+    document.getElementById("adm-c-back").onclick = () => {
+      saveDraft();
+      step = Math.max(1, step - 1);
+      syncStep();
+    };
+    document.getElementById("adm-c-next").onclick = () => {
+      saveDraft();
+      if (step === 1) {
+        const rawUser = (document.getElementById("adm-c-user").value || "").trim();
+        const fullName = (document.getElementById("adm-c-name").value || "").trim();
+        if (!/^[A-Za-z0-9._-]{3,32}$/.test(rawUser)) {
+          errBox.textContent = "Username needs 3–32 characters using only letters, numbers, dots (.), underscores (_), or hyphens (-).";
+          errBox.classList.remove("hidden");
+          document.getElementById("adm-c-user").focus();
+          return;
+        }
+        if (!fullName) {
+          errBox.textContent = "Enter the patient's Full Name before moving to Step 2.";
+          errBox.classList.remove("hidden");
+          document.getElementById("adm-c-name").focus();
+          return;
+        }
+      }
+      step = Math.min(3, step + 1);
+      syncStep();
+    };
+
     document.getElementById("adm-create-form").onsubmit = async (e) => {
       e.preventDefault();
-      const errBox = document.getElementById("adm-c-err");
       const rawUser = document.getElementById("adm-c-user").value.trim();
+      const fullName = document.getElementById("adm-c-name").value.trim();
+      const ecPhone = document.getElementById("adm-c-ec-phone").value.trim();
       if (!/^[A-Za-z0-9._-]{3,32}$/.test(rawUser)) {
-        errBox.textContent = "Username must be 3–32 characters using only letters, numbers, dots (.), underscores (_), or hyphens (-).";
+        step = 1;
+        syncStep();
+        errBox.textContent = "Username needs 3–32 characters using only letters, numbers, dots (.), underscores (_), or hyphens (-).";
         errBox.classList.remove("hidden");
+        return;
+      }
+      if (!fullName) {
+        step = 1;
+        syncStep();
+        errBox.textContent = "Patient Full Name cannot be empty.";
+        errBox.classList.remove("hidden");
+        return;
+      }
+      if (ecPhone && ecPhone.replace(/\D/g, "").length < 7) {
+        errBox.textContent = "Emergency Phone needs at least 7 digits (for example: +91-98450-12345).";
+        errBox.classList.remove("hidden");
+        document.getElementById("adm-c-ec-phone").focus();
         return;
       }
       errBox.classList.add("hidden");
@@ -916,17 +1022,18 @@ window.LanApp = window.LanApp || {};
         const allergies = (document.getElementById("adm-c-allergies").value || "").split(",").map((s) => s.trim()).filter(Boolean);
         lastClaimInfo = await ns.api.post("/api/admin/patients", {
           username: rawUser,
-          display_name: document.getElementById("adm-c-name").value.trim(),
+          display_name: fullName,
           biological_sex: document.getElementById("adm-c-sex")?.value || null,
           cancer_type: document.getElementById("adm-c-dx").value.trim() || null,
           stage: document.getElementById("adm-c-stage").value.trim() || null,
           regimen_name: document.getElementById("adm-c-reg").value.trim() || null,
           allergies,
           emergency_contact_name: document.getElementById("adm-c-ec-name").value.trim() || null,
-          emergency_contact_phone: document.getElementById("adm-c-ec-phone").value.trim() || null,
+          emergency_contact_phone: ecPhone || null,
           clinician_id: document.getElementById("adm-c-doc").value || null,
           caregiver_id: document.getElementById("adm-c-cg").value || null,
         });
+        intakeDraft = {};
         backdrop.classList.add("hidden");
         ns.notify.toast(`Created chart for ${lastClaimInfo.display_name} (Claim PIN: ${lastClaimInfo.claim_code})`, "success", 5000);
         loadWorkspace(lastClaimInfo.care_circle_id);

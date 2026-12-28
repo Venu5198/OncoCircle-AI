@@ -679,10 +679,10 @@ window.LanApp = window.LanApp || {};
                   : `<div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:6px;">No cumulative administered doses logged yet (never estimated from cycle count).</div>`
               }
               <form id="clin-dose-form" class="clin-dose-grid">
-                <input id="cd-drug" class="input" required placeholder="Drug name" />
-                <input id="cd-amt" class="input" type="number" step="0.1" min="0.1" required placeholder="mg/m²" />
-                <input id="cd-cyc" class="input" type="number" min="1" placeholder="Cycle #" />
-                <button type="submit" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.76rem;">+ Log Dose</button>
+                <label class="ux-field"><span class="ux-field-label">Drug Name</span><input id="cd-drug" class="input" required placeholder="e.g. Doxorubicin" /></label>
+                <label class="ux-field"><span class="ux-field-label">Dose (mg/m²)</span><input id="cd-amt" class="input" type="number" step="0.1" min="0.1" required placeholder="e.g. 60" /></label>
+                <label class="ux-field"><span class="ux-field-label">Cycle #</span><input id="cd-cyc" class="input" type="number" min="1" placeholder="e.g. 3" /></label>
+                <button type="submit" class="btn btn-secondary" style="min-height:36px;padding:4px 10px;font-size:0.76rem;align-self:end;">+ Log Dose</button>
               </form>
             </div>
           </article>
@@ -714,8 +714,8 @@ window.LanApp = window.LanApp || {};
                   <option value="stat">STAT</option>
                 </select>
               </div>
-              <input id="co-title" class="input" required maxlength="180" placeholder="Order title (e.g. STAT CBC w/ Diff)" />
-              <input id="co-inst" class="input" maxlength="1500" placeholder="Clinical instructions (optional)" />
+              <label class="ux-field"><span class="ux-field-label">Order Title</span><input id="co-title" class="input" required maxlength="180" placeholder="e.g. STAT CBC w/ Diff" /></label>
+              <label class="ux-field"><span class="ux-field-label">Clinical Instructions <span class="ux-opt-tag">Optional</span></span><input id="co-inst" class="input" maxlength="1500" placeholder="Fasting / pre-chemo timing instructions" /></label>
               <label style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--text-secondary);">
                 <input id="co-notify" type="checkbox" checked /> Post order summary to Clinical Room
               </label>

@@ -755,6 +755,14 @@ body.easy-read-mode .hud-card:hover {
   transform: scale(1.02);
 }
 
+.flag-chip.selected::before,
+.vault-filter-pill.active::before,
+.quick-pill.active::before,
+.cal-slot-btn.selected strong::before {
+  content: "✓ ";
+  font-weight: 800;
+}
+
 .med-row,
 .alert-row,
 .report-card {
@@ -5098,6 +5106,71 @@ body.neuropathy-mode .cal-cell:active {
   .clinical-drawer {
     transition: none !important;
   }
+}
+
+/* Senior 10 UX Polish: Step Indicator, Whole-Card Clicks, & Next-Open-Slot Banner */
+.report-card.clickable-card {
+  cursor: pointer;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.report-card.clickable-card:hover {
+  border-color: var(--accent-mist);
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.08);
+}
+
+.ux-wizard-steps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--bg-surface-muted);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent-deep);
+}
+
+.ux-wizard-bars {
+  display: flex;
+  gap: 4px;
+}
+
+.ux-wizard-bar {
+  width: 24px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 38, 37, 0.12);
+}
+
+.ux-wizard-bar.active {
+  background: var(--accent);
+}
+
+.cal-next-open-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #f0fdfa;
+  border: 1px solid var(--accent-mist);
+  font-size: 0.8rem;
+  color: var(--accent-deep);
+}
+
+.sticky-action-bar.fixed-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
 }
 
 
