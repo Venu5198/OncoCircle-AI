@@ -551,33 +551,51 @@ button {
 .avatar {
   width: 44px;
   height: 44px;
-  border-radius: 15px;
+  border-radius: 50%;
   background: var(--accent-gradient);
   color: #ffffff;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
   font-size: 0.96rem;
   letter-spacing: 0.02em;
   position: relative;
+  overflow: hidden;
   flex-shrink: 0;
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
 }
 
 .avatar-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: inherit;
+  border-radius: 50%;
   display: block;
 }
 
 .avatar.sm {
   width: 38px;
   height: 38px;
-  border-radius: 13px;
+  border-radius: 50%;
   font-size: 0.86rem;
+}
+
+.avatar.xs {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 0.76rem;
+}
+
+.avatar.md {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  font-size: 0.98rem;
 }
 
 .avatar-online {

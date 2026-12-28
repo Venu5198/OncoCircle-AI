@@ -12,6 +12,7 @@ class UrgencyRosterItemOut(BaseModel):
     care_circle_id: str
     patient_id: str
     patient_name: str
+    patient_avatar: Optional[str] = None
     cancer_type: Optional[str] = None
     biological_sex: Optional[str] = None
     cancer_localization: Optional[CancerLocalizationOut] = None

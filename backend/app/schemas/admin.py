@@ -72,6 +72,7 @@ class AdminPatientRowOut(BaseModel):
     patient_id: str
     username: str
     display_name: str
+    avatar: Optional[str] = None
     cancer_type: Optional[str] = None
     biological_sex: Optional[str] = None
     cancer_localization: Optional[CancerLocalizationOut] = None

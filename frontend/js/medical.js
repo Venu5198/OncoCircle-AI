@@ -810,17 +810,20 @@ window.LanApp = window.LanApp || {};
 
     return `
       <div class="hud-topbar">
-        <div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:1.12rem;letter-spacing:-0.02em;">${p.isPatient ? esc(patientName) : `Caring for: ${esc(patientName)}`}</strong>
-            <span class="role-pill">Patient</span>
-            ${!p.isPatient ? `<span class="role-pill" style="background:var(--accent-soft);color:var(--accent);border-color:transparent;">Viewing as ${esc(me?.role || "member")}</span>` : ""}
-            <span class="triage-badge ${triageClass}">Triage · ${esc(triageClass)}</span>
-          </div>
-          <div style="font-size:0.8rem;color:var(--text-muted);margin-top:3px;">
-            ${circle.cancer_type ? `${esc(circle.cancer_type)}${circle.stage ? ` · ${esc(circle.stage)}` : ""}` : "Active Oncology Care Circle"}
-            · ${circle.caregivers.length} Caregiver(s), ${circle.clinicians.length} Clinician(s)
-            ${circle.status_broadcast ? ` · Status: <em>"${esc(circle.status_broadcast)}"</em>` : ""}
+        <div style="display:flex;align-items:center;gap:12px;">
+          ${ns.api.avatarHtml(patientName, circle.patient?.avatar, "md")}
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:1.12rem;letter-spacing:-0.02em;">${p.isPatient ? esc(patientName) : `Caring for: ${esc(patientName)}`}</strong>
+              <span class="role-pill">Patient</span>
+              ${!p.isPatient ? `<span class="role-pill" style="background:var(--accent-soft);color:var(--accent);border-color:transparent;">Viewing as ${esc(me?.role || "member")}</span>` : ""}
+              <span class="triage-badge ${triageClass}">Triage · ${esc(triageClass)}</span>
+            </div>
+            <div style="font-size:0.8rem;color:var(--text-muted);margin-top:3px;">
+              ${circle.cancer_type ? `${esc(circle.cancer_type)}${circle.stage ? ` · ${esc(circle.stage)}` : ""}` : "Active Oncology Care Circle"}
+              · ${circle.caregivers.length} Caregiver(s), ${circle.clinicians.length} Clinician(s)
+              ${circle.status_broadcast ? ` · Status: <em>"${esc(circle.status_broadcast)}"</em>` : ""}
+            </div>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">

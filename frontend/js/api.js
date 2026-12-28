@@ -170,14 +170,19 @@ window.LanApp = window.LanApp || {};
   function renderAvatar(el, displayName, avatarUrl, extraHtml = "") {
     if (!el) return;
     el.style.background = avatarColor(displayName);
+    const fallbackHtml = `<span class="avatar-initials">${escapeHtml(initials(displayName))}</span>${extraHtml}`;
     if (!avatarUrl) {
-      el.innerHTML = `${escapeHtml(initials(displayName))}${extraHtml}`;
+      el.innerHTML = fallbackHtml;
       return;
     }
-    el.innerHTML = `${escapeHtml(initials(displayName))}${extraHtml}`;
+    el.innerHTML = fallbackHtml;
     const applyImg = (srcUrl) => {
-      el.innerHTML = `<img class="avatar-img" loading="lazy" decoding="async" src="${srcUrl}" alt="${escapeHtml(displayName)}" />${extraHtml}`;
+      el.innerHTML = `${fallbackHtml}<img class="avatar-img" loading="lazy" decoding="async" src="${srcUrl}" alt="${escapeHtml(displayName)}" onerror="this.remove()" />`;
     };
+    if (avatarUrl.startsWith("/static/") || avatarUrl.startsWith("/assets/")) {
+      applyImg(escapeHtml(avatarUrl));
+      return;
+    }
     if (avatarBlobCache.has(avatarUrl)) {
       applyImg(avatarBlobCache.get(avatarUrl));
       return;
@@ -197,6 +202,17 @@ window.LanApp = window.LanApp || {};
         })
         .catch(() => {});
     });
+  }
+
+  function avatarHtml(displayName, avatarUrl, sizeClass = "xs", extraHtml = "") {
+    const label = escapeHtml(displayName || "User");
+    const init = escapeHtml(initials(displayName || "U"));
+    const bg = avatarColor(displayName || "User");
+    const cls = sizeClass ? `avatar ${escapeHtml(sizeClass)}` : "avatar";
+    const imgTag = avatarUrl
+      ? `<img class="avatar-img" loading="lazy" decoding="async" src="${escapeHtml(avatarUrl)}" alt="${label}" onerror="this.remove()" />`
+      : "";
+    return `<span class="${cls}" style="background:${bg};"><span class="avatar-initials">${init}</span>${imgTag}${extraHtml}</span>`;
   }
 
   function applyWallpaper(preset) {
@@ -342,6 +358,7 @@ window.LanApp = window.LanApp || {};
     initials,
     avatarColor,
     renderAvatar,
+    avatarHtml,
     observeLazyImage,
     hydrateLazyPhotoImg,
     getPortalInfo,

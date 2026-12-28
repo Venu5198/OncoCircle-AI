@@ -101,6 +101,7 @@ class AdminService:
                     patient_id=str(c.patient_id),
                     username=pat.username,
                     display_name=pat.display_name,
+                    avatar=pat.avatar,
                     cancer_type=c.cancer_type,
                     biological_sex=getattr(c, "biological_sex", None) or getattr(pat, "biological_sex", None),
                     cancer_localization=localization_to_out(getattr(c, "cancer_localization", None)),

@@ -166,7 +166,8 @@ class CareCircleService:
             circle.age_years = payload.age_years
         if payload.biological_sex is not None:
             circle.biological_sex = payload.biological_sex
-            if getattr(target_patient, "biological_sex", None) != payload.biological_sex:
+            target_patient = await self.user_repo.get_by_id(circle.patient_id)
+            if target_patient and getattr(target_patient, "biological_sex", None) != payload.biological_sex:
                 target_patient.biological_sex = payload.biological_sex
                 await target_patient.save()
         if payload.cancer_type is not None or payload.diagnosis_summary is not None:
@@ -288,7 +289,8 @@ class CareCircleService:
             circle.age_years = payload.age_years
         if payload.biological_sex is not None:
             circle.biological_sex = payload.biological_sex
-            if getattr(target_patient, "biological_sex", None) != payload.biological_sex:
+            target_patient = await self.user_repo.get_by_id(circle.patient_id)
+            if target_patient and getattr(target_patient, "biological_sex", None) != payload.biological_sex:
                 target_patient.biological_sex = payload.biological_sex
                 await target_patient.save()
         if payload.cancer_type is not None or payload.diagnosis_summary is not None:

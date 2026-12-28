@@ -118,6 +118,7 @@ class ClinicianService:
         circle: CareCircle,
         patient_name: str,
         *,
+        patient_avatar: Optional[str] = None,
         open_alerts: list[TriageAlert],
         pending_reports: int,
         open_orders: int,
@@ -152,6 +153,7 @@ class ClinicianService:
             care_circle_id=str(circle.id),
             patient_id=str(circle.patient_id),
             patient_name=patient_name,
+            patient_avatar=patient_avatar,
             cancer_type=circle.cancer_type,
             biological_sex=getattr(circle, "biological_sex", None),
             cancer_localization=localization_to_out(getattr(circle, "cancer_localization", None)),
@@ -417,6 +419,7 @@ class ClinicianService:
 
         circle_ids = [c.id for c in circles]
         pmap = await self.user_repo.get_display_names([c.patient_id for c in circles])
+        amap = await self.user_repo.get_display_avatars([c.patient_id for c in circles])
 
         alerts = await TriageAlert.find(
             {"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["open", "acknowledged"]}}
@@ -474,6 +477,7 @@ class ClinicianService:
                 self._build_roster_item(
                     c,
                     pmap.get(c.patient_id, "Patient"),
+                    patient_avatar=amap.get(c.patient_id),
                     open_alerts=alerts_by_c.get(c.id, []),
                     pending_reports=rep_count.get(c.id, 0),
                     open_orders=ord_count.get(c.id, 0),
@@ -524,6 +528,7 @@ class ClinicianService:
         roster_item = self._build_roster_item(
             circle,
             patient_name,
+            patient_avatar=patient.avatar if patient else None,
             open_alerts=open_alerts_docs,
             pending_reports=pending_reports,
             open_orders=open_orders,

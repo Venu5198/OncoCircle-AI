@@ -339,10 +339,13 @@ window.LanApp = window.LanApp || {};
                   .map(
                     (r) => `
                   <button type="button" class="clin-roster-item ${r.care_circle_id === selectedCircleId ? "active" : ""}" data-tier="${esc(r.urgency_tier)}" data-cid="${esc(r.care_circle_id)}" data-flip-id="${esc(r.care_circle_id)}">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                      <span style="display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:0.88rem;">
-                        <span class="clin-tier-dot ${esc(r.urgency_tier)}"></span>
-                        ${esc(r.patient_name)}
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+                      <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                        ${ns.api.avatarHtml(r.patient_name, r.patient_avatar, "xs")}
+                        <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:0.86rem;min-width:0;">
+                          <span class="clin-tier-dot ${esc(r.urgency_tier)}"></span>
+                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.patient_name)}</span>
+                        </span>
                       </span>
                       <span class="triage-pill ${esc(r.urgency_tier)}">${r.urgency_tier.toUpperCase()}</span>
                     </div>
@@ -370,9 +373,11 @@ window.LanApp = window.LanApp || {};
           <div id="clin-today-sched-host" class="clin-span-12"></div>
           <article class="hud-card clin-span-12" style="padding:12px 16px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-              <div style="display:flex;flex-direction:column;gap:2px;">
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <h2 style="margin:0;font-size:1.15rem;">${esc(p.patient_name)}</h2>
+              <div style="display:flex;align-items:center;gap:12px;">
+                ${ns.api.avatarHtml(p.patient_name, p.patient_avatar, "md")}
+                <div style="display:flex;flex-direction:column;gap:2px;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <h2 style="margin:0;font-size:1.15rem;">${esc(p.patient_name)}</h2>
                   <span class="triage-pill ${esc(p.urgency_tier)}">${p.urgency_tier.toUpperCase()}</span>
                   ${p.in_nadir_window ? `<span class="badge-pill" style="background:#fef3c7;color:#92400e;">Nadir Days 7–14</span>` : ""}
                   <span style="font-size:0.8rem;color:var(--text-secondary);">
@@ -381,6 +386,7 @@ window.LanApp = window.LanApp || {};
                 </div>
                 <div style="font-size:0.76rem;color:#b91c1c;font-weight:600;">
                   Allergies: ${d.er_allergies.length ? esc(d.er_allergies.join(", ")) : "None recorded"}
+                </div>
                 </div>
               </div>
               <div style="display:flex;gap:7px;flex-wrap:wrap;">

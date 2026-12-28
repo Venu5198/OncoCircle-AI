@@ -170,8 +170,11 @@ window.LanApp = window.LanApp || {};
                   .map(
                     (p) => `
                   <button type="button" class="clin-roster-item ${p.care_circle_id === selectedCircleId ? "active" : ""}" data-cid="${p.care_circle_id}" data-flip-id="${p.care_circle_id}">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;">
-                      <strong style="font-size:0.86rem;">${esc(p.display_name)}</strong>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;">
+                      <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                        ${ns.api.avatarHtml(p.display_name, p.avatar, "xs")}
+                        <strong style="font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.display_name)}</strong>
+                      </span>
                       <span class="triage-badge ${p.is_claimed ? "green" : "amber"}">${p.is_claimed ? "CLAIMED" : "PENDING PIN"}</span>
                     </div>
                     <div style="font-size:0.74rem;color:var(--text-muted);">@${esc(p.username)} · ${esc(p.cancer_type || "Diagnosis pending")}</div>
@@ -331,11 +334,14 @@ window.LanApp = window.LanApp || {};
 
         <article class="hud-card">
           <div class="hud-card-header">
-            <div>
-              <h3 class="hud-card-title">${esc(sel.display_name)} <span style="font-weight:500;color:var(--text-muted);">(@${esc(sel.username)})</span></h3>
-              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
-                ${esc(sel.cancer_type || "Diagnosis not set")}${sel.stage ? ` · ${esc(sel.stage)}` : ""}
-                ${sel.active_regimen ? ` · Regimen: ${esc(sel.active_regimen)} (Day ${sel.cycle_day || 1})` : ""}
+            <div style="display:flex;align-items:center;gap:12px;">
+              ${ns.api.avatarHtml(sel.display_name, sel.avatar, "md")}
+              <div>
+                <h3 class="hud-card-title">${esc(sel.display_name)} <span style="font-weight:500;color:var(--text-muted);">(@${esc(sel.username)})</span></h3>
+                <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+                  ${esc(sel.cancer_type || "Diagnosis not set")}${sel.stage ? ` · ${esc(sel.stage)}` : ""}
+                  ${sel.active_regimen ? ` · Regimen: ${esc(sel.active_regimen)} (Day ${sel.cycle_day || 1})` : ""}
+                </div>
               </div>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
