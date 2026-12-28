@@ -257,17 +257,20 @@ window.LanApp = window.LanApp || {};
     const tlHtml = (timeline || []).length
       ? `<div class="ops-timeline-list">${timeline
           .map(
-            (ev) => `
+            (ev) => {
+              const isPending = ev.status === "pending" || ev.status === "scheduled" || ev.status === "upcoming";
+              return `
           <div class="ops-tl-item">
-            <span class="ops-tl-dot ops-tl-${esc(ev.event_type)}"></span>
+            <span class="ops-tl-dot ops-tl-${esc(ev.event_type)} ${isPending ? "pending" : "done"}"></span>
             <div style="min-width:0;flex:1;">
-              <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:baseline;">
                 <strong style="font-size:0.82rem;">${esc(ev.title)}</strong>
-                <span style="font-size:0.72rem;color:var(--text-muted);">${esc(new Date(ev.occurred_at).toLocaleDateString())}</span>
+                <span class="ops-tl-time">${esc(new Date(ev.occurred_at).toLocaleDateString())}</span>
               </div>
               ${ev.subtitle ? `<div style="font-size:0.75rem;color:var(--text-secondary);">${esc(ev.subtitle)}</div>` : ""}
             </div>
-          </div>`
+          </div>`;
+            }
           )
           .join("")}</div>`
       : `<div class="muted-state">Timeline builds automatically as cycles, reports, and orders accumulate.</div>`;

@@ -753,7 +753,7 @@
     const resetTilt = () => {
       if (!dragging) return;
       dragging = false;
-      el.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+      el.style.transition = "transform 280ms cubic-bezier(0.215, 0.61, 0.355, 1)";
       el.style.transform = "";
     };
     el.addEventListener("pointerup", resetTilt);

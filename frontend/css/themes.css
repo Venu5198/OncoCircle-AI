@@ -7,8 +7,11 @@
   --ease-cubic-out: cubic-bezier(0.33, 1, 0.68, 1);
   --ease-drawer-enter: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-drawer-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-quart-out: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-cubic-daylight: cubic-bezier(0.215, 0.61, 0.355, 1);
   --spring-ios: cubic-bezier(0.22, 1, 0.36, 1);
   --spring-bounce: cubic-bezier(0.2, 1.16, 0.36, 1);
+  --line-subtle: rgba(15, 38, 37, 0.06);
 
   --triage-red: #dc2626;
   --triage-red-soft: rgba(220, 38, 38, 0.1);

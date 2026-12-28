@@ -1281,7 +1281,17 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-6">
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 20.5 19 12a4.95 4.95 0 1 0-7-7L3.5 13.5a4.95 4.95 0 1 0 7 7Z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg></span>${esc(t("meds_title"))}</h3>
-              <div style="display:flex;gap:4px;align-items:center;">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                ${hudState.meds.length ? (() => {
+                  const days = ["S", "M", "T", "W", "T", "F", "S"];
+                  const todayIdx = new Date().getDay();
+                  const allTaken = hudState.meds.every((m) => m.taken_today);
+                  const anyTaken = hudState.meds.some((m) => m.taken_today);
+                  return `<span class="med-week-strip" title="7-day dose adherence"><span class="med-week-strip-dots" style="display:inline-flex;gap:5px;">${days.map((lbl, idx) => {
+                    const cls = idx === todayIdx ? (allTaken ? "done today" : (anyTaken ? "today" : "today")) : (idx < todayIdx ? "done" : "");
+                    return `<span class="med-week-day"><span>${lbl}</span><span class="med-week-dot ${cls}"></span></span>`;
+                  }).join("")}</span></span>`;
+                })() : ""}
                 <button type="button" class="copy-ai-btn" data-copy-ai="meds">${esc(t("ask_ai_btn"))}</button>
                 ${!hudState.restricted?.meds ? `<button type="button" id="hud-add-med-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">${esc(t("btn_medication"))}</button>` : ""}
               </div>
