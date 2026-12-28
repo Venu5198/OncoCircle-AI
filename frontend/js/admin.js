@@ -57,16 +57,19 @@ window.LanApp = window.LanApp || {};
     let reportsRestricted = false;
     let auditLogs = [];
     let adminQueue = [];
+    let liveQueueBoard = null;
     let pendingRefills = [];
     let billingOverview = null;
     let discharges = [];
     let labOrders = [];
-    const [qRes, refRes] = await Promise.allSettled([
+    const [qRes, refRes, liveQRes] = await Promise.allSettled([
       ns.api.get("/api/admin/queue"),
       ns.api.get("/api/prescriptions/refills/pending"),
+      ns.api.get("/api/queue/live"),
     ]);
     if (qRes.status === "fulfilled") adminQueue = qRes.value || [];
     if (refRes.status === "fulfilled") pendingRefills = refRes.value || [];
+    if (liveQRes.status === "fulfilled") liveQueueBoard = liveQRes.value || null;
 
     if (selectedCircleId) {
       const [repRes, audRes, billRes, dsRes, labRes] = await Promise.allSettled([
@@ -89,7 +92,7 @@ window.LanApp = window.LanApp || {};
       if (labRes.status === "fulfilled") labOrders = labRes.value || [];
     }
 
-    renderAdminDesk(hudEl, { reports, reportsRestricted, auditLogs, adminQueue, pendingRefills, billingOverview, discharges, labOrders });
+    renderAdminDesk(hudEl, { reports, reportsRestricted, auditLogs, adminQueue, liveQueueBoard, pendingRefills, billingOverview, discharges, labOrders });
     if (!hudEl.dataset.calWsBound && ns.ws?.on) {
       hudEl.dataset.calWsBound = "1";
       ns.ws.on("calendar.updated", () => {
@@ -225,11 +228,19 @@ window.LanApp = window.LanApp || {};
     if (adminSubTab === "queue") {
       const qRows = extra.adminQueue || [];
       const labRows = extra.labOrders || [];
+      const lb = extra.liveQueueBoard || null;
       opsPaneHtml = `
         <article class="hud-card">
-          <div class="hud-card-header">
+          <div class="hud-card-header" style="flex-wrap:wrap;">
             <h3 class="hud-card-title">Live Hospital OPD, Chemo Chair &amp; Reschedule Queue</h3>
-            <span class="badge-pill">${qRows.length} Active Visit(s)</span>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span class="badge-pill">${qRows.length} Active Visit(s)</span>
+              <button type="button" id="adm-call-next-btn" class="btn btn-primary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">📣 Call Next Token</button>
+            </div>
+          </div>
+          <div class="adm-queue-board-bar">
+            <span><strong>Currently Serving:</strong> ${lb?.currently_serving_token ? `<span class="ops-token-badge sm">#${esc(lb.currently_serving_token)}</span> ${esc(lb.currently_serving_room || "")}` : "No token called yet"}</span>
+            <span><strong>Waiting Queue:</strong> ${lb?.waiting_tokens?.length ? lb.waiting_tokens.map((tk) => `#${esc(tk)}`).join(", ") : `${lb?.active_waiting_count || 0} checked-in`}</span>
           </div>
           ${
             qRows.length
@@ -531,6 +542,16 @@ window.LanApp = window.LanApp || {};
         adminSubTab = b.dataset.atab || "intake";
         renderAdminDesk(hudEl, extra);
       });
+    });
+    document.getElementById("adm-call-next-btn")?.addEventListener("click", async () => {
+      try {
+        const res = await ns.api.post("/api/admin/queue/call-next", {});
+        const lbl = res?.currently_serving_token ? `Now Serving #${res.currently_serving_token} (${res.currently_serving_room || "OPD"})` : "Queue advanced";
+        ns.notify.toast(lbl, "success");
+        loadWorkspace(sel?.care_circle_id);
+      } catch (err) {
+        ns.notify.toast(err.message || "Could not advance queue", "error");
+      }
     });
     hudEl.querySelectorAll(".adm-q-btn").forEach((b) => {
       b.addEventListener("click", async () => {

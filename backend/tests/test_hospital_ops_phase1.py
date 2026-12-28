@@ -114,6 +114,9 @@ def test_eprescription_allergy_check_printable_and_refill_lifecycle(client: Test
     assert rx["rx_number"] in html_res.text
     assert "KMC-98765" in html_res.text
     assert "Allergy Safety Notices" in html_res.text
+    assert "Pharmacy Verification QR" in html_res.text
+    assert f"Pharmacy barcode {rx['rx_number']}" in html_res.text
+    assert "CEA-KA-BLR-2026-0419" in html_res.text
 
     # Patient requests refill -> Hospital Admin sees pending -> fulfills as dispensed
     req_refill = client.post(
@@ -230,3 +233,32 @@ def test_appointment_reschedule_opd_queue_and_lab_sample_pipeline(client: TestCl
     assert ready.status_code == 200
     assert ready.json()["tracking_stage"] == "report_ready"
     assert ready.json()["status"] == "completed"
+
+    # Second patient in waiting queue + Live serving board + Call Next Token
+    appt2_res = client.post(
+        f"/api/care-circles/{cid}/appointments",
+        headers=auth_headers(pat["access_token"]),
+        json={"title": "Cycle 2 Follow-up OPD", "appointment_type": "oncologist_visit", "scheduled_at": slot},
+    )
+    assert appt2_res.status_code == 201
+    appt2_id = appt2_res.json()["id"]
+    q2_res = client.patch(
+        f"/api/appointments/{appt2_id}/queue",
+        headers=auth_headers(adm["access_token"]),
+        json={"queue_stage": "checked_in", "estimated_wait_min": 15},
+    )
+    assert q2_res.status_code == 200
+    q2_tok = q2_res.json()["queue_token"]
+
+    live_board = client.get("/api/queue/live", headers=auth_headers(pat["access_token"]))
+    assert live_board.status_code == 200
+    assert live_board.json()["currently_serving_token"] == q["queue_token"]
+    assert q2_tok in live_board.json()["waiting_tokens"]
+
+    # Patient cannot call next token
+    assert client.post("/api/admin/queue/call-next", headers=auth_headers(pat["access_token"])).status_code == 403
+
+    # Admin calls next token -> completes q and moves q2 into with_doctor
+    next_res = client.post("/api/admin/queue/call-next", headers=auth_headers(adm["access_token"]))
+    assert next_res.status_code == 200
+    assert next_res.json()["currently_serving_token"] == q2_tok

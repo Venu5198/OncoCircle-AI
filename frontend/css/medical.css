@@ -4621,4 +4621,110 @@ body.neuropathy-mode .cal-cell:active {
   margin-left: 3px;
 }
 
+.adm-queue-board-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--bg-soft, #f0fdfa);
+  border: 1px solid rgba(13, 148, 136, 0.25);
+  font-size: 0.8rem;
+}
+
+.ble-oximeter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.08), rgba(14, 165, 233, 0.06));
+  border: 1px solid rgba(13, 148, 136, 0.24);
+}
+
+.ble-oximeter-bar.ble-danger {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.12), rgba(239, 68, 68, 0.08));
+  border-color: rgba(220, 38, 38, 0.45);
+}
+
+.ble-top-row,
+.ble-actions-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ble-actions-row {
+  justify-content: flex-start;
+}
+
+.ble-status-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--teal-700, #0f766e);
+}
+
+.ble-oximeter-bar.ble-danger .ble-status-lbl {
+  color: #b91c1c;
+}
+
+.ble-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
+  animation: blePulse 1.6s infinite;
+}
+
+.ble-dot.paused {
+  background: #94a3b8;
+  animation: none;
+}
+
+.ble-oximeter-bar.ble-danger .ble-dot {
+  background: #dc2626;
+  box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.6);
+}
+
+@keyframes blePulse {
+  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+  70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+.ble-metrics {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ble-metric {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #dbe4ea);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+}
+
+.ble-oximeter-bar.ble-danger .ble-metric {
+  border-color: #fca5a5;
+  color: #b91c1c;
+  background: #fef2f2;
+}
+
+
 

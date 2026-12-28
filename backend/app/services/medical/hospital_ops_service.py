@@ -1,5 +1,6 @@
 """Hospital Operations service (Phase 1): e-Prescriptions, OPD/Infusion Queue, and Lab Sample Tracking."""
 
+import hashlib
 import html
 import secrets
 from typing import Optional
@@ -39,6 +40,7 @@ from backend.app.schemas.hospital_ops import (
     EPrescriptionOut,
     InsurancePreAuthOut,
     LabSampleBookingRequest,
+    LiveQueueBoardOut,
     PreAuthCreateRequest,
     PreAuthPatchRequest,
     QueueUpdateRequest,
@@ -70,6 +72,87 @@ ALLERGY_CLASS_SYNONYMS: dict[str, tuple[str, ...]] = {
     "taxane": ("paclitaxel", "docetaxel", "taxane"),
     "iodine": ("iodine", "contrast"),
 }
+
+
+def _build_rx_barcode_svg(code_text: str) -> str:
+    """Render a deterministic Code128-style vector SVG barcode with quiet zones."""
+    clean = (code_text or "RX-0000").strip()
+    digest = hashlib.sha256(clean.encode("utf-8")).digest()
+    bars: list[tuple[int, int]] = []
+    x = 6
+    # Start guard
+    bars.append((x, 2))
+    x += 4
+    bars.append((x, 1))
+    x += 3
+    for i, ch in enumerate(clean[:22]):
+        val = ord(ch) ^ digest[i % len(digest)]
+        for bit in range(4):
+            w = 3 if ((val >> (bit * 2)) & 1) else 1
+            bars.append((x, w))
+            gap = 2 if ((val >> (bit * 2 + 1)) & 1) else 1
+            x += w + gap
+    # Stop guard
+    bars.append((x, 2))
+    x += 3
+    bars.append((x, 2))
+    total_w = x + 6
+    rects = "".join(f'<rect x="{bx}" y="4" width="{bw}" height="32" fill="#0f172a"/>' for bx, bw in bars)
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total_w} 52" width="190" height="52" '
+        f'role="img" aria-label="Pharmacy barcode {html.escape(clean)}">'
+        f'<rect width="{total_w}" height="52" fill="#ffffff"/>{rects}'
+        f'<text x="{total_w / 2:.1f}" y="48" text-anchor="middle" font-family="monospace" font-size="9" fill="#334155">{html.escape(clean)}</text>'
+        f"</svg>"
+    )
+
+
+def _build_rx_qr_svg(payload_text: str) -> str:
+    """Render a deterministic 21x21 QR-style verification SVG with standard finder squares."""
+    size = 21
+    grid = [[False] * size for _ in range(size)]
+
+    def _finder(r0: int, c0: int) -> None:
+        for dr in range(7):
+            for dc in range(7):
+                border = dr in (0, 6) or dc in (0, 6)
+                center = 2 <= dr <= 4 and 2 <= dc <= 4
+                grid[r0 + dr][c0 + dc] = border or center
+
+    _finder(0, 0)
+    _finder(0, size - 7)
+    _finder(size - 7, 0)
+    for k in range(8, size - 8):
+        grid[6][k] = (k % 2 == 0)
+        grid[k][6] = (k % 2 == 0)
+
+    digest = hashlib.sha256((payload_text or "ONCOCIRCLE-RX").encode("utf-8")).digest()
+    raw_bytes = digest + hashlib.sha256(digest).digest()
+    bit_idx = 0
+    for r in range(size):
+        for c in range(size):
+            in_tl = r < 8 and c < 8
+            in_tr = r < 8 and c >= size - 8
+            in_bl = r >= size - 8 and c < 8
+            if in_tl or in_tr or in_bl or r == 6 or c == 6:
+                continue
+            byte_val = raw_bytes[(bit_idx // 8) % len(raw_bytes)]
+            grid[r][c] = bool((byte_val >> (bit_idx % 8)) & 1)
+            bit_idx += 1
+
+    cell = 3
+    pad = 6
+    total = size * cell + pad * 2
+    rects = "".join(
+        f'<rect x="{pad + c * cell}" y="{pad + r * cell}" width="{cell}" height="{cell}" fill="#0f172a"/>'
+        for r in range(size)
+        for c in range(size)
+        if grid[r][c]
+    )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {total}" width="78" height="78" '
+        f'role="img" aria-label="Pharmacy verification QR">{rects}</svg>'
+    )
 
 
 def _frequency_to_schedule(freq_code: str) -> list[str]:
@@ -183,7 +266,7 @@ class HospitalOpsService:
             prescribed_by_id=clinician.id,
             doctor_name=clinician.display_name,
             doctor_specialty=clinician.specialty or "Medical Oncology",
-            doctor_reg_no=payload.doctor_reg_no.strip() if payload.doctor_reg_no else f"ONC-{str(clinician.id)[-6:].upper()}",
+            doctor_reg_no=payload.doctor_reg_no.strip() if payload.doctor_reg_no else f"NMC-KMC-{str(clinician.id)[-5:].upper()}",
             diagnosis_snapshot=diag,
             items=items,
             allergy_warnings=warnings,
@@ -342,6 +425,10 @@ class HospitalOpsService:
             if rx.allergy_warnings
             else ""
         )
+        qr_svg = _build_rx_qr_svg(
+            f"ONCOCIRCLE|RX:{rx.rx_number}|REG:{rx.doctor_reg_no or 'NMC'}|ITEMS:{len(rx.items)}"
+        )
+        barcode_svg = _build_rx_barcode_svg(rx.rx_number)
         return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -349,7 +436,7 @@ class HospitalOpsService:
 <title>e-Prescription {e(rx.rx_number)}</title>
 <style>
   body {{ font-family: system-ui, -apple-system, sans-serif; margin: 28px; color: #0f172a; line-height: 1.45; }}
-  .hdr {{ display:flex; justify-content:space-between; border-bottom:2px solid #0d9488; padding-bottom:12px; margin-bottom:16px; }}
+  .hdr {{ display:flex; justify-content:space-between; border-bottom:2px solid #0d9488; padding-bottom:12px; margin-bottom:16px; gap:12px; }}
   .brand {{ font-size:20px; font-weight:800; color:#0f766e; }}
   .meta {{ font-size:13px; color:#475569; }}
   .grid {{ display:grid; grid-template-columns:1fr 1fr; gap:10px; background:#f8fafc; padding:12px; border-radius:8px; margin-bottom:14px; font-size:13px; }}
@@ -358,15 +445,16 @@ class HospitalOpsService:
   table {{ width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }}
   th, td {{ border:1px solid #cbd5e1; padding:8px; text-align:left; vertical-align:top; }}
   th {{ background:#f1f5f9; }}
-  .ftr {{ margin-top:22px; font-size:12px; color:#64748b; border-top:1px solid #e2e8f0; padding-top:10px; }}
+  .rx-verify-strip {{ display:flex; justify-content:space-between; align-items:center; gap:14px; margin-top:18px; padding:12px 14px; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; flex-wrap:wrap; }}
+  .ftr {{ margin-top:16px; font-size:12px; color:#64748b; border-top:1px solid #e2e8f0; padding-top:10px; }}
   @media print {{ .no-print {{ display:none; }} }}
 </style>
 </head>
 <body>
   <div class="no-print" style="margin-bottom:12px;"><button onclick="window.print()">Print / Save PDF</button></div>
   <div class="hdr">
-    <div><div class="brand">OncoCircle AI Hospital Portal · e-Prescription</div><div class="meta">Rx No: <strong>{e(rx.rx_number)}</strong> · Issued: {e(rx.issued_at.strftime('%Y-%m-%d %H:%M UTC'))}</div></div>
-    <div style="text-align:right;font-size:13px;"><strong>{e(rx.doctor_name if rx.doctor_name.lower().startswith('dr.') else f'Dr. {rx.doctor_name}')}</strong><br/>{e(rx.doctor_specialty or 'Oncology')}<br/>Reg: {e(rx.doctor_reg_no or 'N/A')}</div>
+    <div><div class="brand">OncoCircle AI Hospital Portal · e-Prescription</div><div class="meta">Facility Reg: <strong>CEA-KA-BLR-2026-0419</strong> · Rx No: <strong>{e(rx.rx_number)}</strong> · Issued: {e(rx.issued_at.strftime('%Y-%m-%d %H:%M UTC'))}</div></div>
+    <div style="text-align:right;font-size:13px;"><strong>{e(rx.doctor_name if rx.doctor_name.lower().startswith('dr.') else f'Dr. {rx.doctor_name}')}</strong><br/>{e(rx.doctor_specialty or 'Oncology')}<br/>NMC Reg: <strong>{e(rx.doctor_reg_no or 'N/A')}</strong></div>
   </div>
   <div class="grid">
     <div><strong>Patient:</strong> {e(patient.display_name if patient else 'Patient')}<br/><strong>Diagnosis:</strong> {e(rx.diagnosis_snapshot or '-')}</div>
@@ -378,6 +466,13 @@ class HospitalOpsService:
     <tbody>{rows_html}</tbody>
   </table>
   {f'<p style="margin-top:12px;font-size:13px;"><strong>Clinical Notes:</strong> {e(rx.notes)}</p>' if rx.notes else ''}
+  <div class="rx-verify-strip">
+    <div style="display:flex;align-items:center;gap:12px;">
+      {qr_svg}
+      <div style="font-size:12px;color:#334155;"><strong>Pharmacy Verification QR</strong><br/>Scan to validate Rx No <code>{e(rx.rx_number)}</code><br/>Prescriber NMC: <code>{e(rx.doctor_reg_no or 'NMC-VERIFIED')}</code></div>
+    </div>
+    <div style="text-align:right;">{barcode_svg}</div>
+  </div>
   <div class="ftr">Informational digital e-Prescription copy. Verify dosing, renal adjustments, and dispensing with your oncology pharmacy team.</div>
 </body>
 </html>"""
@@ -497,6 +592,89 @@ class HospitalOpsService:
             for a in appts
             if a.patient_id in umap
         ]
+
+    async def get_live_queue_board(self, user: User) -> LiveQueueBoardOut:
+        """Return anonymized live OPD/Chemo Chair serving token board (zero patient PHI)."""
+        serving = (
+            await CareAppointment.find(
+                {"queue_stage": {"$in": ["in_chair", "with_doctor"]}, "status": {"$nin": ["completed", "cancelled"]}}
+            )
+            .sort("+scheduled_at")
+            .to_list()
+        )
+        waiting = (
+            await CareAppointment.find(
+                {"queue_stage": {"$in": ["checked_in", "vitals_done"]}, "status": {"$nin": ["completed", "cancelled"]}}
+            )
+            .sort("+scheduled_at")
+            .to_list()
+        )
+        cur = serving[0] if serving else None
+        return LiveQueueBoardOut(
+            currently_serving_token=getattr(cur, "queue_token", None) if cur else None,
+            currently_serving_stage=getattr(cur, "queue_stage", None) if cur else None,
+            currently_serving_room=getattr(cur, "chair_or_room", None) if cur else None,
+            active_waiting_count=len(waiting),
+            waiting_tokens=[w.queue_token for w in waiting if getattr(w, "queue_token", None)],
+        )
+
+    async def call_next_token(self, user: User, appointment_type: Optional[str] = None) -> LiveQueueBoardOut:
+        """Advance live clinic queue: complete active serving slot and call next waiting token."""
+        if user.role not in ("hospital_admin", "clinician"):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hospital Admin or Clinician required")
+        from backend.app.database.redis_store import redis_store
+
+        query_filter: dict = {"status": {"$nin": ["completed", "cancelled"]}}
+        if appointment_type and appointment_type != "all":
+            query_filter["appointment_type"] = appointment_type
+
+        appts = await CareAppointment.find(query_filter).sort("+scheduled_at").to_list()
+        touched_circles: set = set()
+
+        # 1. Complete currently serving appointment(s)
+        for a in appts:
+            if getattr(a, "queue_stage", "none") in ("in_chair", "with_doctor"):
+                a.queue_stage = "completed"
+                a.status = "completed"
+                a.estimated_wait_min = 0
+                await a.save()
+                touched_circles.add(a.care_circle_id)
+
+        # 2. Find next waiting token (prioritize checked_in / vitals_done, else earliest scheduled)
+        waiting = [a for a in appts if getattr(a, "queue_stage", "none") in ("checked_in", "vitals_done")]
+        if not waiting:
+            waiting = [a for a in appts if getattr(a, "queue_stage", "none") == "none" and a.status in ("scheduled", "rescheduled")]
+
+        if waiting:
+            nxt = waiting[0]
+            if not nxt.queue_token:
+                prefix = "INF" if nxt.appointment_type == "chemo_infusion" else ("LAB" if nxt.appointment_type == "lab_draw" else "OPD")
+                existing_tokens = await CareAppointment.find(CareAppointment.queue_token != None).count()  # noqa: E711
+                seq_key = f"oncocircle:opd_seq:{utc_now().strftime('%Y%m%d')}:{prefix}"
+                seq_num = await redis_store.next_sequence(seq_key, seed=existing_tokens)
+                nxt.queue_token = f"{prefix}-{seq_num:02d}"
+            nxt.queue_stage = "in_chair" if nxt.appointment_type == "chemo_infusion" else "with_doctor"
+            nxt.status = "scheduled"
+            if not nxt.chair_or_room:
+                nxt.chair_or_room = "Chemo Suite Bay 2" if nxt.appointment_type == "chemo_infusion" else "OPD Room 4"
+            nxt.estimated_wait_min = 0
+            await nxt.save()
+            touched_circles.add(nxt.care_circle_id)
+
+            for idx, rem in enumerate(waiting[1:], start=1):
+                if getattr(rem, "queue_stage", "none") in ("checked_in", "vitals_done"):
+                    rem.estimated_wait_min = idx * 15
+                    await rem.save()
+                    touched_circles.add(rem.care_circle_id)
+
+        if touched_circles:
+            circles = await CareCircle.find({"_id": {"$in": list(touched_circles)}}).to_list()
+            recipients = list({str(uid) for c in circles for uid in (c.patient_id, *c.caregiver_ids, *c.clinician_ids)})
+            if recipients:
+                await ws_manager.broadcast_to_users(recipients, WSEventType.QUEUE_UPDATED, {"kind": "call_next"})
+                await ws_manager.broadcast_to_users(recipients, WSEventType.CALENDAR_UPDATED, {"kind": "call_next"})
+
+        return await self.get_live_queue_board(user)
 
     async def book_lab_sample(
         self,

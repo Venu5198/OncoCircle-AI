@@ -87,6 +87,14 @@ class AdminQueueItemOut(BaseModel):
     estimated_wait_min: Optional[int] = None
 
 
+class LiveQueueBoardOut(BaseModel):
+    currently_serving_token: Optional[str] = None
+    currently_serving_stage: Optional[str] = None
+    currently_serving_room: Optional[str] = None
+    active_waiting_count: int = 0
+    waiting_tokens: list[str] = Field(default_factory=list)
+
+
 class LabSampleBookingRequest(BaseModel):
     title: str = Field(..., min_length=2, max_length=180)
     sample_mode: Literal["hospital_lab", "home_collection"] = "hospital_lab"

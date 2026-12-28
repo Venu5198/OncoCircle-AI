@@ -18,6 +18,7 @@ from backend.app.schemas.hospital_ops import (
     EPrescriptionOut,
     InsurancePreAuthOut,
     LabSampleBookingRequest,
+    LiveQueueBoardOut,
     PreAuthCreateRequest,
     PreAuthPatchRequest,
     QueueUpdateRequest,
@@ -125,6 +126,21 @@ async def list_hospital_queue(
     current_user: User = Depends(get_current_user),
 ) -> list[AdminQueueItemOut]:
     return await HospitalOpsService().list_hospital_queue(current_user)
+
+
+@router.get("/queue/live", response_model=LiveQueueBoardOut)
+async def get_live_queue_board(
+    current_user: User = Depends(get_current_user),
+) -> LiveQueueBoardOut:
+    return await HospitalOpsService().get_live_queue_board(current_user)
+
+
+@router.post("/admin/queue/call-next", response_model=LiveQueueBoardOut)
+async def call_next_queue_token(
+    appointment_type: str | None = None,
+    current_user: User = Depends(get_current_user),
+) -> LiveQueueBoardOut:
+    return await HospitalOpsService().call_next_token(current_user, appointment_type=appointment_type)
 
 
 @router.post(

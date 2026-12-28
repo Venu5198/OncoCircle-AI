@@ -43,20 +43,34 @@ window.LanApp = window.LanApp || {};
     ["report_ready", "Report Ready"],
   ];
 
-  function renderPatientQueueAndApptsHtml(appointments, labOrders) {
+  function renderPatientQueueAndApptsHtml(appointments, labOrders, liveBoard = null) {
     const activeTokenAppt = (appointments || []).find(
       (a) => a.queue_token && a.queue_stage && a.queue_stage !== "none" && a.queue_stage !== "completed"
     );
-    const liveQueueBanner = activeTokenAppt
+    const servingToken = liveBoard?.currently_serving_token || null;
+    const waitingTokens = liveBoard?.waiting_tokens || [];
+    const myIdx = activeTokenAppt && waitingTokens.length ? waitingTokens.indexOf(activeTokenAppt.queue_token) : -1;
+    const aheadCount = myIdx >= 0 ? myIdx : null;
+    const liveQueueBanner = activeTokenAppt || servingToken
       ? `
       <div class="ops-queue-live-banner">
         <div>
           <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#0f766e;">${esc(t("live_queue"))}</div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px;">
-            <span class="ops-token-badge">Token #${esc(activeTokenAppt.queue_token)}</span>
-            <strong>${esc(QUEUE_STAGE_LABELS[activeTokenAppt.queue_stage] || activeTokenAppt.queue_stage)}</strong>
-            ${activeTokenAppt.chair_or_room ? `<span class="role-pill">${esc(activeTokenAppt.chair_or_room)}</span>` : ""}
-            ${activeTokenAppt.estimated_wait_min != null ? `<span class="triage-badge amber">Est. wait: ~${activeTokenAppt.estimated_wait_min}m</span>` : ""}
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px;">
+            ${
+              activeTokenAppt
+                ? `<span class="ops-token-badge">Your Token #${esc(activeTokenAppt.queue_token)}</span>
+                   <strong>${esc(QUEUE_STAGE_LABELS[activeTokenAppt.queue_stage] || activeTokenAppt.queue_stage)}</strong>
+                   ${activeTokenAppt.chair_or_room ? `<span class="role-pill">${esc(activeTokenAppt.chair_or_room)}</span>` : ""}
+                   ${aheadCount !== null ? `<span class="role-pill">${aheadCount === 0 ? "Next up!" : `${aheadCount} ahead`}</span>` : ""}
+                   ${activeTokenAppt.estimated_wait_min != null ? `<span class="triage-badge ${activeTokenAppt.estimated_wait_min === 0 ? "green" : "amber"}">${activeTokenAppt.estimated_wait_min === 0 ? "Proceed Now" : `~${activeTokenAppt.estimated_wait_min} mins wait`}</span>` : ""}`
+                : `<span class="role-pill">Wait safely outside until called</span>`
+            }
+            ${
+              servingToken
+                ? `<span class="role-pill" style="background:#0f766e;color:#ffffff;border-color:#0f766e;">Currently Serving #${esc(servingToken)}${liveBoard?.currently_serving_room ? ` (${esc(liveBoard.currently_serving_room)})` : ""}</span>`
+                : ""
+            }
           </div>
         </div>
       </div>`
