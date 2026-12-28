@@ -51,10 +51,12 @@
 
 .ms-eyebrow {
   display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   color: var(--ms-ink-muted);
   margin-bottom: 10px;
 }
@@ -588,9 +590,19 @@
   flex-shrink: 0;
 }
 
+.ms-cap-index {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ms-slate);
+}
+
 .ms-cap-card p {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.875rem;
+  line-height: 1.52;
   color: var(--ms-ink-muted);
   flex: 1 1 auto;
 }
@@ -654,9 +666,11 @@
 }
 
 .ms-portal-port {
-  font-size: 0.7rem;
-  font-weight: 800;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.71rem;
+  font-weight: 700;
   text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   color: var(--ms-slate);
   background: var(--ms-glacier-soft);
   padding: 2px 8px;

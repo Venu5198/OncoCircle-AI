@@ -462,10 +462,10 @@
   overflow: hidden;
   isolation: isolate;
   background: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--border);
   border-radius: var(--bento-radius, 20px);
   padding: 18px 20px;
-  box-shadow: inset 0 1px 0 var(--glass-rim), 0 2px 10px rgba(15, 23, 42, 0.035);
+  box-shadow: 0 1px 3px rgba(15, 38, 37, 0.045);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -816,15 +816,33 @@ body.easy-read-mode .hud-card:hover {
   font-weight: 700;
 }
 
+/* Meridian Health SaaS 3px Pulsing Clinical Insight Callout */
+@keyframes meridianInsightPulse {
+  0%, 100% { border-left-color: #0d9488; }
+  50% { border-left-color: #87cfc8; }
+}
+
+@keyframes meridianInsightPulseRed {
+  0%, 100% { border-left-color: #dc2626; }
+  50% { border-left-color: #fca5a5; }
+}
+
+@keyframes meridianInsightPulseAmber {
+  0%, 100% { border-left-color: #d97706; }
+  50% { border-left-color: #fcd34d; }
+}
+
 .clinical-disclaimer {
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  border-left: 2px solid var(--accent);
-  padding: 6px 10px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  border: 1px solid rgba(13, 148, 136, 0.16);
+  border-left: 3px solid var(--accent);
+  padding: 8px 12px;
   margin-top: 4px;
-  border-radius: 0 8px 8px 0;
-  background: var(--bg-surface);
-  border-radius: 6px;
+  border-radius: 10px;
+  background: rgba(240, 253, 250, 0.72);
+  animation: meridianInsightPulse 3s ease-in-out infinite;
 }
 
 .vault-snapshot-bar {
@@ -1274,11 +1292,11 @@ body.neuropathy-mode .chat-quick-bar {
   transition-delay: 0ms;
 }
 
-/* MotionSites Aurai Calm Atmospheric Auth Layout */
+/* Clinical Glacier + Editorial Slate-Teal Auth Layout (Unified with /welcome) */
 .aurai-auth-page {
   position: relative;
   padding: 28px 20px;
-  background: var(--bg-app);
+  background: #fafafa;
 }
 
 .aurai-ambient {
@@ -1287,9 +1305,9 @@ body.neuropathy-mode .chat-quick-bar {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 72% 58% at 14% 18%, rgba(227, 201, 236, 0.58), transparent 62%),
-    radial-gradient(ellipse 66% 54% at 86% 24%, rgba(111, 166, 232, 0.34), transparent 60%),
-    radial-gradient(ellipse 68% 58% at 62% 84%, rgba(143, 157, 224, 0.4), transparent 64%);
+    radial-gradient(620px circle at 18% 24%, rgba(255, 255, 255, 0.85), transparent 64%),
+    radial-gradient(540px circle at 84% 72%, rgba(13, 148, 136, 0.11), transparent 60%),
+    linear-gradient(180deg, #fafafa 0%, #eaf4f7 56%, #c5dee6 100%);
 }
 
 [data-theme="dark"] .aurai-ambient {
@@ -1325,13 +1343,15 @@ body.neuropathy-mode .chat-quick-bar {
   align-self: flex-start;
   padding: 7px 14px 7px 9px;
   border-radius: 999px;
-  background: var(--bg-surface-alt);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(16px);
-  box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm);
-  font-size: 0.8rem;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid var(--border);
+  box-shadow: 0 1px 3px rgba(36, 59, 66, 0.05);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
   font-weight: 600;
-  color: var(--text-primary);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #243b42;
 }
 
 .vibrant-dots {
@@ -1373,7 +1393,7 @@ body.neuropathy-mode .chat-quick-bar {
   font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
   font-style: italic;
   font-weight: 400;
-  color: var(--accent);
+  color: #243b42;
 }
 
 .aurai-subcopy {
@@ -1412,10 +1432,9 @@ body.neuropathy-mode .chat-quick-bar {
   overflow: hidden;
   max-width: 460px;
   justify-self: center;
-  background: var(--bg-surface-alt);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(22px) saturate(160%);
-  box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-lg);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid rgba(36, 59, 66, 0.14);
+  box-shadow: 0 12px 32px rgba(36, 59, 66, 0.08), 0 1px 3px rgba(15, 38, 37, 0.04);
   animation: bentoCardEnter 460ms var(--ease-expo) both;
   animation-delay: 70ms;
 }
@@ -1473,13 +1492,21 @@ body.neuropathy-mode .chat-quick-bar {
 
 .aurai-cta-btn {
   border-radius: 999px;
-  min-height: 46px;
+  min-height: 48px;
+  background: #243b42;
+  border-color: #243b42;
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+
+.aurai-cta-btn:hover {
+  background: #192b30;
+  border-color: #192b30;
 }
 
 .aurai-cta-arrow {
@@ -3626,10 +3653,12 @@ body.neuropathy-mode .craft-elastic-target {
 }
 
 .lab-stage-pill {
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.69rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   border: 1px solid var(--border);
   color: var(--text-muted);
   background: var(--bg-surface);
@@ -4868,30 +4897,38 @@ body.neuropathy-mode .cal-cell:active {
   flex-wrap: wrap;
   padding: 14px 18px;
   margin-bottom: 14px;
-  border-radius: 18px;
+  border-radius: 16px;
   background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);
-  border: 1px solid var(--accent-mist);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 10px 24px rgba(13, 148, 136, 0.07);
+  border: 1.5px solid var(--accent-mist);
+  border-left: 3.5px solid #0d9488;
+  box-shadow: 0 1px 4px rgba(15, 38, 37, 0.045);
+  animation: meridianInsightPulse 3s ease-in-out infinite;
 }
 
 .care-focus-hero.red {
   background: linear-gradient(135deg, #ffffff 0%, #fef2f2 100%);
   border-color: rgba(220, 38, 38, 0.32);
+  border-left: 3.5px solid #dc2626;
+  animation: meridianInsightPulseRed 2.6s ease-in-out infinite;
 }
 
 .care-focus-hero.amber {
   background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
   border-color: rgba(217, 119, 6, 0.28);
+  border-left: 3.5px solid #d97706;
+  animation: meridianInsightPulseAmber 2.8s ease-in-out infinite;
 }
 
 .care-focus-kicker {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.7rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   color: var(--accent-deep);
 }
 
@@ -5098,7 +5135,11 @@ body.neuropathy-mode .cal-cell:active {
 
 @media (prefers-reduced-motion: reduce) {
   .ble-ppg-line,
-  .ble-ppg-tail {
+  .ble-ppg-tail,
+  .clinical-disclaimer,
+  .care-focus-hero,
+  .care-focus-hero.red,
+  .care-focus-hero.amber {
     animation: none !important;
     stroke-dasharray: none !important;
   }
