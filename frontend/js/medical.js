@@ -1085,7 +1085,7 @@ window.LanApp = window.LanApp || {};
             ${badges.length ? `<div class="med-time-badges">${badges.map((b) => `<span class="med-time-chip">${esc(b)}</span>`).join("")}</div>` : ""}
             <div style="font-size:0.76rem;color:var(--text-muted);">Times: ${esc((m.schedule_times || []).join(", "))}${m.instructions ? ` · ${highlightClinicalPhrases(m.instructions)}` : ""}</div>
             <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary med-log-btn" data-id="${m.id}" data-status="taken">${esc(t("mark_taken"))}</button>
+              <button type="button" class="btn ${m.taken_today ? "btn-secondary is-logged" : "btn-primary"} med-log-btn" data-id="${m.id}" data-status="taken">${m.taken_today ? "Logged ✓" : esc(t("mark_taken"))}</button>
               <button type="button" class="btn btn-secondary med-log-btn" data-id="${m.id}" data-status="skipped">${esc(t("skip_btn"))}</button>
             </div>
           </div>`;
@@ -1193,16 +1193,17 @@ window.LanApp = window.LanApp || {};
                 </div>
               </div>
               <div class="ble-ppg-wrap" aria-hidden="true">
-                <svg class="ble-ppg-svg" viewBox="0 0 240 28" preserveAspectRatio="none">
-                  <path class="ble-ppg-bg" d="M0,18 L24,18 L30,18 L35,6 L40,24 L45,12 L50,18 L84,18 L90,18 L95,6 L100,24 L105,12 L110,18 L144,18 L150,18 L155,6 L160,24 L165,12 L170,18 L204,18 L210,18 L215,6 L220,24 L225,12 L230,18 L240,18" />
-                  <path class="ble-ppg-line" d="M0,18 L24,18 L30,18 L35,6 L40,24 L45,12 L50,18 L84,18 L90,18 L95,6 L100,24 L105,12 L110,18 L144,18 L150,18 L155,6 L160,24 L165,12 L170,18 L204,18 L210,18 L215,6 L220,24 L225,12 L230,18 L240,18" />
+                <svg class="ble-ppg-svg" viewBox="0 0 360 32" preserveAspectRatio="none">
+                  <path class="ble-ppg-bg" d="M0,25 C10,25 14,24 19,12 C22,5 26,6 29,14 C31,18 33,15 36,16 C42,18 52,25 72,25 C82,25 86,24 91,12 C94,5 98,6 101,14 C103,18 105,15 108,16 C114,18 124,25 144,25 C154,25 158,24 163,12 C166,5 170,6 173,14 C175,18 177,15 180,16 C186,18 196,25 216,25 C226,25 230,24 235,12 C238,5 242,6 245,14 C247,18 249,15 252,16 C258,18 268,25 288,25 C298,25 302,24 307,12 C310,5 314,6 317,14 C319,18 321,15 324,16 C330,18 340,25 360,25" />
+                  <path class="ble-ppg-tail" d="M0,25 C10,25 14,24 19,12 C22,5 26,6 29,14 C31,18 33,15 36,16 C42,18 52,25 72,25 C82,25 86,24 91,12 C94,5 98,6 101,14 C103,18 105,15 108,16 C114,18 124,25 144,25 C154,25 158,24 163,12 C166,5 170,6 173,14 C175,18 177,15 180,16 C186,18 196,25 216,25 C226,25 230,24 235,12 C238,5 242,6 245,14 C247,18 249,15 252,16 C258,18 268,25 288,25 C298,25 302,24 307,12 C310,5 314,6 317,14 C319,18 321,15 324,16 C330,18 340,25 360,25" />
+                  <path class="ble-ppg-line" d="M0,25 C10,25 14,24 19,12 C22,5 26,6 29,14 C31,18 33,15 36,16 C42,18 52,25 72,25 C82,25 86,24 91,12 C94,5 98,6 101,14 C103,18 105,15 108,16 C114,18 124,25 144,25 C154,25 158,24 163,12 C166,5 170,6 173,14 C175,18 177,15 180,16 C186,18 196,25 216,25 C226,25 230,24 235,12 C238,5 242,6 245,14 C247,18 249,15 252,16 C258,18 268,25 288,25 C298,25 302,24 307,12 C310,5 314,6 317,14 C319,18 321,15 324,16 C330,18 340,25 360,25" />
                 </svg>
               </div>
               <div class="ble-actions-row">
                 <button type="button" id="ble-toggle-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Pause BLE</button>
                 <button type="button" id="ble-sync-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Sync Vitals</button>
-                <button type="button" id="ble-spike-btn" class="btn btn-danger" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">⚡ Simulate Fever / Low SpO2 Spike</button>
                 <button type="button" id="ble-reset-btn" class="btn btn-secondary hidden" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Reset Normal</button>
+                <button type="button" id="ble-spike-btn" class="btn btn-secondary ble-demo-trigger" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">⚡ Test Fever Spike</button>
               </div>
             </div>
             <form id="daily-checkin-form" style="display:flex;flex-direction:column;gap:7px;">
@@ -2466,10 +2467,13 @@ window.LanApp = window.LanApp || {};
         const statusVal = btn.dataset.status;
         const medRow = btn.closest(".med-row");
         const badgeEl = medRow?.querySelector(".med-status-badge");
+        const takenBtnEl = medRow?.querySelector('.med-log-btn[data-status="taken"]');
         const medObj = (hudState.meds || []).find((m) => m.id === medId);
         const prevTaken = medObj ? medObj.taken_today : null;
         const prevBadgeClass = badgeEl ? badgeEl.className : "";
         const prevBadgeHtml = badgeEl ? badgeEl.innerHTML : "";
+        const prevTakenBtnClass = takenBtnEl ? takenBtnEl.className : "";
+        const prevTakenBtnText = takenBtnEl ? takenBtnEl.textContent : "";
 
         // Optimistic update immediately
         if (medObj) medObj.taken_today = statusVal === "taken";
@@ -2478,6 +2482,15 @@ window.LanApp = window.LanApp || {};
           badgeEl.innerHTML = statusVal === "taken" ? `${SPRING_CHECK_SVG} Taken` : "Skipped";
           ns.craft?.flashChange?.(medRow || badgeEl);
         }
+        if (takenBtnEl) {
+          if (statusVal === "taken") {
+            takenBtnEl.className = "btn btn-secondary is-logged med-log-btn";
+            takenBtnEl.textContent = "Logged ✓";
+          } else {
+            takenBtnEl.className = "btn btn-primary med-log-btn";
+            takenBtnEl.textContent = t("mark_taken");
+          }
+        }
         if (statusVal === "taken") ns.craft?.spawnParticleBurst?.(btn);
 
         const revertMed = () => {
@@ -2485,6 +2498,10 @@ window.LanApp = window.LanApp || {};
           if (badgeEl) {
             badgeEl.className = prevBadgeClass;
             badgeEl.innerHTML = prevBadgeHtml;
+          }
+          if (takenBtnEl) {
+            takenBtnEl.className = prevTakenBtnClass;
+            takenBtnEl.textContent = prevTakenBtnText;
           }
           ns.notify.toast("Medication log cancelled", "info");
         };
