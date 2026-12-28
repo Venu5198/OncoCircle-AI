@@ -159,6 +159,9 @@ window.LanApp = window.LanApp || {};
       `;
 
     container.innerHTML = `
+      <div class="editorial-portal-banner editorial-portal-banner-ai">
+        <img src="/static/images/ui/oncoguide_ai_header.webp" alt="OncoGuide AI calm clinical intelligence motif" width="640" height="320" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'" />
+      </div>
       <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
         <select id="agent-session-select" class="input" style="padding:6px 8px;font-size:0.8rem;">
           <option value="">+ New Care Conversation</option>

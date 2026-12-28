@@ -196,7 +196,7 @@
       setTimeout(() => sceneStage.classList.remove("is-transitioning"), 460);
     }
     sceneStage.dataset.scene = key;
-    if (sceneVisual) sceneVisual.innerHTML = sc.svg;
+    if (sceneVisual && !sceneVisual.querySelector("img")) sceneVisual.innerHTML = sc.svg;
     if (scenePill) scenePill.textContent = sc.pill;
     if (inlineCardText) inlineCardText.innerHTML = sc.cardHtml;
     if (inlineCardThumb && sc.thumbSvg) inlineCardThumb.innerHTML = sc.thumbSvg;

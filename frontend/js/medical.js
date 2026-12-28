@@ -611,6 +611,9 @@ window.LanApp = window.LanApp || {};
               </div>
               <span class="role-pill">${items.filter((h) => h.status === "open").length} Open</span>
             </div>
+            <div class="editorial-portal-banner editorial-portal-banner-wide">
+              <img src="/static/images/ui/family_help_banner.webp" alt="Family care support tasks: rides, meals, and groceries" width="640" height="380" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'" />
+            </div>
             <form id="fam-help-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
               <input id="fam-help-title" class="input" required placeholder="${esc(t("fam_offer_placeholder"))}" style="flex:1 1 200px;min-width:0;" />
               <select id="fam-help-cat" class="input" style="flex:0 0 auto;width:auto;min-width:110px;">
@@ -1459,11 +1462,17 @@ window.LanApp = window.LanApp || {};
     const esc = ns.api.escapeHtml;
     const p = circlePerms(circle);
     if (!reports.length) {
-      return `<div style="font-size:0.84rem;color:var(--text-muted);padding:6px 0;">${
-        (hudState.reports || []).length
-          ? "No reports match this filter or search."
-          : "Upload CBC, CMP, pathology, or scan PDFs/photos to share structured biomarkers and clinical reviews with your oncology team."
-      }</div>`;
+      return `
+        <div class="vault-empty-wrap">
+          <div class="vault-empty-banner">
+            <img src="/static/images/ui/vault_empty_state.webp" alt="Organized health reports and encrypted digital ER vault" width="640" height="380" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'" />
+          </div>
+          <div style="font-size:0.84rem;color:var(--text-muted);text-align:center;max-width:440px;margin:0 auto;">${
+            (hudState.reports || []).length
+              ? "No reports match this filter or search."
+              : "Upload CBC, CMP, pathology, or scan PDFs/photos to share structured biomarkers and clinical reviews with your oncology team."
+          }</div>
+        </div>`;
     }
     return reports
       .map((r) => {
@@ -3086,6 +3095,9 @@ window.LanApp = window.LanApp || {};
       }
       const esc = ns.api.escapeHtml;
       body.innerHTML = `
+        <div class="editorial-portal-banner">
+          <img src="/static/images/ui/family_help_banner.webp" alt="Family care tasks: calendar rides, warm meals, and groceries" width="640" height="380" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'" />
+        </div>
         <form id="help-create-form" style="display:flex;flex-direction:column;gap:8px;">
           <input id="help-title" class="input" required placeholder="Need a ride, meal, or groceries..." />
           <div style="display:flex;gap:6px;">
@@ -3187,6 +3199,9 @@ window.LanApp = window.LanApp || {};
     }
     card.innerHTML = `
       <div class="modal-header"><h3>Peer Buddy Matching</h3><button type="button" class="icon-btn" id="pb-close">✕</button></div>
+      <div class="editorial-portal-banner" style="margin-top:8px;">
+        <img src="/static/images/ui/peer_buddy_banner.webp" alt="Connected survivor peer care circles" width="640" height="380" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'" />
+      </div>
       <p style="font-size:0.84rem;color:var(--text-secondary);">Connect 1-on-1 with another patient navigating a similar diagnosis.</p>
       <div class="list-scroll">
         ${buddies.length ? buddies.map((b) => `

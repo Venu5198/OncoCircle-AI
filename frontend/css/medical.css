@@ -5336,6 +5336,86 @@ body.neuropathy-mode .cal-cell:active {
   border-top: 1px solid var(--border);
 }
 
+/* Login Split Trust Visual (>= 768px desktop, hidden on mobile so PIN/Login stay above fold) */
+.aurai-trust-visual {
+  margin-top: 6px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1.5px solid rgba(36, 59, 66, 0.12);
+  box-shadow: 0 14px 32px rgba(36, 59, 66, 0.08);
+  background: linear-gradient(155deg, #faf9f6 0%, #eaf4f7 48%, #c5dee6 100%);
+  max-height: 320px;
+}
+
+.aurai-trust-visual img {
+  display: block;
+  width: 100%;
+  height: 316px;
+  object-fit: contain;
+  object-position: center;
+}
+
+@media (max-width: 767px) {
+  .aurai-trust-visual {
+    display: none;
+  }
+}
+
+/* In-App Feature Banners & Empty-State Editorial Frames */
+.editorial-portal-banner {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(36, 59, 66, 0.1);
+  background: linear-gradient(135deg, #faf9f6 0%, #eaf4f7 58%, #c5dee6 100%);
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.editorial-portal-banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 152px;
+  object-fit: cover;
+}
+
+.editorial-portal-banner-wide img {
+  width: auto;
+  max-width: 100%;
+  max-height: 172px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.editorial-portal-banner-ai img {
+  max-height: 110px;
+  object-fit: cover;
+}
+
+.vault-empty-wrap {
+  padding: 8px 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.vault-empty-banner {
+  width: 100%;
+  max-width: 340px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(36, 59, 66, 0.1);
+  background: #f8fafc;
+}
+
+.vault-empty-banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
 
 
 
