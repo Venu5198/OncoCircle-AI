@@ -11,29 +11,6 @@ window.LanApp = window.LanApp || {};
   let drawerOpen = false;
   let drawerTab = "soap"; // "soap" | "rx" | "orders"
   const RECENT_KEY = "oncocircle_recent_clinician";
-  const CLIN_THEME_KEY = "oncocircle_clin_theme";
-
-  function isClinicalDark() {
-    try {
-      return localStorage.getItem(CLIN_THEME_KEY) === "clinical-dark";
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function applyClinTheme(dark) {
-    try {
-      if (dark) {
-        document.documentElement.setAttribute("data-theme", "clinical-dark");
-        localStorage.setItem(CLIN_THEME_KEY, "clinical-dark");
-      } else {
-        if (document.documentElement.getAttribute("data-theme") === "clinical-dark") {
-          document.documentElement.removeAttribute("data-theme");
-        }
-        localStorage.setItem(CLIN_THEME_KEY, "light");
-      }
-    } catch (_) {}
-  }
 
   function pushRecentCircle(circleId) {
     if (!circleId) return;
@@ -230,8 +207,8 @@ window.LanApp = window.LanApp || {};
 
     const ctcaeEntries = Object.entries(d.ctcae_summary || {});
     const bio = d.biometrics || {};
-    const darkOn = isClinicalDark();
-    applyClinTheme(darkOn);
+    document.documentElement.setAttribute("data-theme", "light");
+    try { localStorage.removeItem("oncocircle_clin_theme"); } catch (_) {}
 
     hudEl.innerHTML = `
       <div id="clin-roster-backdrop" class="clin-roster-backdrop"></div>
@@ -412,7 +389,6 @@ window.LanApp = window.LanApp || {};
                 <button type="button" id="clin-write-rx-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Write e-Rx</button>
                 <button type="button" id="clin-write-ds-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Discharge</button>
                 <button type="button" id="clin-write-tb-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Tumor Board</button>
-                <button type="button" id="clin-theme-toggle" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${darkOn ? "☀ Day Mode" : "☾ Night Shift"}</button>
                 <button type="button" id="clin-open-chat-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Open Clinical Room</button>
                 <button type="button" id="clin-open-vault-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Vault &amp; ER</button>
               </div>
@@ -948,13 +924,6 @@ window.LanApp = window.LanApp || {};
       }
     };
     document.addEventListener("keydown", ns._clinDrawerEscHandler);
-
-    document.getElementById("clin-theme-toggle")?.addEventListener("click", () => {
-      const nextDark = !isClinicalDark();
-      applyClinTheme(nextDark);
-      const btn = document.getElementById("clin-theme-toggle");
-      if (btn) btn.textContent = nextDark ? "☀ Day Mode" : "☾ Night Shift";
-    });
 
     document.getElementById("clin-drw-soap-fill")?.addEventListener("click", () => {
       const latest = d.vitals_series?.[0];

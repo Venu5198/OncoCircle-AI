@@ -2397,10 +2397,6 @@ body.easy-read-mode .auth-subtitle {
   min-height: 360px;
 }
 
-[data-theme="clinical-dark"] .bm3d-stage-wrap {
-  background: radial-gradient(circle at 50% 45%, #1e293b 0%, #0f172a 100%);
-}
-
 @container (max-width: 620px) {
   .bm3d-shell {
     grid-template-columns: 1fr;
@@ -2425,10 +2421,6 @@ body.easy-read-mode .auth-subtitle {
   min-height: 360px;
   position: relative;
   background: radial-gradient(circle at 50% 45%, #f8fafc 0%, #e2e8f0 100%);
-}
-
-[data-theme="clinical-dark"] .bm3d-canvas-host {
-  background: radial-gradient(circle at 50% 45%, #1e293b 0%, #0f172a 100%);
 }
 
 .bm3d-organ-callout {
@@ -2476,11 +2468,6 @@ body.easy-read-mode .auth-subtitle {
   backdrop-filter: blur(14px) saturate(160%);
   -webkit-backdrop-filter: blur(14px) saturate(160%);
   box-shadow: 0 10px 28px -4px rgba(15, 23, 42, 0.14);
-}
-
-[data-theme="clinical-dark"] .bm3d-layer-bar.studio-glass-dock {
-  background: rgba(15, 23, 42, 0.82);
-  border-color: rgba(148, 163, 184, 0.24);
 }
 
 .bm3d-layer-title {
@@ -4862,55 +4849,6 @@ body.neuropathy-mode .cal-cell:active {
   gap: 10px;
 }
 
-[data-theme="clinical-dark"] .input,
-[data-theme="clinical-dark"] select.input,
-[data-theme="clinical-dark"] textarea.input {
-  background: #0f172a;
-  color: #f1f5f9;
-  border-color: rgba(148, 163, 184, 0.25);
-}
-
-[data-theme="clinical-dark"] .clin-order-card,
-[data-theme="clinical-dark"] .clin-soap-card,
-[data-theme="clinical-dark"] .med-row,
-[data-theme="clinical-dark"] .metric-chip,
-[data-theme="clinical-dark"] .ops-queue-live-banner,
-[data-theme="clinical-dark"] .adm-queue-board-bar {
-  background: #182235;
-  border-color: rgba(148, 163, 184, 0.2);
-}
-
-[data-theme="clinical-dark"] .role-pill,
-[data-theme="clinical-dark"] .badge-pill {
-  background: #1e293b;
-  color: #cbd5e1;
-  border-color: rgba(148, 163, 184, 0.24);
-}
-
-[data-theme="clinical-dark"] .recent-chip {
-  background: #1e293b;
-  color: #e2e8f0;
-  border-color: rgba(148, 163, 184, 0.28);
-}
-
-[data-theme="clinical-dark"] .clin-clear-box.hold {
-  background: rgba(127, 29, 29, 0.34);
-  border-color: rgba(248, 113, 113, 0.45);
-  color: #f1f5f9;
-}
-
-[data-theme="clinical-dark"] .clin-clear-box.review {
-  background: rgba(120, 53, 15, 0.34);
-  border-color: rgba(251, 191, 36, 0.45);
-  color: #f1f5f9;
-}
-
-[data-theme="clinical-dark"] .clin-clear-box.ready {
-  background: rgba(6, 78, 59, 0.34);
-  border-color: rgba(52, 211, 153, 0.45);
-  color: #f1f5f9;
-}
-
 /* Phase 2: Care Focus Hero Card, Pill Time Badges, Tactile Meds & Zero-Jump Accordions */
 .care-focus-hero {
   display: flex;
@@ -4934,10 +4872,6 @@ body.neuropathy-mode .cal-cell:active {
 .care-focus-hero.amber {
   background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
   border-color: rgba(217, 119, 6, 0.28);
-}
-
-[data-theme="clinical-dark"] .care-focus-hero {
-  background: linear-gradient(135deg, #111827 0%, #0f292e 100%);
 }
 
 .care-focus-kicker {
@@ -4990,11 +4924,6 @@ body.neuropathy-mode .cal-cell:active {
   background: rgba(13, 148, 136, 0.08);
   color: #0f766e;
   border: 1px solid rgba(13, 148, 136, 0.18);
-}
-
-[data-theme="clinical-dark"] .med-time-chip {
-  background: rgba(20, 184, 166, 0.16);
-  color: #5eead4;
 }
 
 .med-log-btn {
