@@ -658,7 +658,7 @@
       }
 
       const startAt = performance.now();
-      const duration = 340;
+      const duration = 350;
       const step = (now) => {
         const t = Math.min(1, (now - startAt) / duration);
         const eased = 1 - Math.pow(1 - t, 3);
@@ -1093,6 +1093,50 @@
     return wrapped;
   }
 
+  // 10f-2. Sliding Segmented Pill Indicator (transform: translateX(...) across toggles)
+  const segPillPosCache = new Map();
+  function animateSegPill(trackEl, activeBtn, cacheKey = null) {
+    if (!trackEl || !activeBtn || !activeBtn.offsetWidth) return;
+    trackEl.classList.add("has-seg-pill");
+    let pill = trackEl.querySelector(":scope > .craft-seg-pill");
+    if (!pill) {
+      pill = document.createElement("span");
+      pill.className = "craft-seg-pill";
+      pill.setAttribute("aria-hidden", "true");
+      trackEl.insertBefore(pill, trackEl.firstChild);
+    }
+    const targetLeft = activeBtn.offsetLeft;
+    const targetWidth = activeBtn.offsetWidth;
+    const prev = (cacheKey && segPillPosCache.get(cacheKey)) || trackEl._craftSegPrev;
+
+    if (!prev || isReducedMotion()) {
+      const prevTrans = pill.style.transition;
+      pill.style.transition = "none";
+      pill.style.width = `${targetWidth}px`;
+      pill.style.transform = `translate3d(${targetLeft}px, 0, 0)`;
+      void pill.offsetWidth;
+      pill.style.transition = prevTrans;
+    } else if (prev.left !== targetLeft || prev.width !== targetWidth) {
+      const prevTrans = pill.style.transition;
+      pill.style.transition = "none";
+      pill.style.width = `${prev.width}px`;
+      pill.style.transform = `translate3d(${prev.left}px, 0, 0)`;
+      void pill.offsetWidth;
+      pill.style.transition = prevTrans;
+      requestAnimationFrame(() => {
+        pill.style.width = `${targetWidth}px`;
+        pill.style.transform = `translate3d(${targetLeft}px, 0, 0)`;
+      });
+    } else {
+      pill.style.width = `${targetWidth}px`;
+      pill.style.transform = `translate3d(${targetLeft}px, 0, 0)`;
+    }
+
+    const nextPos = { left: targetLeft, width: targetWidth };
+    trackEl._craftSegPrev = nextPos;
+    if (cacheKey) segPillPosCache.set(cacheKey, nextPos);
+  }
+
   // 10f. Underline Sweep (gliding tab underline instead of blinking swap)
   const underlinePosCache = new Map();
   function animateUnderlineSweep(barEl, activeBtn, cacheKey = null) {
@@ -1481,6 +1525,7 @@
     consumeStagger,
     clearStagger,
     staggerEntrance,
+    animateSegPill,
     animateUnderlineSweep,
     debounce,
     morphIcon,

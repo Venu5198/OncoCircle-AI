@@ -830,6 +830,11 @@ window.LanApp = window.LanApp || {};
         st.selectedDate = toDateKey(now);
         loadAndDraw();
       });
+      const calModeBar = container.querySelector(".cal-month-nav .checkin-mode-tabs");
+      const calModeAct = calModeBar?.querySelector(".cal-grid-mode.active");
+      if (calModeBar && calModeAct && ns.craft?.animateSegPill) {
+        requestAnimationFrame(() => ns.craft.animateSegPill(calModeBar, calModeAct, `cal-grid-${circleId}`));
+      }
       container.querySelectorAll(".cal-grid-mode").forEach((b) => {
         b.addEventListener("click", () => {
           st.viewType = b.dataset.gv;

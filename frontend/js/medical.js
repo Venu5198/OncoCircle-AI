@@ -779,8 +779,8 @@ window.LanApp = window.LanApp || {};
         <div style="display:flex;flex-direction:column;gap:6px;flex:1;">
           <div class="hyd-summary-line" style="font-size:0.84rem;font-weight:700;">${ml} / ${goal} ml Daily Water</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary quick-water-hud" data-ml="250" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+250 ml</button>
-            <button type="button" class="btn btn-secondary quick-water-hud" data-ml="500" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+500 ml</button>
+            <button type="button" class="btn btn-primary btn-tactile quick-water-hud" data-ml="250">+250 ml</button>
+            <button type="button" class="btn btn-secondary btn-tactile quick-water-hud" data-ml="500">+500 ml</button>
           </div>
         </div>
       </div>
@@ -1119,11 +1119,11 @@ window.LanApp = window.LanApp || {};
               </div>
               <span class="triage-badge med-status-badge ${m.taken_today ? "green" : "amber"}">${m.taken_today ? `${SPRING_CHECK_SVG} Taken` : "Pending"}</span>
             </div>
-            ${badges.length ? `<div class="med-time-badges">${badges.map((b) => `<span class="med-time-chip">${esc(b)}</span>`).join("")}</div>` : ""}
+                ${badges.length ? `<div class="med-time-badges">${badges.map((b) => `<span class="med-time-chip">${esc(b)}</span>`).join("")}</div>` : ""}
             <div class="tier3-meta">Times: ${esc((m.schedule_times || []).join(", "))}${m.instructions ? ` · ${highlightClinicalPhrases(m.instructions)}` : ""}</div>
             <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;">
-              <button type="button" class="btn ${m.taken_today ? "btn-secondary is-logged" : "btn-primary"} med-log-btn" data-id="${m.id}" data-status="taken">${m.taken_today ? "Logged ✓" : esc(t("mark_taken"))}</button>
-              <button type="button" class="btn btn-secondary med-log-btn" data-id="${m.id}" data-status="skipped">${esc(t("skip_btn"))}</button>
+              <button type="button" class="btn btn-tactile ${m.taken_today ? "btn-secondary is-logged" : "btn-primary"} med-log-btn" data-id="${m.id}" data-status="taken">${m.taken_today ? "Logged ✓" : esc(t("mark_taken"))}</button>
+              <button type="button" class="btn btn-tactile btn-secondary med-log-btn" data-id="${m.id}" data-status="skipped">${esc(t("skip_btn"))}</button>
             </div>
           </div>`;
             }
@@ -1321,12 +1321,14 @@ window.LanApp = window.LanApp || {};
                 ${hudState.meds.length ? (() => {
                   const days = ["S", "M", "T", "W", "T", "F", "S"];
                   const todayIdx = new Date().getDay();
-                  const allTaken = hudState.meds.every((m) => m.taken_today);
-                  const anyTaken = hudState.meds.some((m) => m.taken_today);
-                  return `<span class="med-week-strip" title="7-day dose adherence"><span class="med-week-strip-dots" style="display:inline-flex;gap:5px;">${days.map((lbl, idx) => {
-                    const cls = idx === todayIdx ? (allTaken ? "done today" : (anyTaken ? "today" : "today")) : (idx < todayIdx ? "done" : "");
-                    return `<span class="med-week-day"><span>${lbl}</span><span class="med-week-dot ${cls}"></span></span>`;
-                  }).join("")}</span></span>`;
+                  const takenCount = hudState.meds.filter((m) => m.taken_today).length;
+                  const totalMeds = hudState.meds.length;
+                  const allTaken = takenCount === totalMeds;
+                  const anyTaken = takenCount > 0;
+                  return `<span class="med-week-strip" title="7-day dose adherence"><span class="med-week-strip-dots" style="display:inline-flex;gap:5px;align-items:center;">${days.map((lbl, idx) => {
+                    const cls = idx === todayIdx ? (allTaken ? "done today" : anyTaken ? "partial today" : "today") : idx < todayIdx ? "done" : "";
+                    return `<span class="med-week-day"><span>${lbl}</span><span class="med-week-dot ${cls}" ${idx === todayIdx ? 'id="med-today-dot"' : ""}></span></span>`;
+                  }).join("")}</span><strong class="med-adh-count" id="med-adh-count" data-count-to="${takenCount}" data-count-suffix="/${totalMeds}" data-count-key="med-adh">${takenCount}/${totalMeds}</strong></span>`;
                 })() : ""}
                 <button type="button" class="copy-ai-btn" data-copy-ai="meds">${esc(t("ask_ai_btn"))}</button>
                 ${!hudState.restricted?.meds ? `<button type="button" id="hud-add-med-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">${esc(t("btn_medication"))}</button>` : ""}
@@ -2189,8 +2191,15 @@ window.LanApp = window.LanApp || {};
     const calHost = document.getElementById("hud-cal-host");
     const listWrap = document.getElementById("hud-appts-queue-wrap");
     const syncApptView = () => {
-      document.getElementById("appt-view-cal")?.classList.toggle("active", apptViewMode === "calendar");
-      document.getElementById("appt-view-list")?.classList.toggle("active", apptViewMode === "list");
+      const calTabBtn = document.getElementById("appt-view-cal");
+      const listTabBtn = document.getElementById("appt-view-list");
+      calTabBtn?.classList.toggle("active", apptViewMode === "calendar");
+      listTabBtn?.classList.toggle("active", apptViewMode === "list");
+      const activeApptBtn = apptViewMode === "calendar" ? calTabBtn : listTabBtn;
+      const apptTabsBar = activeApptBtn?.closest(".checkin-mode-tabs");
+      if (apptTabsBar && activeApptBtn && ns.craft?.animateSegPill) {
+        requestAnimationFrame(() => ns.craft.animateSegPill(apptTabsBar, activeApptBtn, "appt-view-tabs"));
+      }
       calHost?.classList.toggle("hidden", apptViewMode !== "calendar");
       listWrap?.classList.toggle("hidden", apptViewMode !== "list");
       if (apptViewMode === "calendar" && calHost && ns.calendar) {
@@ -2201,6 +2210,16 @@ window.LanApp = window.LanApp || {};
         });
       }
     };
+    const initApptBar = document.getElementById("appt-view-cal")?.closest(".checkin-mode-tabs");
+    const initApptBtn = initApptBar?.querySelector(".checkin-mode-tab.active");
+    if (initApptBar && initApptBtn && ns.craft?.animateSegPill) {
+      requestAnimationFrame(() => ns.craft.animateSegPill(initApptBar, initApptBtn, "appt-view-tabs"));
+    }
+    const initDcBar = document.getElementById("dc-mode-full")?.closest(".checkin-mode-tabs");
+    const initDcBtn = initDcBar?.querySelector(".checkin-mode-tab.active");
+    if (initDcBar && initDcBtn && ns.craft?.animateSegPill) {
+      requestAnimationFrame(() => ns.craft.animateSegPill(initDcBar, initDcBtn, "dc-mode-tabs"));
+    }
     document.getElementById("appt-view-cal")?.addEventListener("click", () => {
       apptViewMode = "calendar";
       syncApptView();
@@ -2287,10 +2306,13 @@ window.LanApp = window.LanApp || {};
               arc.setAttribute("stroke-dashoffset", (((100 - pctVal) / 100) * circ).toFixed(1));
               pctEl.dataset.countTo = String(pctVal);
               mlEl.dataset.countTo = String(mlVal);
-              pctEl.textContent = `${pctVal}%`;
-              mlEl.textContent = `${mlVal} ml`;
               lineEl.textContent = `${mlVal} / ${goalVal} ml Daily Water`;
-              ns.craft?.animateCounters?.(host);
+              if (ns.craft?.animateCounters) {
+                ns.craft.animateCounters(host);
+              } else {
+                pctEl.textContent = `${pctVal}%`;
+                mlEl.textContent = `${mlVal} ml`;
+              }
               ns.craft?.flashChange?.(host);
             } else {
               host.innerHTML = renderHydrationRing(summaryVal);
@@ -2594,6 +2616,28 @@ window.LanApp = window.LanApp || {};
         const prevTakenBtnClass = takenBtnEl ? takenBtnEl.className : "";
         const prevTakenBtnText = takenBtnEl ? takenBtnEl.textContent : "";
 
+        const syncMedAdherenceOptimistic = () => {
+          const allMeds = hudState.meds || [];
+          const takenCount = allMeds.filter((m) => m.taken_today).length;
+          const totalMeds = allMeds.length;
+          const todayDot = document.getElementById("med-today-dot");
+          if (todayDot) {
+            todayDot.classList.remove("done", "partial");
+            if (totalMeds > 0 && takenCount === totalMeds) todayDot.classList.add("done");
+            else if (takenCount > 0) todayDot.classList.add("partial");
+          }
+          const adhCnt = document.getElementById("med-adh-count");
+          if (adhCnt) {
+            adhCnt.dataset.countTo = String(takenCount);
+            adhCnt.dataset.countSuffix = `/${totalMeds}`;
+            if (ns.craft?.animateCounters) {
+              ns.craft.animateCounters(adhCnt.parentElement || document);
+            } else {
+              adhCnt.textContent = `${takenCount}/${totalMeds}`;
+            }
+          }
+        };
+
         // Optimistic update immediately
         if (medObj) medObj.taken_today = statusVal === "taken";
         if (badgeEl) {
@@ -2603,13 +2647,14 @@ window.LanApp = window.LanApp || {};
         }
         if (takenBtnEl) {
           if (statusVal === "taken") {
-            takenBtnEl.className = "btn btn-secondary is-logged med-log-btn";
+            takenBtnEl.className = "btn btn-tactile btn-secondary is-logged med-log-btn";
             takenBtnEl.textContent = "Logged ✓";
           } else {
-            takenBtnEl.className = "btn btn-primary med-log-btn";
+            takenBtnEl.className = "btn btn-tactile btn-primary med-log-btn";
             takenBtnEl.textContent = t("mark_taken");
           }
         }
+        syncMedAdherenceOptimistic();
         if (statusVal === "taken") ns.craft?.spawnParticleBurst?.(btn);
 
         const revertMed = () => {
@@ -2622,6 +2667,7 @@ window.LanApp = window.LanApp || {};
             takenBtnEl.className = prevTakenBtnClass;
             takenBtnEl.textContent = prevTakenBtnText;
           }
+          syncMedAdherenceOptimistic();
           ns.notify.toast("Medication log cancelled", "info");
         };
 

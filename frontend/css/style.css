@@ -137,9 +137,17 @@ button {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
   background: var(--bg-chat);
-  padding: 5px 5px 8px;
+  padding: 5px;
   border-radius: 14px;
+  border: 1px solid var(--border);
   margin-bottom: 18px;
+}
+
+.auth-tabs > .craft-seg-pill {
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid rgba(15, 38, 37, 0.06);
+  box-shadow: var(--shadow-sm);
 }
 
 .auth-tabs .craft-tab-underline {
@@ -225,13 +233,26 @@ button {
 }
 
 .auth-tab {
+  position: relative;
+  z-index: 1;
+  min-height: 40px;
   padding: 9px 4px;
   border-radius: 10px;
   font-weight: 600;
   font-size: 0.84rem;
   white-space: nowrap;
   color: var(--text-secondary);
-  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+  transition: transform var(--dur-tactile, 140ms) var(--ease-tactile, cubic-bezier(0.2, 0, 0, 1)), background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.auth-tab:active {
+  transform: scale(0.97);
+}
+
+.auth-tabs.has-seg-pill .auth-tab.active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-primary);
 }
 
 @media (max-width: 480px) {
@@ -294,7 +315,7 @@ button {
   font-size: 0.9rem;
   min-height: 40px;
   white-space: nowrap;
-  transition: transform 180ms var(--ease-out), background-color 220ms var(--ease-out), opacity 220ms var(--ease-out);
+  transition: transform var(--dur-tactile, 140ms) var(--ease-tactile, cubic-bezier(0.2, 0, 0, 1)), background-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out), opacity 180ms var(--ease-out);
 }
 
 .btn:active,
@@ -303,7 +324,7 @@ button {
 .reaction-chip:active,
 .agent-chip:active,
 .context-emoji-btn:active {
-  transform: scale(0.93);
+  transform: scale(0.97);
 }
 
 .btn-primary {

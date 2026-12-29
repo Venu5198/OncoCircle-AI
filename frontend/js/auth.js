@@ -48,7 +48,9 @@
     registerForm.classList.toggle("hidden", target !== "register");
     if (claimForm) claimForm.classList.toggle("hidden", target !== "claim");
     const tabBar = document.querySelector(".auth-tabs");
-    if (tabBar && activeBtn && window.LanApp?.craft?.animateUnderlineSweep) {
+    if (tabBar && activeBtn && window.LanApp?.craft?.animateSegPill) {
+      requestAnimationFrame(() => window.LanApp.craft.animateSegPill(tabBar, activeBtn, "auth-tabs"));
+    } else if (tabBar && activeBtn && window.LanApp?.craft?.animateUnderlineSweep) {
       requestAnimationFrame(() => window.LanApp.craft.animateUnderlineSweep(tabBar, activeBtn, "auth-tabs"));
     }
   }
@@ -193,7 +195,9 @@
   } else {
     const activeInitial = document.querySelector(".auth-tabs .auth-tab.active");
     const tabBar = document.querySelector(".auth-tabs");
-    if (tabBar && activeInitial && window.LanApp?.craft?.animateUnderlineSweep) {
+    if (tabBar && activeInitial && window.LanApp?.craft?.animateSegPill) {
+      requestAnimationFrame(() => window.LanApp.craft.animateSegPill(tabBar, activeInitial, "auth-tabs"));
+    } else if (tabBar && activeInitial && window.LanApp?.craft?.animateUnderlineSweep) {
       requestAnimationFrame(() => window.LanApp.craft.animateUnderlineSweep(tabBar, activeInitial, "auth-tabs"));
     }
   }

@@ -143,7 +143,7 @@ window.LanApp = window.LanApp || {};
       if (typeof onCommit === "function") onCommit();
       return;
     }
-    const delayMs = Number(options.delayMs || 4500);
+    const delayMs = Number(options.delayMs || 5000);
     const el = document.createElement("div");
     el.className = "toast success toast-has-undo";
     const span = document.createElement("span");

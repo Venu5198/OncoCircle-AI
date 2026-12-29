@@ -978,11 +978,11 @@ window.LanApp = window.LanApp || {};
               <span class="bm3d-layer-title">Layer</span>
               <input type="range" id="bm3d-layer-slider" class="bm3d-layer-slider" min="0" max="100" value="${layerPct}" aria-label="Anatomical Layer X-Ray Depth" />
               <span class="bm3d-layer-readout" id="bm3d-layer-readout">${layerBadgeLabel(layerPct)}</span>
-              <div style="display:flex;gap:3px;flex-wrap:wrap;">
-                <button type="button" class="quick-pill bm3d-layer-quick" data-layer="0" style="font-size:0.68rem;padding:2px 6px;">Skin</button>
-                <button type="button" class="quick-pill bm3d-layer-quick" data-layer="55" style="font-size:0.68rem;padding:2px 6px;">X-Ray</button>
-                <button type="button" class="quick-pill bm3d-layer-quick" data-layer="100" style="font-size:0.68rem;padding:2px 6px;">Deep</button>
-                <button type="button" id="bm3d-organ-only-btn" class="quick-pill bm3d-organ-only ${organOnlyMode ? "active" : ""}" ${effectiveLoc ? "" : "disabled"} style="font-size:0.68rem;padding:2px 7px;" title="${effectiveLoc ? `Isolate ${esc(ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ)}` : "Organ isolation disabled — cancer type is unmapped, using translucent X-Ray"}">Organ Only</button>
+              <div class="bm3d-layer-modes" role="tablist" aria-label="Anatomical layer preset">
+                <button type="button" class="bm3d-layer-btn bm3d-layer-quick ${!organOnlyMode && layerPct <= 10 ? "active" : ""}" data-layer="0">Skin</button>
+                <button type="button" class="bm3d-layer-btn bm3d-layer-quick ${!organOnlyMode && layerPct > 10 && layerPct <= 75 ? "active" : ""}" data-layer="55">X-Ray</button>
+                <button type="button" class="bm3d-layer-btn bm3d-layer-quick ${!organOnlyMode && layerPct > 75 ? "active" : ""}" data-layer="100">Deep</button>
+                <button type="button" id="bm3d-organ-only-btn" class="bm3d-layer-btn bm3d-organ-only ${organOnlyMode ? "active" : ""}" ${effectiveLoc ? "" : "disabled"} title="${effectiveLoc ? `Isolate ${esc(ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ)}` : "Organ isolation disabled — cancer type is unmapped, using translucent X-Ray"}">Organ Only</button>
               </div>
               ${!effectiveLoc ? `<span class="ux-disabled-hint">X-Ray active (unmapped)</span>` : ""}
             </div>
@@ -1165,6 +1165,13 @@ window.LanApp = window.LanApp || {};
       const organBtn = container.querySelector("#bm3d-organ-only-btn");
       if (organBtn) {
         organBtn.classList.toggle("active", canIsolate);
+      }
+      if (canIsolate) {
+        container.querySelectorAll(".bm3d-layer-quick").forEach((b) => b.classList.remove("active"));
+        const modesBar = container.querySelector(".bm3d-layer-modes");
+        if (modesBar && organBtn && ns.craft?.animateSegPill) {
+          requestAnimationFrame(() => ns.craft.animateSegPill(modesBar, organBtn, `bm3d-${circleId}-${mode}`));
+        }
       }
 
       if (use2dFallback) {
@@ -1360,9 +1367,17 @@ window.LanApp = window.LanApp || {};
       if (readout) readout.textContent = layerBadgeLabel(layerPct);
       const slider = container.querySelector("#bm3d-layer-slider");
       if (slider && Number(slider.value) !== layerPct) slider.value = String(layerPct);
+      const activeLayerPreset = layerPct <= 10 ? 0 : layerPct <= 75 ? 55 : 100;
+      let activeLayerBtn = null;
       container.querySelectorAll(".bm3d-layer-quick").forEach((b) => {
-        b.classList.toggle("active", Number(b.dataset.layer) === layerPct);
+        const isAct = Number(b.dataset.layer) === activeLayerPreset;
+        b.classList.toggle("active", isAct);
+        if (isAct) activeLayerBtn = b;
       });
+      const modesBar = container.querySelector(".bm3d-layer-modes");
+      if (modesBar && activeLayerBtn && ns.craft?.animateSegPill) {
+        requestAnimationFrame(() => ns.craft.animateSegPill(modesBar, activeLayerBtn, `bm3d-${circleId}-${mode}`));
+      }
 
       // 0%–5%: solid opaque skin only. 6%–100%: skin melts smoothly over opaque internal anatomy (zero shader recompiles or sorting pops).
       const effectivePct = layerPct <= 5 ? 0 : layerPct;

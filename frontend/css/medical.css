@@ -834,7 +834,7 @@ body.easy-read-mode .hud-card:hover {
 }
 
 .cycle-ring-wrap svg circle:nth-child(2) {
-  transition: stroke-dashoffset 720ms var(--spring-ios);
+  transition: stroke-dashoffset var(--dur-counter, 350ms) var(--ease-cubic-out, cubic-bezier(0.33, 1, 0.68, 1));
 }
 
 .cycle-ring-wrap svg text {
@@ -1200,7 +1200,7 @@ body.easy-read-mode .hud-card:hover {
 }
 
 .quick-pill:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 .quick-pill.recording {
@@ -1305,11 +1305,27 @@ body.easy-read-mode .hud-card:hover {
   border-radius: 50%;
   border: 1.5px solid var(--border);
   background: #ffffff;
+  transition: background-color 260ms var(--ease-cubic-out, cubic-bezier(0.33, 1, 0.68, 1)), border-color 260ms ease, transform 260ms var(--spring-bounce), box-shadow 260ms ease;
+}
+
+.med-week-dot.partial {
+  background: rgba(13, 148, 136, 0.38);
+  border-color: #0d9488;
 }
 
 .med-week-dot.done {
   background: #0d9488;
   border-color: #0d9488;
+  transform: scale(1.12);
+}
+
+.med-adh-count {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-ink, #0f766e);
+  font-variant-numeric: tabular-nums;
+  margin-left: 4px;
 }
 
 .med-week-dot.today {
@@ -1939,17 +1955,39 @@ body.easy-read-mode .auth-subtitle {
   color: #ffffff;
 }
 
-/* Guided Step-by-Step Check-In (Story Player adaptation) */
-.checkin-mode-tabs {
+/* Guided Step-by-Step Check-In & Unified Segmented Sliding Pills */
+.checkin-mode-tabs,
+.bm3d-layer-modes {
+  position: relative;
   display: inline-flex;
+  align-items: center;
   padding: 3px;
   border-radius: 999px;
   background: var(--bg-chat);
   border: 1px solid var(--border);
   gap: 2px;
+  isolation: isolate;
 }
 
-.checkin-mode-tab {
+.craft-seg-pill {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  bottom: 3px;
+  width: 0;
+  border-radius: 999px;
+  background: var(--accent-gradient);
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.22);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 220ms var(--spring-ios, cubic-bezier(0.22, 1, 0.36, 1)), width 220ms var(--spring-ios, cubic-bezier(0.22, 1, 0.36, 1));
+  will-change: transform, width;
+}
+
+.checkin-mode-tab,
+.bm3d-layer-modes .bm3d-layer-btn {
+  position: relative;
+  z-index: 1;
   border: none;
   background: transparent;
   color: var(--text-secondary);
@@ -1958,11 +1996,32 @@ body.easy-read-mode .auth-subtitle {
   padding: 4px 10px;
   border-radius: 999px;
   cursor: pointer;
+  white-space: nowrap;
+  transition: color 180ms ease, transform var(--dur-tactile, 140ms) var(--ease-tactile, cubic-bezier(0.2, 0, 0, 1));
 }
 
-.checkin-mode-tab.active {
+.checkin-mode-tab.active,
+.bm3d-layer-modes .bm3d-layer-btn.active {
   background: var(--accent-gradient);
   color: var(--text-on-accent);
+}
+
+.checkin-mode-tabs.has-seg-pill .checkin-mode-tab.active,
+.bm3d-layer-modes.has-seg-pill .bm3d-layer-btn.active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-on-accent);
+}
+
+.bm3d-layer-modes .bm3d-layer-btn {
+  font-size: 0.69rem;
+  padding: 4px 8px;
+  min-height: 28px;
+}
+
+.bm3d-layer-modes .bm3d-layer-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .story-progress-bars {
@@ -4314,7 +4373,7 @@ details.clin-accordion[open] > .clin-acc-body {
 
 /* 60fps Fluid SVG Ring Fill & Tactile Medical Cards (Calm Daylight Hairlines) */
 .craft-ring-arc {
-  transition: stroke-dashoffset 540ms var(--ease-cubic-daylight, cubic-bezier(0.215, 0.61, 0.355, 1));
+  transition: stroke-dashoffset var(--dur-counter, 350ms) var(--ease-cubic-out, cubic-bezier(0.33, 1, 0.68, 1));
 }
 
 .med-row,
@@ -4990,32 +5049,67 @@ body.neuropathy-mode .craft-heart-wave-group {
   text-decoration: underline;
 }
 
+.btn-tactile,
+.btn,
+.quick-pill,
+.flag-chip,
+.vault-filter-pill,
+.recent-chip,
+.cal-cell,
+.checkin-mode-tab,
+.bm3d-layer-btn {
+  transition: transform var(--dur-tactile, 140ms) var(--ease-tactile, cubic-bezier(0.2, 0, 0, 1)), background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.quick-water-hud.btn-tactile {
+  min-height: 48px !important;
+  padding: 8px 16px !important;
+}
+
+.btn-tactile:active:not(:disabled),
 .btn:active:not(:disabled),
-.quick-pill:active,
-.flag-chip:active,
-.vault-filter-pill:active,
-.recent-chip:active,
-.cal-cell:active {
+.quick-pill:active:not(:disabled),
+.flag-chip:active:not(:disabled),
+.vault-filter-pill:active:not(:disabled),
+.recent-chip:active:not(:disabled),
+.cal-cell:active:not(:disabled),
+.checkin-mode-tab:active:not(:disabled),
+.bm3d-layer-btn:active:not(:disabled) {
   transform: scale(0.97);
 }
 
+body.neuropathy-mode .checkin-mode-tab,
+body.neuropathy-mode .bm3d-layer-btn,
+body.neuropathy-mode .auth-tab {
+  min-height: 48px !important;
+}
+
+body.neuropathy-mode .btn-tactile:active:not(:disabled),
 body.neuropathy-mode .btn:active:not(:disabled),
-body.neuropathy-mode .quick-pill:active,
-body.neuropathy-mode .flag-chip:active,
-body.neuropathy-mode .vault-filter-pill:active,
-body.neuropathy-mode .recent-chip:active,
-body.neuropathy-mode .cal-cell:active {
+body.neuropathy-mode .quick-pill:active:not(:disabled),
+body.neuropathy-mode .flag-chip:active:not(:disabled),
+body.neuropathy-mode .vault-filter-pill:active:not(:disabled),
+body.neuropathy-mode .recent-chip:active:not(:disabled),
+body.neuropathy-mode .cal-cell:active:not(:disabled),
+body.neuropathy-mode .checkin-mode-tab:active:not(:disabled),
+body.neuropathy-mode .bm3d-layer-btn:active:not(:disabled) {
   transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .btn-tactile:active:not(:disabled),
   .btn:active:not(:disabled),
-  .quick-pill:active,
-  .flag-chip:active,
-  .vault-filter-pill:active,
-  .recent-chip:active,
-  .cal-cell:active {
-    transform: none;
+  .quick-pill:active:not(:disabled),
+  .flag-chip:active:not(:disabled),
+  .vault-filter-pill:active:not(:disabled),
+  .recent-chip:active:not(:disabled),
+  .cal-cell:active:not(:disabled),
+  .checkin-mode-tab:active:not(:disabled),
+  .bm3d-layer-btn:active:not(:disabled),
+  .craft-seg-pill,
+  .med-week-dot {
+    transform: none !important;
+    transition: none !important;
   }
 }
 
@@ -5542,7 +5636,7 @@ body.patient-surface .medical-hud-view :where(
 .med-log-btn {
   min-height: 48px !important;
   padding: 8px 16px !important;
-  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), box-shadow 160ms ease, background-color 180ms ease;
+  transition: transform var(--dur-tactile, 140ms) var(--ease-tactile, cubic-bezier(0.2, 0, 0, 1)), box-shadow 160ms ease, background-color 180ms ease;
 }
 
 .med-log-btn.is-logged {
@@ -5552,8 +5646,8 @@ body.patient-surface .medical-hud-view :where(
   font-weight: 700;
 }
 
-.med-log-btn:active {
-  transform: scale(0.96);
+.med-log-btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 /* Zero-jump CSS grid-template-rows accordions */

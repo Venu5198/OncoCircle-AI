@@ -1,4 +1,7 @@
 :root {
+  --ease-tactile: cubic-bezier(0.2, 0, 0, 1);
+  --dur-tactile: 140ms;
+  --dur-counter: 350ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-drawer: cubic-bezier(0.16, 1, 0.3, 1);
