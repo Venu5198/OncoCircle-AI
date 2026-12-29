@@ -1587,6 +1587,7 @@ window.LanApp = window.LanApp || {};
       renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(w, h);
+      renderer.setClearColor?.(0x000000, 0);
       if (T.SRGBColorSpace) renderer.outputColorSpace = T.SRGBColorSpace;
       if (T.ACESFilmicToneMapping) {
         renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -1599,7 +1600,7 @@ window.LanApp = window.LanApp || {};
       host.appendChild(renderer.domElement);
 
       scene = new T.Scene();
-      scene.background = new T.Color(0xf8fafc);
+      scene.background = null;
 
       const initView = cachedView || PRESETS.front;
       camera = new T.PerspectiveCamera(38, w / h, 0.05, 30);
@@ -1636,7 +1637,7 @@ window.LanApp = window.LanApp || {};
       rimLight.position.set(-2.5, 2.1, -2.6);
       scene.add(rimLight);
 
-      const fillLight = new T.DirectionalLight(0xe0f2fe, 0.44);
+      const fillLight = new T.DirectionalLight(0xeaf4f7, 0.44);
       fillLight.position.set(-2.0, -0.7, 2.2);
       scene.add(fillLight);
 

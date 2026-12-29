@@ -11,9 +11,9 @@
   <meta property="og:image" content="/assets/og-preview.svg" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/fonts.css?v=20261229_101" />
-  <link rel="stylesheet" href="/css/themes.css?v=20261229_101" />
-  <link rel="stylesheet" href="/css/welcome.css?v=20261229_101" />
+  <link rel="stylesheet" href="/css/fonts.css?v=20261229_102" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261229_102" />
+  <link rel="stylesheet" href="/css/welcome.css?v=20261229_102" />
 </head>
 <body class="welcome-body">
   <!-- Editorial Top Navigation -->
@@ -104,7 +104,16 @@
             <span class="w-blind"></span>
           </div>
           <div class="w-scene-visual w-hero-photo-frame" id="w-scene-visual">
-            <img src="/static/images/ui/welcome_hero_care_circle.webp" alt="Indian oncologist and family member calmly reviewing a care plan tablet in sunlit hospital lounge" width="1280" height="840" decoding="async" fetchpriority="high" onerror="this.style.display='none'" />
+            <img class="w-hero-poster-img" src="/static/images/ui/welcome_hero_care_circle.webp" alt="Indian oncologist and family member calmly reviewing a care plan tablet in sunlit hospital lounge" width="1280" height="840" decoding="async" fetchpriority="high" onerror="this.style.display='none'" />
+            <div class="w-hero-webgl-host" id="w-hero-webgl-host" role="img" aria-label="Interactive 3D Thoracic and Lung Anatomy Preview — drag to orbit"></div>
+            <div class="w-studio-top-badge" aria-hidden="true">
+              <span class="w-studio-pulse-dot"></span>
+              <span id="w-studio-mode-lbl">3D Thoracic Studio · Drag to Orbit</span>
+            </div>
+            <div class="w-studio-glass-dock">
+              <span class="w-studio-focus-lbl" id="w-studio-focus-lbl">Right Upper Lobe · Care Focus</span>
+              <button type="button" class="w-studio-reset-btn" id="w-studio-reset-btn" title="Re-center 3D Preview">↺ Reset</button>
+            </div>
           </div>
           <div class="w-scene-pill" id="w-scene-pill">Advancing · 3D &amp; 2D Organ Tumor Atlas</div>
         </div>
@@ -491,7 +500,7 @@
 
   <div class="w-loader" id="welcome-loader" aria-hidden="true"></div>
 
-  <script defer src="/js/api.js?v=20261229_101"></script>
-  <script defer src="/js/welcome.js?v=20261229_101"></script>
+  <script defer src="/js/api.js?v=20261229_102"></script>
+  <script defer src="/js/welcome.js?v=20261229_102"></script>
 </body>
 </html>

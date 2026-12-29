@@ -178,9 +178,17 @@
   const sceneStage = document.getElementById("w-scene-stage");
   const sceneVisual = document.getElementById("w-scene-visual");
   const scenePill = document.getElementById("w-scene-pill");
+  const studioFocusLbl = document.getElementById("w-studio-focus-lbl");
   const inlineCardText = document.getElementById("w-inline-card-text");
   const inlineCardThumb = document.getElementById("w-inline-card-thumb");
   let activeScene = "organs";
+  let thoracicStudio = null;
+
+  const SCENE_STUDIO_LABELS = {
+    organs: "Right Upper Lobe · Care Focus",
+    triage: "Live SpO2 & Fever Guard · Active",
+    protect: "AES-256 Pleural Privacy Shield",
+  };
 
   function setHeroScene(key) {
     const sc = HERO_SCENES[key];
@@ -198,6 +206,8 @@
     sceneStage.dataset.scene = key;
     if (sceneVisual && !sceneVisual.querySelector("img")) sceneVisual.innerHTML = sc.svg;
     if (scenePill) scenePill.textContent = sc.pill;
+    if (studioFocusLbl && SCENE_STUDIO_LABELS[key]) studioFocusLbl.textContent = SCENE_STUDIO_LABELS[key];
+    if (thoracicStudio) thoracicStudio.setScene(key);
     if (inlineCardText) inlineCardText.innerHTML = sc.cardHtml;
     if (inlineCardThumb && sc.thumbSvg) inlineCardThumb.innerHTML = sc.thumbSvg;
   }
@@ -221,6 +231,458 @@
       if (plus) plus.textContent = wasOpen ? "+" : "−";
     });
   });
+
+  // Lightweight Interactive Three.js Thoracic Studio (reusing local three-bundle.min.js)
+  function hasWebGLSupport() {
+    try {
+      const c = document.createElement("canvas");
+      return Boolean(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl") || c.getContext("experimental-webgl")));
+    } catch {
+      return false;
+    }
+  }
+
+  function loadThreeEngine() {
+    if (window.OncoThree && window.OncoThree.WebGLRenderer) return Promise.resolve(window.OncoThree);
+    if (window._welcomeThreePromise) return window._welcomeThreePromise;
+    window._welcomeThreePromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "/js/vendor/three-bundle.min.js?v=20261229_102";
+      s.async = true;
+      s.onload = () => (window.OncoThree && window.OncoThree.WebGLRenderer ? resolve(window.OncoThree) : reject(new Error("Three.js unavailable")));
+      s.onerror = () => reject(new Error("Failed to load Three.js"));
+      document.head.appendChild(s);
+    }).catch((err) => {
+      window._welcomeThreePromise = null;
+      throw err;
+    });
+    return window._welcomeThreePromise;
+  }
+
+  function buildSculptedLungGeometry(T, isLeftLung) {
+    const geom = new T.SphereGeometry(1, 36, 26);
+    const pos = geom.attributes.position;
+    for (let i = 0; i < pos.count; i += 1) {
+      let x = pos.getX(i);
+      let y = pos.getY(i);
+      let z = pos.getZ(i);
+      // Taper upper apex narrower, broaden lower costal base
+      const apexTaper = y > 0 ? 1 - y * 0.48 : 1 + Math.abs(y) * 0.14;
+      x *= (isLeftLung ? 0.34 : 0.38) * apexTaper;
+      z *= 0.44 * (y > 0 ? 1 - y * 0.34 : 1 + Math.abs(y) * 0.1);
+      y *= 0.64;
+      // Flatten medial mediastinal wall cleanly toward midline
+      const inwardSign = isLeftLung ? -1 : 1;
+      if (x * inwardSign > 0.05) {
+        x *= 0.42;
+      }
+      // Concave diaphragmatic dome at bottom base
+      if (y < -0.35) {
+        const dome = Math.max(0, 1 - (x * x * 4 + z * z * 2.5));
+        y += dome * 0.16;
+      }
+      // Anatomical cardiac notch on left lung lower-medial border
+      if (isLeftLung && y < 0.08 && y > -0.5 && x < -0.02 && z > -0.05) {
+        const notch = Math.exp(-((y + 0.18) * (y + 0.18) * 14));
+        x -= notch * 0.075;
+      }
+      // Gentle natural posterior curvature
+      z -= y * y * 0.06;
+      pos.setXYZ(i, x, y, z);
+    }
+    geom.computeVertexNormals();
+    return geom;
+  }
+
+  function initWelcomeThoracicStudio() {
+    const webglHost = document.getElementById("w-hero-webgl-host");
+    const resetBtn = document.getElementById("w-studio-reset-btn");
+    if (!sceneStage || !webglHost) return;
+    if (reduce || !hasWebGLSupport()) {
+      sceneStage.dataset.fallback = "static";
+      return;
+    }
+
+    loadThreeEngine()
+      .then((T) => {
+        if (!webglHost.isConnected) return;
+        const w = Math.max(260, webglHost.clientWidth || 440);
+        const h = Math.max(240, webglHost.clientHeight || 320);
+        const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(w, h);
+        renderer.setClearColor?.(0x000000, 0);
+        if (T.SRGBColorSpace) renderer.outputColorSpace = T.SRGBColorSpace;
+        if (T.ACESFilmicToneMapping) {
+          renderer.toneMapping = T.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 1.04;
+        }
+        renderer.domElement.style.display = "block";
+        renderer.domElement.style.width = "100%";
+        renderer.domElement.style.height = "100%";
+        webglHost.appendChild(renderer.domElement);
+
+        const scene = new T.Scene();
+        scene.background = null;
+
+        const DEFAULT_CAM_POS = [0, 0.12, 2.85];
+        const DEFAULT_TARGET = [0, 0.02, 0];
+        const camera = new T.PerspectiveCamera(36, w / h, 0.1, 20);
+        camera.position.set(...DEFAULT_CAM_POS);
+
+        const controls = new T.OrbitControls(camera, renderer.domElement);
+        controls.target.set(...DEFAULT_TARGET);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.075;
+        controls.enableZoom = false;
+        controls.enablePan = false;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.55;
+        controls.minPolarAngle = Math.PI * 0.28;
+        controls.maxPolarAngle = Math.PI * 0.68;
+        controls.update();
+
+        // Studio daylight 3-point lighting matching bodymap3d.js
+        scene.add(new T.AmbientLight(0xffffff, 0.52));
+        scene.add(new T.HemisphereLight(0xfdf8f5, 0x64748b, 0.82));
+        const keyLight = new T.DirectionalLight(0xfffaf6, 1.24);
+        keyLight.position.set(2.4, 3.2, 3.0);
+        scene.add(keyLight);
+        const rimLight = new T.DirectionalLight(0xcbf3ef, 0.88);
+        rimLight.position.set(-2.5, 2.0, -2.5);
+        scene.add(rimLight);
+        const fillLight = new T.DirectionalLight(0xeaf4f7, 0.48);
+        fillLight.position.set(-1.8, -0.6, 2.2);
+        scene.add(fillLight);
+
+        // Ground shadow disc
+        if (T.CircleGeometry) {
+          const shadowGeo = new T.CircleGeometry(0.68, 48);
+          shadowGeo.rotateX(-Math.PI / 2);
+          const shadowDisc = new T.Mesh(
+            shadowGeo,
+            new T.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.16, depthWrite: false })
+          );
+          shadowDisc.position.set(0, -0.82, 0);
+          scene.add(shadowDisc);
+        }
+
+        const thoraxPivot = new T.Group();
+        scene.add(thoraxPivot);
+
+        // 1. Translucent Lungs (outer pleural layer + inner parenchymal core)
+        const lungMat = T.MeshPhysicalMaterial
+          ? new T.MeshPhysicalMaterial({
+              color: 0x9bd3ce,
+              emissive: 0x0f766e,
+              emissiveIntensity: 0.08,
+              roughness: 0.28,
+              metalness: 0.03,
+              clearcoat: 0.36,
+              clearcoatRoughness: 0.22,
+              transparent: true,
+              opacity: 0.58,
+              depthWrite: false,
+            })
+          : new T.MeshStandardMaterial({
+              color: 0x9bd3ce,
+              roughness: 0.32,
+              transparent: true,
+              opacity: 0.58,
+              depthWrite: false,
+            });
+        const coreLungMat = new T.MeshStandardMaterial({
+          color: 0x243b42,
+          roughness: 0.45,
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false,
+        });
+
+        const rightLungGeom = buildSculptedLungGeometry(T, false);
+        const leftLungGeom = buildSculptedLungGeometry(T, true);
+
+        const rightLung = new T.Mesh(rightLungGeom, lungMat);
+        rightLung.position.set(-0.34, -0.02, 0);
+        rightLung.rotation.z = -0.07;
+        thoraxPivot.add(rightLung);
+
+        const rightCore = new T.Mesh(rightLungGeom, coreLungMat);
+        rightCore.scale.set(0.8, 0.84, 0.8);
+        rightCore.position.copy(rightLung.position);
+        rightCore.rotation.copy(rightLung.rotation);
+        thoraxPivot.add(rightCore);
+
+        const leftLung = new T.Mesh(leftLungGeom, lungMat);
+        leftLung.position.set(0.35, -0.02, 0);
+        leftLung.rotation.z = 0.07;
+        thoraxPivot.add(leftLung);
+
+        const leftCore = new T.Mesh(leftLungGeom, coreLungMat);
+        leftCore.scale.set(0.8, 0.84, 0.8);
+        leftCore.position.copy(leftLung.position);
+        leftCore.rotation.copy(leftLung.rotation);
+        thoraxPivot.add(leftCore);
+
+        // 2. Trachea & Bifurcating Bronchial Airways
+        const airwayMat = new T.MeshStandardMaterial({
+          color: 0x243b42,
+          roughness: 0.38,
+          metalness: 0.06,
+          transparent: true,
+          opacity: 0.62,
+        });
+        const airwayPaths = [
+          { r: 0.044, pts: [[0, 0.72, 0.01], [0, 0.48, 0.01], [0, 0.24, 0.0]] },
+          { r: 0.032, pts: [[0, 0.25, 0.0], [-0.14, 0.14, 0.01], [-0.31, 0.08, 0.02]] },
+          { r: 0.02, pts: [[-0.24, 0.11, 0.01], [-0.33, 0.25, 0.06], [-0.37, 0.34, 0.08]] },
+          { r: 0.019, pts: [[-0.28, 0.09, 0.01], [-0.36, -0.14, 0.02], [-0.41, -0.32, 0.0]] },
+          { r: 0.031, pts: [[0, 0.25, 0.0], [0.15, 0.14, 0.01], [0.32, 0.08, 0.02]] },
+          { r: 0.02, pts: [[0.24, 0.11, 0.01], [0.34, 0.25, 0.05], [0.37, 0.33, 0.07]] },
+          { r: 0.019, pts: [[0.29, 0.09, 0.01], [0.38, -0.14, 0.01], [0.42, -0.31, 0.0]] },
+        ];
+        airwayPaths.forEach((seg) => {
+          const curve = new T.CatmullRomCurve3(seg.pts.map((p) => new T.Vector3(p[0], p[1], p[2])));
+          thoraxPivot.add(new T.Mesh(new T.TubeGeometry(curve, 18, seg.r, 10, false), airwayMat));
+        });
+        if (T.TorusGeometry) {
+          for (let k = 0; k < 5; k += 1) {
+            const ring = new T.Mesh(new T.TorusGeometry(0.05, 0.007, 8, 20), airwayMat);
+            ring.rotation.x = Math.PI / 2;
+            ring.position.set(0, 0.34 + k * 0.08, 0.01);
+            thoraxPivot.add(ring);
+          }
+        }
+
+        // 3. Translucent Thoracic Pleural Ribcage Silhouette
+        const ribMat = new T.MeshPhysicalMaterial
+          ? new T.MeshPhysicalMaterial({
+              color: 0xc5dee6,
+              roughness: 0.3,
+              metalness: 0.05,
+              transparent: true,
+              opacity: 0.26,
+              depthWrite: false,
+            })
+          : new T.MeshStandardMaterial({ color: 0xc5dee6, transparent: true, opacity: 0.26, depthWrite: false });
+        const ribLevels = [
+          { y: 0.42, rx: 0.56, rz: 0.4 },
+          { y: 0.22, rx: 0.69, rz: 0.47 },
+          { y: 0.01, rx: 0.76, rz: 0.5 },
+          { y: -0.2, rx: 0.77, rz: 0.49 },
+          { y: -0.41, rx: 0.72, rz: 0.45 },
+        ];
+        ribLevels.forEach((lv) => {
+          [-1, 1].forEach((side) => {
+            const pts = [
+              new T.Vector3(side * 0.07, lv.y + 0.03, lv.rz * 0.86),
+              new T.Vector3(side * lv.rx * 0.76, lv.y + 0.01, lv.rz * 0.65),
+              new T.Vector3(side * lv.rx, lv.y - 0.02, 0),
+              new T.Vector3(side * lv.rx * 0.72, lv.y + 0.02, -lv.rz * 0.68),
+              new T.Vector3(side * 0.08, lv.y + 0.06, -lv.rz * 0.86),
+            ];
+            thoraxPivot.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, 0.014, 8, false), ribMat));
+          });
+        });
+        const sternumCurve = new T.CatmullRomCurve3([
+          new T.Vector3(0, 0.52, 0.34),
+          new T.Vector3(0, 0.22, 0.43),
+          new T.Vector3(0, -0.18, 0.45),
+        ]);
+        thoraxPivot.add(new T.Mesh(new T.TubeGeometry(sternumCurve, 16, 0.022, 10, false), ribMat));
+
+        // 4. Right Upper Lobe Pulsing Teal Care-Focus Beacon
+        const beaconGroup = new T.Group();
+        beaconGroup.position.set(-0.34, 0.24, 0.14);
+        thoraxPivot.add(beaconGroup);
+
+        const beaconCoreMat = new T.MeshStandardMaterial({
+          color: 0x0d9488,
+          emissive: 0x0d9488,
+          emissiveIntensity: 0.95,
+          roughness: 0.2,
+        });
+        const beaconCore = new T.Mesh(new T.SphereGeometry(0.056, 24, 24), beaconCoreMat);
+        beaconGroup.add(beaconCore);
+
+        const beaconAuraMat = new T.MeshBasicMaterial({
+          color: 0x14b8a6,
+          transparent: true,
+          opacity: 0.3,
+          depthWrite: false,
+        });
+        const beaconAura = new T.Mesh(new T.SphereGeometry(0.115, 24, 24), beaconAuraMat);
+        beaconGroup.add(beaconAura);
+
+        let beaconRing = null;
+        let beaconRingMat = null;
+        if (T.RingGeometry) {
+          beaconRingMat = new T.MeshBasicMaterial({
+            color: 0x0d9488,
+            transparent: true,
+            opacity: 0.72,
+            side: T.DoubleSide || 2,
+            depthWrite: false,
+          });
+          beaconRing = new T.Mesh(new T.RingGeometry(0.095, 0.115, 36), beaconRingMat);
+          beaconGroup.add(beaconRing);
+        }
+
+        // State, Pointer Parallax, Camera Reset & Off-Screen Power Management
+        let camResetGoal = null;
+        let isDragging = false;
+        let isInView = true;
+        let animId = null;
+        let targetParallaxX = 0;
+        let targetParallaxY = 0;
+        let curParallaxX = 0;
+        let curParallaxY = 0;
+
+        controls.addEventListener("start", () => {
+          isDragging = true;
+          camResetGoal = null;
+        });
+        controls.addEventListener("end", () => {
+          isDragging = false;
+        });
+
+        sceneStage.addEventListener("pointermove", (e) => {
+          if (e.pointerType === "touch" || isDragging) return;
+          const rect = sceneStage.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const nx = (e.clientX - rect.left) / rect.width - 0.5;
+          const ny = (e.clientY - rect.top) / rect.height - 0.5;
+          targetParallaxY = nx * 0.24;
+          targetParallaxX = ny * 0.12;
+        });
+        sceneStage.addEventListener("pointerleave", () => {
+          targetParallaxX = 0;
+          targetParallaxY = 0;
+        });
+
+        resetBtn?.addEventListener("click", () => {
+          camResetGoal = {
+            pos: new T.Vector3(...DEFAULT_CAM_POS),
+            target: new T.Vector3(...DEFAULT_TARGET),
+          };
+          targetParallaxX = 0;
+          targetParallaxY = 0;
+        });
+
+        thoracicStudio = {
+          setScene(key) {
+            if (key === "protect") {
+              ribMat.opacity = 0.44;
+              lungMat.opacity = 0.46;
+              beaconCoreMat.color.setHex(0x0f766e);
+              beaconCoreMat.emissive.setHex(0x0f766e);
+            } else if (key === "triage") {
+              ribMat.opacity = 0.24;
+              lungMat.opacity = 0.56;
+              beaconCoreMat.color.setHex(0x0d9488);
+              beaconCoreMat.emissive.setHex(0x14b8a6);
+            } else {
+              ribMat.opacity = 0.26;
+              lungMat.opacity = 0.58;
+              beaconCoreMat.color.setHex(0x0d9488);
+              beaconCoreMat.emissive.setHex(0x0d9488);
+            }
+          },
+        };
+
+        const ro = typeof ResizeObserver === "function"
+          ? new ResizeObserver(() => {
+              const nw = Math.max(240, webglHost.clientWidth || 320);
+              const nh = Math.max(220, webglHost.clientHeight || 280);
+              camera.aspect = nw / nh;
+              camera.updateProjectionMatrix();
+              renderer.setSize(nw, nh);
+            })
+          : null;
+        if (ro) ro.observe(webglHost);
+
+        function tick(now) {
+          animId = null;
+          if (!isInView || document.hidden || !webglHost.isConnected) return;
+          const t = (now || performance.now()) * 0.001;
+
+          // Gentle respiratory lift + damped pointer parallax
+          curParallaxX += (targetParallaxX - curParallaxX) * 0.08;
+          curParallaxY += (targetParallaxY - curParallaxY) * 0.08;
+          thoraxPivot.rotation.x = curParallaxX;
+          thoraxPivot.rotation.y = curParallaxY;
+          thoraxPivot.position.y = Math.sin(t * 1.45) * 0.015;
+
+          // Care-focus teal beacon pulse
+          const pulse = 0.5 + 0.5 * Math.sin(t * 2.8);
+          beaconCoreMat.emissiveIntensity = Number((0.72 + 0.58 * pulse).toFixed(3));
+          const auraScale = 0.94 + 0.24 * pulse;
+          beaconAura.scale.set(auraScale, auraScale, auraScale);
+          beaconAuraMat.opacity = Number((0.18 + 0.2 * (1 - pulse)).toFixed(3));
+          if (beaconRing && beaconRingMat) {
+            const ringPhase = (t * 0.55) % 1;
+            const rs = 0.9 + ringPhase * 1.45;
+            beaconRing.scale.set(rs, rs, rs);
+            beaconRing.lookAt(camera.position);
+            beaconRingMat.opacity = Number(((1 - ringPhase) * 0.62).toFixed(3));
+          }
+
+          if (camResetGoal) {
+            camera.position.lerp(camResetGoal.pos, 0.14);
+            controls.target.lerp(camResetGoal.target, 0.14);
+            if (camera.position.distanceTo(camResetGoal.pos) < 0.01) {
+              camera.position.copy(camResetGoal.pos);
+              controls.target.copy(camResetGoal.target);
+              camResetGoal = null;
+            }
+          }
+
+          controls.update();
+          renderer.render(scene, camera);
+          animId = requestAnimationFrame(tick);
+        }
+
+        function startLoop() {
+          if (animId || !isInView || document.hidden) return;
+          animId = requestAnimationFrame(tick);
+        }
+
+        function stopLoop() {
+          if (animId) {
+            cancelAnimationFrame(animId);
+            animId = null;
+          }
+        }
+
+        if (typeof IntersectionObserver === "function") {
+          const io = new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              isInView = Boolean(entry && entry.isIntersecting);
+              if (isInView && !document.hidden) startLoop();
+              else stopLoop();
+            },
+            { threshold: 0.05 }
+          );
+          io.observe(sceneStage);
+        }
+
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) stopLoop();
+          else if (isInView) startLoop();
+        });
+
+        // Initial frame render + smooth reveal over poster
+        renderer.render(scene, camera);
+        sceneStage.classList.add("is-webgl-ready");
+        startLoop();
+      })
+      .catch(() => {
+        sceneStage.dataset.fallback = "static";
+      });
+  }
+
+  initWelcomeThoracicStudio();
 
   // Ambient Cursor Light + Subtle Dynamic Shadow Offset (skipped under reduced-motion)
   const heroEl = document.getElementById("welcome-hero");
