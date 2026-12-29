@@ -379,6 +379,9 @@ window.LanApp = window.LanApp || {};
       if (hudEl) {
         hudEl.classList.remove("hidden");
         hudEl.scrollTop = 0;
+        if (prevSpace !== activeSpace) {
+          ns.craft?.requestStagger?.("hud");
+        }
         if (slideDir !== 0 && ns.craft?.animateSlideDirection) {
           ns.craft.animateSlideDirection(hudEl, slideDir);
         }
@@ -386,7 +389,7 @@ window.LanApp = window.LanApp || {};
       if (chatEl) chatEl.classList.add("hidden");
       if (emptyEl) emptyEl.classList.add("hidden");
       if (shell) shell.classList.add("mobile-chat-open");
-      refreshHud();
+      refreshHud({ stagger: prevSpace !== activeSpace });
     } else {
       if (hudEl) hudEl.classList.add("hidden");
       let conv = ns.chat.getActiveConversation();
@@ -411,13 +414,25 @@ window.LanApp = window.LanApp || {};
         if (shell) shell.classList.remove("mobile-chat-open");
         if (emptyEl) emptyEl.classList.remove("hidden");
       }
+      if (prevSpace !== activeSpace) {
+        ns.craft?.staggerEntrance?.(document.getElementById("conversation-list"), {
+          selector: ".conv-item",
+          force: true,
+        });
+      }
     }
   }
 
-  async function refreshHud() {
+  async function refreshHud(opts = {}) {
     const hudEl = document.getElementById("medical-hud-view");
     if (!hudEl) return;
+    const isBgRefresh = Boolean(opts && opts.background);
     const isInitialLoad = !hudEl.querySelector(".hud-container, .clin-desk, .clin-shell, .admin-desk");
+    if (isBgRefresh) {
+      ns.craft?.clearStagger?.("hud");
+    } else if (isInitialLoad || opts.stagger) {
+      ns.craft?.requestStagger?.("hud");
+    }
     const prevScrollTop = isInitialLoad ? 0 : hudEl.scrollTop;
     const prevWinY = isInitialLoad ? 0 : window.scrollY;
     const restoreScroll = () => {
@@ -449,7 +464,7 @@ window.LanApp = window.LanApp || {};
       ns.craft.renderSkeletonHud(hudEl, skVar);
     }
     if (activeSpace === "admin" && ns.admin) {
-      await ns.admin.loadWorkspace(activeCircleId);
+      await ns.admin.loadWorkspace(activeCircleId, { background: isBgRefresh });
       if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
         ns.craft.markSkeletonHandoff(hudEl.querySelector(".admin-desk"));
       }
@@ -462,7 +477,7 @@ window.LanApp = window.LanApp || {};
         hudState.alerts = await ns.api.get("/api/triage-alerts?only_open=true").catch(() => []);
         renderSosBanner();
       } catch (_) {}
-      await ns.clinician.loadWorkspace(activeCircleId);
+      await ns.clinician.loadWorkspace(activeCircleId, { background: isBgRefresh });
       if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
         ns.craft.markSkeletonHandoff(hudEl.querySelector(".clin-shell, .clin-desk"));
       }
@@ -513,6 +528,9 @@ window.LanApp = window.LanApp || {};
       hudState = { ...hudState, helpRequests, alerts: [], restricted };
       syncChatRoomChrome(ns.chat.getActiveConversation());
       renderFamilyHud(c);
+      if (!isBgRefresh) {
+        ns.craft?.staggerEntrance?.(hudEl, { key: "hud", selector: ".hud-bento-grid > .hud-card, .hud-card" });
+      }
       if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
         ns.craft.markSkeletonHandoff(hudEl.querySelector(".hud-container"));
       }
@@ -560,6 +578,12 @@ window.LanApp = window.LanApp || {};
     syncChatRoomChrome(ns.chat.getActiveConversation());
     if (activeSpace === "vault") renderVaultHud(c);
     else if (activeSpace === "today") renderTodayHud(c);
+    if (!isBgRefresh) {
+      ns.craft?.staggerEntrance?.(hudEl, {
+        key: "hud",
+        selector: ".hud-bento-grid > .hud-card, .ops-tl-list > .ops-tl-item",
+      });
+    }
     ns.craft?.animateCounters?.(hudEl);
     ns.craft?.bindMagneticButtons?.(hudEl);
     finishScroll();
@@ -2647,12 +2671,17 @@ window.LanApp = window.LanApp || {};
         const dir = VAULT_TABS.indexOf(nextTab) - VAULT_TABS.indexOf(vaultSubTab);
         vaultSubTab = nextTab;
         renderVaultHud(circle);
+        const hudContainer = document.getElementById("medical-hud-view");
+        ns.craft?.staggerEntrance?.(hudContainer, {
+          force: true,
+          selector: ".hud-bento-grid > .hud-card, .ops-tl-list > .ops-tl-item",
+        });
         const grid = document.querySelector("#medical-hud-view .hud-bento-grid");
         if (dir !== 0 && grid && ns.craft?.animateSlideDirection) {
           ns.craft.animateSlideDirection(grid, dir);
         }
-        ns.craft?.animateCounters?.(document.getElementById("medical-hud-view"));
-        ns.craft?.bindMagneticButtons?.(document.getElementById("medical-hud-view"));
+        ns.craft?.animateCounters?.(hudContainer);
+        ns.craft?.bindMagneticButtons?.(hudContainer);
       });
     });
     if (ns.ops?.bindOpsActions) {
@@ -3840,28 +3869,28 @@ window.LanApp = window.LanApp || {};
       ns.notify.playChime();
       ns.notify.toast(`${data.title}: ${data.details || ""}`, "error", 8000);
       renderSosBanner();
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("sos.acknowledged", (data) => {
       activeSosAlert = data;
       ns.notify.toast(`${data.responder_name || "Care team"} acknowledged SOS`, "success", 5000);
       renderSosBanner();
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("triage.alert", (data) => {
       ns.notify.playChime();
       ns.notify.toast(`${data.title}: ${data.details || ""}`, data.severity === "red" ? "error" : "info", 6500);
       renderSosBanner();
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("circle.status_updated", (data) => {
       const c = circles.find((x) => x.id === data.care_circle_id);
       if (c) c.status_broadcast = data.status_broadcast;
       syncChatRoomChrome(ns.chat.getActiveConversation());
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("activity.updated", () => {
-      if (activeSpace === "today") refreshHud();
+      if (activeSpace === "today") refreshHud({ background: true });
     });
     ns.ws.on("med.reminder_due", (data) => {
       ns.notify.playChime();
@@ -3875,7 +3904,7 @@ window.LanApp = window.LanApp || {};
         7000
       );
       renderSosBanner();
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("help.updated", (data) => {
       const sidePanel = document.getElementById("side-panel");
@@ -3887,32 +3916,32 @@ window.LanApp = window.LanApp || {};
       ) {
         openHelpBoardPanel();
       }
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
       if (data?.title && data?.status) {
         ns.notify.toast(`Help request "${data.title}" → ${data.status}`, "info", 3500);
       }
     });
     ns.ws.on("report.analyzed", () => {
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("report.reviewed", (rep) => {
       ns.notify.toast(`Report reviewed by ${rep.reviewed_by_name || "your clinician"}`, "success", 5000);
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("clinical.updated", () => {
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("rx.updated", () => {
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("queue.updated", () => {
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("billing.updated", () => {
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
     ns.ws.on("calendar.updated", () => {
-      if (activeSpace !== "chat") refreshHud();
+      if (activeSpace !== "chat") refreshHud({ background: true });
     });
   }
 

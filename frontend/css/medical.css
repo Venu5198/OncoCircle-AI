@@ -318,11 +318,11 @@
 @keyframes bentoCardEnter {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.982);
+    transform: translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -547,18 +547,8 @@
   max-width: 100%;
 }
 
-.hud-bento-grid > .hud-card {
-  animation: bentoCardEnter 260ms var(--spring-ios) both;
-}
-
-.hud-bento-grid > .hud-card:nth-child(1) { animation-delay: 0ms; }
-.hud-bento-grid > .hud-card:nth-child(2) { animation-delay: 25ms; }
-.hud-bento-grid > .hud-card:nth-child(3) { animation-delay: 50ms; }
-.hud-bento-grid > .hud-card:nth-child(4) { animation-delay: 75ms; }
-.hud-bento-grid > .hud-card:nth-child(5) { animation-delay: 95ms; }
-.hud-bento-grid > .hud-card:nth-child(6) { animation-delay: 115ms; }
-.hud-bento-grid > .hud-card:nth-child(7) { animation-delay: 130ms; }
-.hud-bento-grid > .hud-card:nth-child(8) { animation-delay: 145ms; }
+/* Stagger entrance is explicitly driven by ns.craft.staggerEntrance() on tab/portal switches
+   so live WebSocket background updates never flicker or re-animate visible cards. */
 
 .hud-card:hover {
   transform: translateY(-1.5px);
@@ -3124,6 +3114,7 @@ body.easy-read-mode .auth-subtitle {
 @media (prefers-reduced-motion: reduce) {
   .medical-hud-view,
   .hud-bento-grid > .hud-card,
+  .craft-stagger-in,
   .hud-topbar::after,
   .sos-live-banner,
   .chat-status-banner,
@@ -3494,6 +3485,7 @@ body.neuropathy-mode input[type="checkbox"].craft-switch:not(:checked)::before {
 @media (prefers-reduced-motion: reduce) {
   .craft-origin-pop,
   .craft-handoff-reveal,
+  .craft-stagger-in,
   .craft-care-heart,
   .craft-prog-check,
   .craft-prog-bar,
@@ -3503,6 +3495,9 @@ body.neuropathy-mode input[type="checkbox"].craft-switch:not(:checked)::before {
   input[type="checkbox"].craft-switch:checked::before,
   input[type="checkbox"].craft-switch:not(:checked)::before {
     animation: none !important;
+    animation-delay: 0ms !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 
@@ -4153,15 +4148,31 @@ details.clin-accordion[open] > .clin-acc-body {
   animation: craftSheetSpring 360ms var(--ease-expo) both;
 }
 
+@keyframes craftStaggerEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.craft-stagger-in {
+  animation: craftStaggerEnter 240ms cubic-bezier(0.215, 0.61, 0.355, 1) both;
+  animation-delay: min(calc(var(--stagger-i, 0) * 35ms), 240ms);
+}
+
 .craft-reveal-pending {
   opacity: 0;
-  transform: translate3d(0, 12px, 0);
+  transform: translate3d(0, 8px, 0);
 }
 
 .craft-reveal-in {
   opacity: 1;
   transform: translate3d(0, 0, 0);
-  transition: opacity 300ms var(--ease-cubic-daylight, cubic-bezier(0.215, 0.61, 0.355, 1)), transform 300ms var(--ease-cubic-daylight, cubic-bezier(0.215, 0.61, 0.355, 1));
+  transition: opacity 260ms cubic-bezier(0.215, 0.61, 0.355, 1), transform 260ms cubic-bezier(0.215, 0.61, 0.355, 1);
 }
 
 /* 60fps Fluid SVG Ring Fill & Tactile Medical Cards (Calm Daylight Hairlines) */
@@ -4198,9 +4209,12 @@ body.neuropathy-mode .craft-ring-arc {
 }
 
 body.neuropathy-mode .hud-card::after,
-body.neuropathy-mode .craft-reveal-pending {
+body.neuropathy-mode .craft-reveal-pending,
+body.neuropathy-mode .craft-stagger-in {
   opacity: 1 !important;
   transform: none !important;
+  animation: none !important;
+  animation-delay: 0ms !important;
 }
 body.neuropathy-mode .craft-tab-underline,
 body.neuropathy-mode .top-nav-wrap,

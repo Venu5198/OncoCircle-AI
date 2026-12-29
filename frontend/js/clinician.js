@@ -91,9 +91,10 @@ window.LanApp = window.LanApp || {};
     imgs.forEach((img) => ns.api.hydrateLazyPhotoImg(img, img.dataset.photoUrl));
   }
 
-  async function loadWorkspace(preferredCircleId = null) {
+  async function loadWorkspace(preferredCircleId = null, opts = {}) {
     const hudEl = document.getElementById("medical-hud-view");
     if (!hudEl) return;
+    const isBgRefresh = Boolean(opts && opts.background);
 
     const me = ns.chat.getCurrentUser();
     if (!me || me.role !== "clinician") {
@@ -154,14 +155,14 @@ window.LanApp = window.LanApp || {};
       return;
     }
 
-    renderDesk(hudEl);
+    renderDesk(hudEl, opts);
     if (!hudEl.dataset.calWsBound && ns.ws?.on) {
       hudEl.dataset.calWsBound = "1";
       ns.ws.on("calendar.updated", () => {
-        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId);
+        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId, { background: true });
       });
       ns.ws.on("queue.updated", () => {
-        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId);
+        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId, { background: true });
       });
     }
   }
@@ -177,7 +178,7 @@ window.LanApp = window.LanApp || {};
     });
   }
 
-  function renderDesk(hudEl) {
+  function renderDesk(hudEl, opts = {}) {
     const prevList = hudEl?.querySelector?.(".clin-roster-list");
     if (prevList) ns.craft?.captureFlip?.("clin-roster", prevList);
     const prevScroll = hudEl ? hudEl.scrollTop : 0;
@@ -886,6 +887,20 @@ window.LanApp = window.LanApp || {};
     ns.craft?.bindAccordionGlide?.(hudEl);
     ns.craft?.observeScrollReveal?.(hudEl, ".hud-card, .photo-tile");
     ns.craft?.playFlip?.("clin-roster", hudEl.querySelector(".clin-roster-list"));
+    const isBg = Boolean(opts && opts.background);
+    const shouldFullStagger = !isBg && (Boolean(ns.craft?.consumeStagger?.("hud")) || hudEl.dataset.clinStaggerInit !== "1");
+    hudEl.dataset.clinStaggerInit = "1";
+    if (!isBg && shouldFullStagger) {
+      ns.craft?.staggerEntrance?.(hudEl, {
+        force: true,
+        selector: ".clin-roster-list > .clin-roster-item, .clin-center-grid > .hud-card, .clin-rail-col > .hud-card, .ops-tl-list > .ops-tl-item",
+      });
+    } else if (!isBg && opts?.patientSwitch) {
+      ns.craft?.staggerEntrance?.(hudEl, {
+        force: true,
+        selector: ".clin-center-grid > .hud-card, .clin-rail-col > .hud-card, .ops-tl-list > .ops-tl-item",
+      });
+    }
     ns.craft?.bindElasticScroll?.(hudEl.querySelector(".clin-roster-list"));
     ns.craft?.animateCounters?.(hudEl);
     ns.craft?.bindMagneticButtons?.(hudEl);
@@ -1043,7 +1058,7 @@ window.LanApp = window.LanApp || {};
     });
 
     hudEl.querySelectorAll(".clin-roster-item, .clin-recent-pick").forEach((btn) => {
-      btn.addEventListener("click", () => loadWorkspace(btn.dataset.cid));
+      btn.addEventListener("click", () => loadWorkspace(btn.dataset.cid, { patientSwitch: true }));
     });
 
     document.getElementById("clin-open-chat-btn")?.addEventListener("click", async () => {

@@ -30,9 +30,10 @@ window.LanApp = window.LanApp || {};
 
   const esc = (s) => (ns.api && ns.api.escapeHtml ? ns.api.escapeHtml(s == null ? "" : String(s)) : String(s ?? ""));
 
-  async function loadWorkspace(preferredCircleId = null) {
+  async function loadWorkspace(preferredCircleId = null, opts = {}) {
     const hudEl = document.getElementById("medical-hud-view");
     if (!hudEl) return;
+    const isBgRefresh = Boolean(opts && opts.background);
     const me = ns.chat.getCurrentUser();
     if (!me || me.role !== "hospital_admin") {
       hudEl.innerHTML = `<div class="hud-container"><div class="error-banner">Hospital Management role required to access Intake Desk.</div></div>`;
@@ -93,14 +94,14 @@ window.LanApp = window.LanApp || {};
       if (labRes.status === "fulfilled") labOrders = labRes.value || [];
     }
 
-    renderAdminDesk(hudEl, { reports, reportsRestricted, auditLogs, adminQueue, liveQueueBoard, pendingRefills, billingOverview, discharges, labOrders });
+    renderAdminDesk(hudEl, { reports, reportsRestricted, auditLogs, adminQueue, liveQueueBoard, pendingRefills, billingOverview, discharges, labOrders }, opts);
     if (!hudEl.dataset.calWsBound && ns.ws?.on) {
       hudEl.dataset.calWsBound = "1";
       ns.ws.on("calendar.updated", () => {
-        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId);
+        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId, { background: true });
       });
       ns.ws.on("queue.updated", () => {
-        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId);
+        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId, { background: true });
       });
     }
   }
@@ -116,7 +117,7 @@ window.LanApp = window.LanApp || {};
     });
   }
 
-  function renderAdminDesk(hudEl, extra) {
+  function renderAdminDesk(hudEl, extra, opts = {}) {
     const prevList = hudEl?.querySelector?.(".clin-roster-list");
     if (prevList) ns.craft?.captureFlip?.("adm-roster", prevList);
     const prevScroll = hudEl ? hudEl.scrollTop : 0;
@@ -777,6 +778,14 @@ window.LanApp = window.LanApp || {};
       { onFilesSelected: handleFilesSelected }
     );
     ns.craft?.playFlip?.("adm-roster", hudEl.querySelector(".clin-roster-list"));
+    const isBg = Boolean(opts && opts.background);
+    if (!isBg && (ns.craft?.consumeStagger?.("hud") || hudEl.dataset.admStaggerInit !== "1")) {
+      hudEl.dataset.admStaggerInit = "1";
+      ns.craft?.staggerEntrance?.(hudEl, {
+        force: true,
+        selector: ".admin-kpi-grid > .hud-card, .clin-roster-list > .clin-roster-item, .admin-two-col > .hud-card, .hud-bento-grid > .hud-card, .ops-tl-list > .ops-tl-item",
+      });
+    }
     ns.craft?.animateCounters?.(hudEl);
     ns.craft?.bindMagneticButtons?.(hudEl);
     ns.craft?.initCharLimits?.(hudEl);

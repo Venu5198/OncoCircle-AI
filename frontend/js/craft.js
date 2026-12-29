@@ -961,6 +961,64 @@
     el.classList.add("craft-badge-pop");
   }
 
+  // 10e-2. Calibrated Tab/Portal Stagger Choreography (35ms step, capped at 240ms, zero WS flicker)
+  const pendingStaggerKeys = new Set();
+
+  function requestStagger(key = "hud") {
+    pendingStaggerKeys.add(String(key));
+  }
+
+  function consumeStagger(key = "hud") {
+    const k = String(key);
+    if (!pendingStaggerKeys.has(k)) return false;
+    pendingStaggerKeys.delete(k);
+    return true;
+  }
+
+  function clearStagger(key = "hud") {
+    pendingStaggerKeys.delete(String(key));
+  }
+
+  function staggerEntrance(rootEl, options = {}) {
+    if (!rootEl) return 0;
+    const key = options.key || null;
+    if (key && !options.force && !consumeStagger(key)) {
+      return 0;
+    }
+    if (isReducedMotion()) {
+      rootEl.querySelectorAll(".craft-stagger-in").forEach((el) => {
+        el.classList.remove("craft-stagger-in");
+        el.style.removeProperty("--stagger-i");
+      });
+      return 0;
+    }
+    const selector =
+      options.selector ||
+      ".hud-bento-grid > .hud-card, .clin-roster-list > .clin-roster-item, .clin-center-grid > .hud-card, .clin-rail-col > .hud-card, .ops-tl-list > .ops-tl-item";
+    const maxItems = Number(options.maxItems || 12);
+    const seen = new Set();
+    const nodes = [];
+    rootEl.querySelectorAll(selector).forEach((el) => {
+      if (seen.has(el)) return;
+      seen.add(el);
+      nodes.push(el);
+    });
+    nodes.forEach((el, idx) => {
+      const cappedIdx = Math.min(idx, maxItems);
+      el.style.setProperty("--stagger-i", String(cappedIdx));
+      el.classList.remove("craft-stagger-in");
+      void el.offsetWidth;
+      el.classList.add("craft-stagger-in");
+      if (el._craftStaggerTimer) clearTimeout(el._craftStaggerTimer);
+      el._craftStaggerTimer = setTimeout(() => {
+        el.classList.remove("craft-stagger-in");
+        el.style.removeProperty("--stagger-i");
+        el._craftStaggerTimer = null;
+      }, 540);
+    });
+    return nodes.length;
+  }
+
   // 10e. Scroll Reveal Stagger (IntersectionObserver reveals cards below fold in clean cadence)
   let revealObserver = null;
   function observeScrollReveal(rootEl, selector = ".hud-card, .report-card, .photo-tile") {
@@ -1419,6 +1477,10 @@
     bindAccordionGlide,
     popBadge,
     observeScrollReveal,
+    requestStagger,
+    consumeStagger,
+    clearStagger,
+    staggerEntrance,
     animateUnderlineSweep,
     debounce,
     morphIcon,
