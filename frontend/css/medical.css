@@ -384,13 +384,12 @@
 }
 
 .hud-container {
-  max-width: 1500px;
+  max-width: var(--container-max, 1360px);
   width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  container-type: inline-size;
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
 }
 
 .hud-topbar,
@@ -433,14 +432,33 @@
   letter-spacing: -0.025em;
 }
 
+.grid-12,
 .hud-bento-grid {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
   grid-auto-flow: dense;
-  gap: 14px;
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   align-items: start;
 }
 
+.grid-12 > *,
+.hud-bento-grid > *,
+.clin-shell > *,
+.clin-center-grid > *,
+.clin-rail-col > *,
+.admin-desk > *,
+.admin-kpi-grid > *,
+.admin-two-col > *,
+.admin-patch-grid > * {
+  min-width: 0;
+}
+
+.col-span-3,
+.bento-span-3 {
+  grid-column: span 3;
+}
+
+.col-span-4,
 .bento-span-4 {
   grid-column: span 4;
 }
@@ -449,10 +467,26 @@
   grid-column: span 5;
 }
 
+.col-span-6,
+.bento-span-6 {
+  grid-column: span 6;
+}
+
 .bento-span-7 {
   grid-column: span 7;
 }
 
+.col-span-8,
+.bento-span-8 {
+  grid-column: span 8;
+}
+
+.col-span-9,
+.bento-span-9 {
+  grid-column: span 9;
+}
+
+.col-span-12,
 .bento-span-12 {
   grid-column: span 12;
 }
@@ -1191,69 +1225,55 @@ body.easy-read-mode .hud-card:hover {
   flex: 1 1 auto;
 }
 
-.bento-span-6 {
-  grid-column: span 6;
-}
-
-/* Low-Fatigue / Neuropathy Accessibility Mode */
-body.neuropathy-mode {
-  font-size: 16.5px;
-}
-
-body.neuropathy-mode .btn,
-body.neuropathy-mode .mode-btn,
-body.neuropathy-mode .quick-pill,
-body.neuropathy-mode .flag-chip {
-  min-height: 48px;
-  padding: 10px 16px;
-  font-size: 0.94rem;
-}
-
-body.neuropathy-mode .slider-row input[type="range"] {
-  height: 34px;
-}
-
-body.neuropathy-mode .chat-quick-bar {
-  flex-wrap: wrap;
-  overflow-x: visible;
-}
-
-@container (max-width: 1020px) {
-  .bento-span-4,
+/* Standardized 12 -> 6 (Tablet) -> 1 (Mobile) Collapse */
+@media (max-width: 1199px) {
+  .grid-12,
+  .hud-bento-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .col-span-3,
+  .bento-span-3,
+  .col-span-4,
+  .bento-span-4 {
+    grid-column: span 3;
+  }
   .bento-span-5,
+  .col-span-6,
   .bento-span-6,
-  .bento-span-7 {
+  .bento-span-7,
+  .col-span-8,
+  .bento-span-8,
+  .col-span-9,
+  .bento-span-9,
+  .col-span-12,
+  .bento-span-12 {
     grid-column: span 6;
   }
 }
 
-@container (max-width: 660px) {
+@media (max-width: 767px) {
+  .grid-12,
+  .hud-bento-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .col-span-3,
+  .bento-span-3,
+  .col-span-4,
   .bento-span-4,
   .bento-span-5,
+  .col-span-6,
   .bento-span-6,
-  .bento-span-7 {
-    grid-column: span 12;
+  .bento-span-7,
+  .col-span-8,
+  .bento-span-8,
+  .col-span-9,
+  .bento-span-9,
+  .col-span-12,
+  .bento-span-12 {
+    grid-column: 1 / -1;
   }
   .onboard-list {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 1120px) {
-  .bento-span-4,
-  .bento-span-5,
-  .bento-span-6,
-  .bento-span-7 {
-    grid-column: span 6;
-  }
-}
-
-@media (max-width: 768px) {
-  .bento-span-4,
-  .bento-span-5,
-  .bento-span-6,
-  .bento-span-7 {
-    grid-column: span 12;
   }
   .medical-hud-view {
     padding: 12px 12px 28px;
@@ -2100,27 +2120,41 @@ body.easy-read-mode .auth-subtitle {
   }
 }
 
-/* Balanced 12-Col Clinician Workstation + Sticky Roster */
+/* Balanced 12-Col Clinician Workstation: 3 cols Roster | 6 cols 3D & Labs | 3 cols Clearance & Quick Orders */
 .clin-shell {
   width: 100%;
-  max-width: 1500px;
+  max-width: var(--container-max, 1360px);
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 270px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   align-items: start;
 }
 
 .clin-col {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   min-width: 0;
 }
 
 .clin-roster-col {
+  grid-column: span 3;
   position: sticky;
   top: 0;
+}
+
+.clin-center-col {
+  grid-column: span 6;
+  min-width: 0;
+}
+
+.clin-rail-col {
+  grid-column: span 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
+  min-width: 0;
 }
 
 .clin-roster-col > .hud-card {
@@ -2135,13 +2169,23 @@ body.easy-read-mode .auth-subtitle {
   overflow-y: auto;
 }
 
-.clin-main-grid {
+.clin-main-grid,
+.clin-center-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-flow: dense;
-  gap: 12px;
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   align-items: stretch;
   min-width: 0;
+}
+
+/* Compact controls inside 3-col Clinician Right Action Rail */
+.clin-rail-col .clin-soap-grid {
+  grid-template-columns: 1fr;
+}
+
+.clin-rail-col .clin-order-top-grid {
+  grid-template-columns: 1fr 1fr;
 }
 
 .clin-col-stack {
@@ -2218,9 +2262,13 @@ body.easy-read-mode .auth-subtitle {
 }
 
 .clin-span-12 { grid-column: span 12; }
+.clin-span-9 { grid-column: span 9; }
+.clin-span-8 { grid-column: span 8; }
 .clin-span-7 { grid-column: span 7; }
 .clin-span-6 { grid-column: span 6; }
 .clin-span-5 { grid-column: span 5; }
+.clin-span-4 { grid-column: span 4; }
+.clin-span-3 { grid-column: span 3; }
 
 .clin-shell .hud-card {
   padding: 14px 16px;
@@ -2789,7 +2837,7 @@ body.easy-read-mode .auth-subtitle {
 
 @media (max-width: 1199px) {
   .clin-shell {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .clin-drawer-only {
     display: inline-flex;
@@ -2812,9 +2860,29 @@ body.easy-read-mode .auth-subtitle {
   .clin-roster-col.drawer-open {
     transform: translateX(0);
   }
-  .clin-span-7,
-  .clin-span-5 {
-    grid-column: span 12;
+  .clin-center-col {
+    grid-column: span 6;
+  }
+  .clin-rail-col {
+    grid-column: span 6;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
+    align-items: start;
+  }
+  .clin-rail-col > * {
+    grid-column: span 3;
+    min-width: 0;
+  }
+  .clin-center-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .clin-center-grid > .clin-span-12,
+  .clin-center-grid > .clin-span-8,
+  .clin-center-grid > .clin-span-7,
+  .clin-center-grid > .clin-span-6,
+  .clin-center-grid > .clin-span-5 {
+    grid-column: span 6;
   }
 }
 
@@ -2836,9 +2904,6 @@ body.easy-read-mode .auth-subtitle {
 }
 
 @media (max-width: 920px) {
-  .clin-span-6 {
-    grid-column: span 12;
-  }
   .clin-spark-grid,
   .clin-soap-grid,
   .clin-calc-fields {
@@ -2846,14 +2911,26 @@ body.easy-read-mode .auth-subtitle {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
+  .clin-shell,
+  .clin-center-grid,
+  .clin-rail-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clin-center-col,
+  .clin-rail-col,
+  .clin-rail-col > *,
+  .clin-center-grid > * {
+    grid-column: 1 / -1;
+  }
   .vitals-grid {
     grid-template-columns: 1fr;
   }
   .clin-dose-grid {
     grid-template-columns: 1fr 1fr;
   }
-  .clin-order-top-grid {
+  .clin-order-top-grid,
+  .clin-rail-col .clin-order-top-grid {
     grid-template-columns: 1fr;
   }
   .sos-live-banner {
@@ -2874,14 +2951,16 @@ body.easy-read-mode .auth-subtitle {
   }
 }
 
-/* Hospital Admin Intake Desk Styles */
+/* Hospital Admin Intake Desk Styles (12-Column Grid) */
 .admin-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   margin-bottom: 14px;
 }
 .admin-kpi-card {
+  grid-column: span 3;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2896,14 +2975,17 @@ body.easy-read-mode .auth-subtitle {
   font-size: 1.24rem;
   font-weight: 800;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 .admin-desk {
   display: grid;
-  grid-template-columns: 310px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   align-items: start;
 }
 .admin-desk .clin-roster {
+  grid-column: span 3;
+  min-width: 0;
   position: sticky;
   top: 0;
   max-height: calc(100dvh - 205px);
@@ -2911,10 +2993,14 @@ body.easy-read-mode .auth-subtitle {
   flex-direction: column;
   gap: 9px;
   background: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--border);
   border-radius: 18px;
   padding: 14px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
+}
+.admin-desk .clin-main {
+  grid-column: span 9;
+  min-width: 0;
 }
 .admin-desk .clin-roster-list {
   display: flex;
@@ -2963,14 +3049,22 @@ body.easy-read-mode .auth-subtitle {
 }
 .admin-patch-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
   gap: 8px;
+}
+.admin-patch-grid > * {
+  grid-column: span 4;
+  min-width: 0;
 }
 .admin-two-col {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   align-items: stretch;
+}
+.admin-two-col > * {
+  grid-column: span 6;
+  min-width: 0;
 }
 .adm-unlink-btn {
   border: none;
@@ -2983,21 +3077,45 @@ body.easy-read-mode .auth-subtitle {
 .adm-unlink-btn:hover {
   color: #dc2626;
 }
-@media (max-width: 1099px) {
+@media (max-width: 1199px) {
   .admin-kpi-grid,
+  .admin-desk,
+  .admin-two-col,
+  .admin-patch-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .admin-kpi-card {
+    grid-column: span 3;
+  }
   .ops-billing-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .admin-desk {
-    grid-template-columns: 1fr;
+  .admin-desk .clin-roster,
+  .admin-desk .clin-main,
+  .admin-two-col > * {
+    grid-column: span 6;
   }
   .admin-desk .clin-roster {
     position: static;
     max-height: 380px;
   }
-  .admin-patch-grid,
-  .admin-two-col {
-    grid-template-columns: 1fr;
+  .admin-patch-grid > * {
+    grid-column: span 3;
+  }
+}
+@media (max-width: 767px) {
+  .admin-kpi-grid,
+  .admin-desk,
+  .admin-two-col,
+  .admin-patch-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-kpi-card,
+  .admin-desk .clin-roster,
+  .admin-desk .clin-main,
+  .admin-two-col > *,
+  .admin-patch-grid > * {
+    grid-column: 1 / -1;
   }
 }
 

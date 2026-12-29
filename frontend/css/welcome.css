@@ -11,6 +11,9 @@
   --ms-ink-tertiary: #64748b;
   --ms-border: rgba(36, 59, 66, 0.12);
   --ms-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --grid-cols: 12;
+  --grid-gutter: clamp(16px, 2vw, 24px);
+  --container-max: 1360px;
 }
 
 *,
@@ -38,9 +41,9 @@
 
 .ms-container {
   width: 100%;
-  max-width: 1200px;
+  max-width: var(--container-max, 1360px);
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 var(--grid-gutter, clamp(16px, 2vw, 24px));
 }
 
 .ms-serif-italic {
@@ -269,9 +272,14 @@
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 40px;
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   align-items: center;
+}
+
+.ms-hero-copy {
+  grid-column: span 7;
+  min-width: 0;
 }
 
 .ms-h1 {
@@ -333,6 +341,8 @@
 
 /* Right Stage Card (Hero Consultation Photo Frame) */
 .ms-hero-stage-col {
+  grid-column: span 5;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -501,9 +511,14 @@
 /* Section 2: About Bento */
 .ms-about-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 36px;
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   align-items: center;
+}
+
+.ms-about-copy {
+  grid-column: span 6;
+  min-width: 0;
 }
 
 .ms-about-footer {
@@ -562,8 +577,10 @@
 .ms-av.plus { background: var(--ms-glacier); color: var(--ms-slate); }
 
 .ms-bento-stats {
+  grid-column: span 6;
+  min-width: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -606,11 +623,13 @@
 /* Section 3: Glacier Capabilities Grid */
 .ms-cap-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
 }
 
 .ms-cap-card {
+  grid-column: span 3;
+  min-width: 0;
   border-radius: 18px;
   padding: 20px;
   background: linear-gradient(180deg, #ffffff 22%, #dbecef 100%);
@@ -693,12 +712,14 @@
 /* Role & Workflow Photography Showcase */
 .ms-workflow-showcase {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   margin-top: 24px;
 }
 
 .ms-workflow-card {
+  grid-column: span 4;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   border-radius: 20px;
@@ -775,9 +796,14 @@
 
 .ms-dark-grid {
   display: grid;
-  grid-template-columns: 0.9fr 1.4fr;
-  gap: 32px;
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   align-items: center;
+}
+
+.ms-dark-intro {
+  grid-column: span 4;
+  min-width: 0;
 }
 
 .ms-dark-intro p {
@@ -787,6 +813,8 @@
 }
 
 .ms-portal-cards {
+  grid-column: span 8;
+  min-width: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
   gap: 12px;
@@ -836,9 +864,14 @@
 /* Section 5: FAQ Zero-Jump Grid Accordion */
 .ms-faq-grid {
   display: grid;
-  grid-template-columns: 0.85fr 1.15fr;
-  gap: 36px;
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+  gap: var(--grid-gutter, clamp(16px, 2vw, 24px));
   align-items: start;
+}
+
+.ms-faq-grid > div:first-child {
+  grid-column: span 5;
+  min-width: 0;
 }
 
 .ms-faq-editorial-frame {
@@ -858,6 +891,8 @@
 }
 
 .ms-faq-list {
+  grid-column: span 7;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1150,32 +1185,69 @@
 
 .w-loader { display: none; }
 
-/* Responsive Tablet & Mobile */
-@media (max-width: 1024px) {
+/* Responsive Breakpoint Collapse: 12 cols (>=1200px) -> 6 cols (768px-1199px) -> 1 col (<768px) */
+@media (max-width: 1199px) {
   .ms-hero-grid,
   .ms-about-grid,
+  .ms-cap-grid,
+  .ms-workflow-showcase,
   .ms-dark-grid,
   .ms-faq-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-  .ms-cap-grid,
-  .ms-workflow-showcase {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .ms-hero-copy,
+  .ms-hero-stage-col,
+  .ms-about-copy,
+  .ms-bento-stats,
+  .ms-dark-intro,
+  .ms-portal-cards,
+  .ms-faq-grid > div:first-child,
+  .ms-faq-list {
+    grid-column: span 6;
+  }
+  .ms-cap-card {
+    grid-column: span 3;
+  }
+  .ms-workflow-card {
+    grid-column: span 3;
+  }
+  .ms-workflow-card:last-child {
+    grid-column: span 6;
   }
   .ms-footer-bottom {
     grid-template-columns: 1fr 1fr;
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   .ms-container { padding: 0 16px; }
   .ms-nav-links { display: none; }
   .w-burger { display: inline-flex; }
   .ms-hero { padding: 30px 0 42px; }
-  .ms-hero-highlights { grid-template-columns: 1fr; gap: 12px; }
+  .ms-hero-highlights,
+  .ms-bento-stats { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ms-hero-grid,
+  .ms-about-grid,
   .ms-cap-grid,
-  .ms-workflow-showcase { grid-template-columns: 1fr; }
-  .ms-footer-bottom { grid-template-columns: 1fr; }
+  .ms-workflow-showcase,
+  .ms-dark-grid,
+  .ms-faq-grid,
+  .ms-footer-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ms-hero-copy,
+  .ms-hero-stage-col,
+  .ms-about-copy,
+  .ms-bento-stats,
+  .ms-cap-card,
+  .ms-workflow-card,
+  .ms-workflow-card:last-child,
+  .ms-dark-intro,
+  .ms-portal-cards,
+  .ms-faq-grid > div:first-child,
+  .ms-faq-list {
+    grid-column: 1 / -1;
+  }
   .ms-section,
   .ms-dark-band { padding: 48px 0; }
 }

@@ -19,6 +19,11 @@
   --triage-amber-soft: rgba(217, 119, 6, 0.11);
   --triage-green: #059669;
   --triage-green-soft: rgba(5, 150, 105, 0.11);
+
+  /* Standardized 12-Column Responsive Grid System */
+  --grid-cols: 12;
+  --grid-gutter: clamp(16px, 2vw, 24px);
+  --container-max: 1360px;
 }
 
 :root,
