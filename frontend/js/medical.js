@@ -1018,10 +1018,10 @@ window.LanApp = window.LanApp || {};
           <div class="care-focus-sub">${esc(primary.subtitle)}</div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button type="button" id="${esc(primary.actionId)}" ${primary.dataAttr || ""} class="btn btn-primary" style="min-height:44px;padding:8px 16px;font-size:0.84rem;white-space:nowrap;">${esc(primary.actionLabel)}</button>
+          <button type="button" id="${esc(primary.actionId)}" ${primary.dataAttr || ""} class="btn btn-primary" style="min-height:48px;padding:10px 20px;font-size:0.9rem;font-weight:700;white-space:nowrap;">${esc(primary.actionLabel)}</button>
           ${
             items[1]
-              ? `<button type="button" id="${esc(items[1].actionId)}" ${items[1].dataAttr || ""} class="btn btn-secondary" style="min-height:44px;padding:8px 14px;font-size:0.78rem;white-space:nowrap;">Next: ${esc(items[1].actionLabel)}</button>`
+              ? `<button type="button" id="${esc(items[1].actionId)}" ${items[1].dataAttr || ""} class="btn btn-secondary" style="min-height:44px;padding:8px 14px;font-size:0.82rem;white-space:nowrap;">Next: ${esc(items[1].actionLabel)}</button>`
               : ""
           }
         </div>
@@ -1090,7 +1090,7 @@ window.LanApp = window.LanApp || {};
               <span class="triage-badge med-status-badge ${m.taken_today ? "green" : "amber"}">${m.taken_today ? `${SPRING_CHECK_SVG} Taken` : "Pending"}</span>
             </div>
             ${badges.length ? `<div class="med-time-badges">${badges.map((b) => `<span class="med-time-chip">${esc(b)}</span>`).join("")}</div>` : ""}
-            <div style="font-size:0.76rem;color:var(--text-muted);">Times: ${esc((m.schedule_times || []).join(", "))}${m.instructions ? ` · ${highlightClinicalPhrases(m.instructions)}` : ""}</div>
+            <div class="tier3-meta">Times: ${esc((m.schedule_times || []).join(", "))}${m.instructions ? ` · ${highlightClinicalPhrases(m.instructions)}` : ""}</div>
             <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;">
               <button type="button" class="btn ${m.taken_today ? "btn-secondary is-logged" : "btn-primary"} med-log-btn" data-id="${m.id}" data-status="taken">${m.taken_today ? "Logged ✓" : esc(t("mark_taken"))}</button>
               <button type="button" class="btn btn-secondary med-log-btn" data-id="${m.id}" data-status="skipped">${esc(t("skip_btn"))}</button>
@@ -1304,10 +1304,11 @@ window.LanApp = window.LanApp || {};
             </div>
             ${medsHtml}
             ${tips ? `
-            <div class="med-row ux-acc-box" data-open="true" style="border-color:var(--accent);">
-              <button type="button" class="ux-acc-trigger" aria-expanded="true">
-                <strong style="font-size:0.86rem;color:var(--accent);">${esc(t("comfort_tips_lbl"))} · ${esc(tips.title || "")}</strong>
+            <div class="med-row ux-acc-box" data-open="false" style="border-color:var(--accent);">
+              <button type="button" class="ux-acc-trigger" aria-expanded="false">
+                <strong style="font-size:0.9rem;color:var(--accent);">${esc(t("comfort_tips_lbl"))} · ${esc(tips.title || "")}</strong>
                 <span style="display:inline-flex;align-items:center;gap:8px;">
+                  <span class="tier3-meta">Tap to expand</span>
                   <span class="ux-acc-chevron" aria-hidden="true">▾</span>
                 </span>
               </button>
@@ -1316,7 +1317,7 @@ window.LanApp = window.LanApp || {};
                   <div style="display:flex;justify-content:flex-end;">
                     <button type="button" class="listen-btn" data-speak="${esc(tipsListenText)}">${esc(t("listen_btn"))}</button>
                   </div>
-                  <ul style="margin:2px 0;padding-left:18px;font-size:0.8rem;color:var(--text-secondary);">
+                  <ul style="margin:2px 0;padding-left:18px;font-size:0.875rem;color:var(--text-secondary);">
                     ${(tips.tips || []).map((tp) => `<li>${highlightClinicalPhrases(tp)}</li>`).join("")}
                   </ul>
                   <div class="clinical-disclaimer">${esc(tips.warning || tips.source_note || "")}</div>
@@ -1536,7 +1537,7 @@ window.LanApp = window.LanApp || {};
               return `<span class="role-pill" style="${st}">${isCrit || isWarn ? "⚠️" : "⚡"} ${esc(act)}</span>`;
             }).join("")}</div>` : ""}
             ${r.ai_plain_summary ? `<div class="report-summary-prose" style="font-size:0.82rem;color:var(--text-secondary);line-height:1.52;">${highlightClinicalPhrases(r.ai_plain_summary).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</div>` : ""}
-            ${r.doctor_questions && r.doctor_questions.length ? `<div class="ux-acc-box" data-open="false" style="font-size:0.78rem;"><button type="button" class="ux-acc-trigger" aria-expanded="false" style="color:var(--accent);font-weight:600;"><span>Smart Oncologist Questions (${r.doctor_questions.length})</span><span class="ux-acc-chevron" aria-hidden="true">▾</span></button><div class="ux-acc-panel"><div class="ux-acc-inner"><ul style="margin:4px 0 0;padding-left:18px;">${r.doctor_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div></div></div>` : ""}
+            ${r.doctor_questions && r.doctor_questions.length ? `<div class="ux-acc-box" data-open="false"><button type="button" class="ux-acc-trigger" aria-expanded="false" style="color:var(--accent);font-weight:700;font-size:0.88rem;"><span>Smart Oncologist Questions (${r.doctor_questions.length})</span><span class="ux-acc-chevron" aria-hidden="true">▾</span></button><div class="ux-acc-panel"><div class="ux-acc-inner"><ul style="margin:4px 0 0;padding-left:18px;font-size:0.875rem;color:var(--text-secondary);">${r.doctor_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div></div></div>` : ""}
             <div class="clinical-disclaimer">${esc(r.disclaimer)}</div>
           </div>`;
       })
@@ -1683,9 +1684,9 @@ window.LanApp = window.LanApp || {};
     const snapshotHtml =
       !hudState.restricted?.reports && allReps.length
         ? `
-      <div class="vault-snapshot-bar ux-acc-box" data-open="true">
-        <button type="button" class="ux-acc-trigger vault-stats-row" aria-expanded="true">
-          <div style="font-size:0.84rem;font-weight:700;">10-Second Clinical Snapshot · ${allReps.length} Report(s)</div>
+      <div class="vault-snapshot-bar ux-acc-box" data-open="false">
+        <button type="button" class="ux-acc-trigger vault-stats-row" aria-expanded="false">
+          <div style="font-size:0.9rem;font-weight:700;font-variant-numeric:tabular-nums;">10-Second Clinical Snapshot · ${allReps.length} Report(s)</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <span class="triage-badge ${unreviewedCount ? "amber" : "green"}">${unreviewedCount ? `${unreviewedCount} Pending Doctor Review` : "All Reviewed"}</span>
             <span class="triage-badge ${flaggedCount ? "amber" : "green"}">${flaggedCount} With Flagged Markers</span>
@@ -1831,10 +1832,19 @@ window.LanApp = window.LanApp || {};
             </div>
             ${(vs.flagged_biomarkers || []).length ? `<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:6px;"><strong>Flagged Labs:</strong> ${vs.flagged_biomarkers.map((f) => esc(f)).join(" · ")}</div>` : ""}
             <details style="margin-top:6px;font-size:0.78rem;"><summary style="cursor:pointer;font-weight:700;color:var(--teal-700);">View Printable Visit Brief (Orders, 3D Pins &amp; Labs)</summary><pre style="white-space:pre-wrap;font-family:inherit;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px;margin-top:6px;color:var(--text-primary);">${esc(vs.printable_markdown || "")}</pre></details>
-            <div style="font-size:0.82rem;font-weight:700;margin-top:6px;">Smart Questions for Next Appointment</div>
-            <ul style="margin:0;padding-left:18px;font-size:0.8rem;color:var(--text-secondary);">
-              ${vs.suggested_questions.map((q) => `<li>${esc(q)}</li>`).join("")}
-            </ul>
+            <div class="med-row ux-acc-box" data-open="false" style="margin-top:6px;">
+              <button type="button" class="ux-acc-trigger" aria-expanded="false">
+                <strong style="font-size:0.88rem;color:var(--accent);">Smart Oncologist Questions (${vs.suggested_questions.length})</strong>
+                <span class="ux-acc-chevron" aria-hidden="true">▾</span>
+              </button>
+              <div class="ux-acc-panel">
+                <div class="ux-acc-inner">
+                  <ul style="margin:2px 0 0;padding-left:18px;font-size:0.875rem;color:var(--text-secondary);">
+                    ${vs.suggested_questions.map((q) => `<li>${esc(q)}</li>`).join("")}
+                  </ul>
+                </div>
+              </div>
+            </div>
             <div class="clinical-disclaimer">${esc(vs.disclaimer)}</div>` : `<div class="muted-state">Loading 28-day visit brief...</div>`}
           </article>
 

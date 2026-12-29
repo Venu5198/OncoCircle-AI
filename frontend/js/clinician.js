@@ -370,36 +370,42 @@ window.LanApp = window.LanApp || {};
 
         <!-- Main 12-Column Clinical Workstation Grid -->
         <section class="clin-main-grid" aria-label="Selected patient clinical chart">
-          <div id="clin-today-sched-host" class="clin-span-12"></div>
-          <article class="hud-card clin-span-12" style="padding:12px 16px;">
+          <!-- Weight 1 Primary Focus: Sticky Active Patient Vitals & Allergy Header -->
+          <article class="hud-card clin-span-12 clin-patient-sticky tier-${esc(p.urgency_tier)}" style="padding:12px 16px;" aria-label="Active patient sticky vitals and allergy bar">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-              <div style="display:flex;align-items:center;gap:12px;">
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
                 ${ns.api.avatarHtml(p.patient_name, p.patient_avatar, "md")}
-                <div style="display:flex;flex-direction:column;gap:2px;">
+                <div style="display:flex;flex-direction:column;gap:4px;min-width:0;">
                   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <h2 style="margin:0;font-size:1.15rem;">${esc(p.patient_name)}</h2>
-                  <span class="triage-pill ${esc(p.urgency_tier)}">${p.urgency_tier.toUpperCase()}</span>
-                  ${p.in_nadir_window ? `<span class="badge-pill" style="background:#fef3c7;color:#92400e;">Nadir Days 7–14</span>` : ""}
-                  <span style="font-size:0.8rem;color:var(--text-secondary);">
-                    ${esc(p.cancer_type || "Diagnosis unset")}${p.stage ? ` · ${esc(p.stage)}` : ""}${p.active_regimen ? ` · Regimen: <strong>${esc(p.active_regimen)}</strong> (Day ${p.cycle_day || 1})` : ""}
-                  </span>
-                </div>
-                <div style="font-size:0.76rem;color:#b91c1c;font-weight:600;">
-                  Allergies: ${d.er_allergies.length ? esc(d.er_allergies.join(", ")) : "None recorded"}
-                </div>
+                    <h2 style="margin:0;font-size:1.18rem;color:#0f172a;">${esc(p.patient_name)}</h2>
+                    <span class="triage-pill ${esc(p.urgency_tier)}">${p.urgency_tier.toUpperCase()}</span>
+                    ${p.in_nadir_window ? `<span class="badge-pill" style="background:#fef3c7;color:#92400e;">Nadir Days 7–14</span>` : ""}
+                    <span style="font-size:0.84rem;color:var(--text-secondary);font-variant-numeric:tabular-nums;">
+                      ${esc(p.cancer_type || "Diagnosis unset")}${p.stage ? ` · ${esc(p.stage)}` : ""}${p.active_regimen ? ` · Regimen: <strong>${esc(p.active_regimen)}</strong> (Day ${p.cycle_day || 1})` : ""}
+                    </span>
+                  </div>
+                  <div class="clin-vitals-bar">
+                    <span class="clin-vital-chip">Temp: ${temps.length && temps[temps.length - 1] != null ? `${temps[temps.length - 1]}°C` : "—"}</span>
+                    <span class="clin-vital-chip">SpO2: ${spo2s.length && spo2s[spo2s.length - 1] != null ? `${spo2s[spo2s.length - 1]}%` : "—"}</span>
+                    <span class="clin-vital-chip">Pain: ${pains.length && pains[pains.length - 1] != null ? `${pains[pains.length - 1]}/10` : "—"}</span>
+                    <span class="clin-allergy-chip ${d.er_allergies.length ? "" : "safe"}">
+                      Allergies: ${d.er_allergies.length ? esc(d.er_allergies.join(", ")) : "None recorded"}
+                    </span>
+                  </div>
                 </div>
               </div>
               <div style="display:flex;gap:7px;flex-wrap:wrap;">
-                <button type="button" id="clin-roster-toggle" class="btn btn-secondary clin-drawer-only" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Patients (${roster.length})</button>
-                <button type="button" id="clin-open-drawer-btn" class="btn btn-primary craft-magnetic" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">📋 Chart Drawer</button>
-                <button type="button" id="clin-write-rx-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Write e-Rx</button>
-                <button type="button" id="clin-write-ds-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Discharge</button>
-                <button type="button" id="clin-write-tb-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Tumor Board</button>
-                <button type="button" id="clin-open-chat-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Open Clinical Room</button>
-                <button type="button" id="clin-open-vault-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Vault &amp; ER</button>
+                <button type="button" id="clin-roster-toggle" class="btn btn-secondary clin-drawer-only" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">Patients (${roster.length})</button>
+                <button type="button" id="clin-open-drawer-btn" class="btn btn-primary craft-magnetic" style="min-height:38px;padding:6px 14px;font-size:0.82rem;font-weight:700;">📋 Chart Drawer</button>
+                <button type="button" id="clin-write-rx-btn" class="btn btn-secondary" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">+ Write e-Rx</button>
+                <button type="button" id="clin-write-ds-btn" class="btn btn-secondary" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">+ Discharge</button>
+                <button type="button" id="clin-write-tb-btn" class="btn btn-secondary" style="min-height:36px;padding:4px 10px;font-size:0.78rem;">+ Tumor Board</button>
+                <button type="button" id="clin-open-chat-btn" class="btn btn-secondary" style="min-height:36px;padding:4px 12px;font-size:0.78rem;">Open Clinical Room</button>
+                <button type="button" id="clin-open-vault-btn" class="btn btn-secondary" style="min-height:36px;padding:4px 12px;font-size:0.78rem;">Vault &amp; ER</button>
               </div>
             </div>
           </article>
+          <div id="clin-today-sched-host" class="clin-span-12"></div>
           ${ns.ops?.renderDigitalTwinCardHtml && clinOps.digitalTwin ? `<div class="clin-span-12">${ns.ops.renderDigitalTwinCardHtml(clinOps.digitalTwin, p.care_circle_id, "clinician")}</div>` : ""}
 
           <!-- Row 2 Left: Pre-Chemo Fit-for-Treatment Clearance Board -->

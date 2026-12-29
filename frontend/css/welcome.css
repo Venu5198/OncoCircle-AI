@@ -8,7 +8,8 @@
   --ms-surface: #ffffff;
   --ms-ink: #0d0d0d;
   --ms-ink-muted: #4b5c62;
-  --ms-border: rgba(36, 59, 66, 0.11);
+  --ms-ink-tertiary: #64748b;
+  --ms-border: rgba(36, 59, 66, 0.12);
   --ms-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -166,6 +167,18 @@
   color: #ffffff;
 }
 
+.ms-hero-primary-cta {
+  min-height: 52px;
+  padding: 7px 22px 7px 7px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  box-shadow: 0 12px 28px rgba(36, 59, 66, 0.22);
+}
+
+.ms-hero-primary-cta:hover {
+  box-shadow: 0 16px 34px rgba(36, 59, 66, 0.28);
+}
+
 .ms-pill-slate {
   background: var(--ms-slate);
   color: #ffffff;
@@ -306,15 +319,16 @@
 
 .ms-hl-item strong {
   display: block;
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   color: var(--ms-ink);
   margin-bottom: 4px;
 }
 
 .ms-hl-item span {
   display: block;
-  font-size: 0.8rem;
-  color: var(--ms-ink-muted);
+  font-size: 0.875rem;
+  color: var(--ms-ink-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Right Stage Card (Hero Consultation Photo Frame) */
@@ -560,7 +574,8 @@
   flex-direction: column;
   justify-content: space-between;
   min-height: 138px;
-  border: 1px solid rgba(36, 59, 66, 0.08);
+  border: 1.5px solid var(--ms-border);
+  box-shadow: none;
   transition: border-color 150ms cubic-bezier(0.165, 0.84, 0.44, 1);
 }
 
@@ -569,12 +584,18 @@
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.08;
+  font-variant-numeric: tabular-nums;
 }
 
 .ms-stat-card span {
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   font-weight: 500;
-  opacity: 0.85;
+  color: var(--ms-ink-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-stat-card.slate span {
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .ms-stat-card.light { background: #ffffff; color: var(--ms-ink); }
@@ -593,7 +614,8 @@
   border-radius: 18px;
   padding: 20px;
   background: linear-gradient(180deg, #ffffff 22%, #dbecef 100%);
-  border: 1px solid rgba(36, 59, 66, 0.08);
+  border: 1.5px solid var(--ms-border);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -682,8 +704,8 @@
   border-radius: 20px;
   overflow: hidden;
   background: #ffffff;
-  border: 1.5px solid rgba(36, 59, 66, 0.1);
-  box-shadow: 0 8px 22px rgba(36, 59, 66, 0.05);
+  border: 1.5px solid var(--ms-border);
+  box-shadow: none;
   transition: transform 200ms var(--ms-ease), border-color 160ms ease, box-shadow 200ms var(--ms-ease);
 }
 
@@ -738,9 +760,10 @@
 
 .ms-workflow-body p {
   margin: 0;
-  font-size: 0.82rem;
-  line-height: 1.48;
-  color: var(--ms-ink-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ms-ink-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Section 4: Dark #243B42 Portals Band */
