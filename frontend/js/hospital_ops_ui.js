@@ -335,7 +335,7 @@ window.LanApp = window.LanApp || {};
             <div class="metric-chip"><span class="metric-chip-label">Treatment Estimate</span><span class="metric-chip-val">${esc(fmt(s.total_estimated))}</span></div>
             <div class="metric-chip"><span class="metric-chip-label">Total Billed</span><span class="metric-chip-val">${esc(fmt(s.total_billed))}</span></div>
             <div class="metric-chip"><span class="metric-chip-label">Smart Card / Paid</span><span class="metric-chip-val" style="color:var(--accent);">${esc(fmt(s.total_paid))}</span></div>
-            <div class="metric-chip"><span class="metric-chip-label">Insurance Approved</span><span class="metric-chip-val" style="color:#0284c7;">${esc(fmt(s.insurance_approved))}</span></div>
+            <div class="metric-chip"><span class="metric-chip-label">Insurance Approved</span><span class="metric-chip-val" style="color:var(--accent);">${esc(fmt(s.insurance_approved))}</span></div>
             <div class="metric-chip"><span class="metric-chip-label">Outstanding Due</span><span class="metric-chip-val" style="color:${Number(s.outstanding_due || 0) > 0 ? "#b91c1c" : "var(--accent)"};">${esc(fmt(s.outstanding_due))}</span></div>
           </div>
         </article>

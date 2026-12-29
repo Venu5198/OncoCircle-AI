@@ -80,12 +80,12 @@ window.LanApp = window.LanApp || {};
   }
 
   const AVATAR_GRADIENTS = [
-    "linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)",
-    "linear-gradient(135deg, #ec4899 0%, #f43f5e 100%)",
-    "linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%)",
-    "linear-gradient(135deg, #10b981 0%, #059669 100%)",
-    "linear-gradient(135deg, #f59e0b 0%, #ea580c 100%)",
-    "linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%)",
+    "linear-gradient(135deg, #0d9488 0%, #243b42 100%)",
+    "linear-gradient(135deg, #0f766e 0%, #1b2f35 100%)",
+    "linear-gradient(135deg, #243b42 0%, #3d5e68 100%)",
+    "linear-gradient(135deg, #0f766e 0%, #0d9488 100%)",
+    "linear-gradient(135deg, #2d4c55 0%, #0f766e 100%)",
+    "linear-gradient(135deg, #1b2f35 0%, #0d9488 100%)",
   ];
 
   function avatarColor(name) {

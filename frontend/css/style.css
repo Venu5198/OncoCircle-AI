@@ -89,8 +89,8 @@ button {
   min-height: 100dvh;
   padding: 20px;
   background:
-    radial-gradient(circle at 15% 18%, rgba(13, 148, 136, 0.14), transparent 44%),
-    radial-gradient(circle at 85% 82%, rgba(14, 165, 233, 0.12), transparent 46%),
+    radial-gradient(circle at 15% 18%, rgba(13, 148, 136, 0.12), transparent 46%),
+    radial-gradient(circle at 85% 82%, rgba(36, 59, 66, 0.08), transparent 48%),
     var(--bg-app);
 }
 
@@ -685,7 +685,7 @@ button {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.28);
   animation: craftBadgePop 380ms var(--spring-ios);
 }
 
@@ -704,28 +704,28 @@ button {
 
 .chat-pane[data-wallpaper="aurora"] {
   background-image:
-    radial-gradient(circle at 18% 20%, rgba(99, 102, 241, 0.16), transparent 46%),
-    radial-gradient(circle at 82% 78%, rgba(6, 182, 212, 0.14), transparent 46%);
+    radial-gradient(circle at 18% 20%, rgba(13, 148, 136, 0.12), transparent 46%),
+    radial-gradient(circle at 82% 78%, rgba(197, 222, 230, 0.22), transparent 48%);
   background-size: cover;
 }
 
 .chat-pane[data-wallpaper="sunset"] {
   background-image:
-    radial-gradient(circle at 20% 25%, rgba(244, 63, 94, 0.14), transparent 48%),
-    radial-gradient(circle at 80% 75%, rgba(245, 158, 11, 0.14), transparent 48%);
+    radial-gradient(circle at 20% 25%, rgba(36, 59, 66, 0.08), transparent 48%),
+    radial-gradient(circle at 80% 75%, rgba(13, 148, 136, 0.11), transparent 48%);
   background-size: cover;
 }
 
 .chat-pane[data-wallpaper="mint"] {
   background-image:
-    radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.14), transparent 48%),
-    radial-gradient(circle at 85% 80%, rgba(14, 165, 233, 0.12), transparent 48%);
+    radial-gradient(circle at 20% 20%, rgba(13, 148, 136, 0.12), transparent 48%),
+    radial-gradient(circle at 85% 80%, rgba(197, 222, 230, 0.18), transparent 48%);
   background-size: cover;
 }
 
 .chat-pane[data-wallpaper="midnight"] {
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(139, 92, 246, 0.2), transparent 55%),
+    radial-gradient(circle at 50% 0%, rgba(36, 59, 66, 0.11), transparent 55%),
     radial-gradient(var(--bg-chat-pattern) 1px, transparent 1px);
   background-size: cover, 20px 20px;
 }
@@ -1070,7 +1070,7 @@ button {
   color: var(--text-out-primary);
   border: none;
   border-bottom-right-radius: 5px;
-  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.22);
+  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.18);
 }
 
 .message-row.incoming .message-bubble {
@@ -1520,7 +1520,7 @@ button {
 .composer:focus-within {
   transform: translate3d(0, -1px, 0);
   border-color: var(--accent);
-  box-shadow: 0 12px 30px rgba(99, 102, 241, 0.16);
+  box-shadow: 0 12px 30px rgba(13, 148, 136, 0.14);
 }
 
 .composer-textarea {

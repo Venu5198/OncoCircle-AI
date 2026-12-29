@@ -4,15 +4,15 @@ window.LanApp = window.LanApp || {};
 (function (ns) {
   const TYPE_META = {
     chemo_infusion: { label: "Chemo", color: "#0d9488", bg: "rgba(13,148,136,0.14)" },
-    oncologist_visit: { label: "Doctor", color: "#059669", bg: "rgba(5,150,105,0.14)" },
-    lab_draw: { label: "Lab / CBC", color: "#0284c7", bg: "rgba(2,132,199,0.14)" },
-    lab_order: { label: "Lab Order", color: "#0369a1", bg: "rgba(3,105,161,0.12)" },
-    pre_chemo_lab_48h: { label: "48h Lab Due", color: "#0284c7", bg: "rgba(14,165,233,0.16)" },
-    imaging_scan: { label: "Scan", color: "#7c3aed", bg: "rgba(124,58,237,0.13)" },
-    radiation: { label: "Radiation", color: "#d97706", bg: "rgba(217,119,6,0.14)" },
-    tumor_board: { label: "Tumor Board", color: "#6d28d9", bg: "rgba(109,40,217,0.14)" },
-    surveillance: { label: "Follow-Up", color: "#6d28d9", bg: "rgba(109,40,217,0.12)" },
-    help_request: { label: "Support", color: "#0f766e", bg: "rgba(20,184,166,0.15)" },
+    oncologist_visit: { label: "Doctor", color: "#0f766e", bg: "rgba(13,148,136,0.11)" },
+    lab_draw: { label: "Lab / CBC", color: "#243b42", bg: "rgba(36,59,66,0.11)" },
+    lab_order: { label: "Lab Order", color: "#243b42", bg: "rgba(36,59,66,0.10)" },
+    pre_chemo_lab_48h: { label: "48h Lab Due", color: "#0f766e", bg: "rgba(13,148,136,0.14)" },
+    imaging_scan: { label: "Scan", color: "#243b42", bg: "rgba(36,59,66,0.10)" },
+    radiation: { label: "Radiation", color: "#243b42", bg: "rgba(36,59,66,0.11)" },
+    tumor_board: { label: "Tumor Board", color: "#243b42", bg: "rgba(36,59,66,0.12)" },
+    surveillance: { label: "Follow-Up", color: "#243b42", bg: "rgba(36,59,66,0.10)" },
+    help_request: { label: "Support", color: "#0f766e", bg: "rgba(13,148,136,0.12)" },
     other: { label: "Visit", color: "#475569", bg: "rgba(71,85,105,0.12)" },
   };
 
@@ -661,10 +661,10 @@ window.LanApp = window.LanApp || {};
               }
               if (it.kind === "pre_chemo_lab_48h") {
                 return `
-                  <div class="med-row" style="border-color:rgba(2,132,199,0.35);">
+                  <div class="med-row" style="border-color:rgba(13,148,136,0.32);">
                     <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
-                      <strong style="color:#0369a1;">${esc(it.title)}</strong>
-                      <span class="role-pill" style="background:rgba(2,132,199,0.14);color:#0369a1;">48h Lab Check</span>
+                      <strong style="color:#0f766e;">${esc(it.title)}</strong>
+                      <span class="role-pill" style="background:rgba(13,148,136,0.12);color:#0f766e;">48h Lab Check</span>
                     </div>
                     <div style="font-size:0.75rem;color:var(--text-secondary);">Complete CBC + Creatinine/LFT 48 hours before infusion for smooth Pre-Chemo Clearance.</div>
                   </div>
@@ -683,10 +683,10 @@ window.LanApp = window.LanApp || {};
               }
               if (it.kind === "tumor_board") {
                 return `
-                  <div class="med-row" style="border-color:rgba(109,40,217,0.32);">
+                  <div class="med-row" style="border-color:rgba(36,59,66,0.28);">
                     <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
-                      <strong style="color:#5b21b6;">${esc(it.title)}</strong>
-                      <span class="role-pill" style="background:rgba(109,40,217,0.12);color:#5b21b6;">Tumor Board</span>
+                      <strong style="color:#243b42;">${esc(it.title)}</strong>
+                      <span class="role-pill" style="background:#eaf4f7;color:#243b42;">Tumor Board</span>
                     </div>
                     <div style="font-size:0.76rem;color:var(--text-secondary);">${esc(it.consensus_plan || "")}</div>
                   </div>
@@ -712,7 +712,7 @@ window.LanApp = window.LanApp || {};
                       <strong>${esc(it.title)}</strong>
                       ${it.queue_token ? `<span class="ops-token-badge sm">#${esc(it.queue_token)}</span>` : ""}
                     </div>
-                    <span class="triage-badge ${it.status === "completed" ? "green" : it.status === "requested" || it.status === "rescheduled" ? "amber" : "green"}">${esc(it.status)}</span>
+                    ${it.status === "completed" ? `<span class="triage-badge green">${esc(it.status)}</span>` : it.status === "requested" || it.status === "rescheduled" ? `<span class="triage-badge amber">${esc(it.status)}</span>` : `<span class="badge-pill">${esc(it.status)}</span>`}
                   </div>
                   <div style="font-size:0.77rem;color:var(--text-secondary);">
                     <strong>${esc(timeStr)}</strong>${it.consultation_mode === "telehealth" ? " · Video Telehealth" : ""}${it.location ? ` · ${esc(it.location)}` : ""}${it.doctor_name ? ` · ${esc(it.doctor_name)}` : ""}
@@ -764,11 +764,10 @@ window.LanApp = window.LanApp || {};
           isFamily
             ? `<div class="cal-legend"><span><i style="background:#0f766e;"></i>Family Rides, Meals &amp; Errands (Clinical Records Strictly Hidden)</span></div>`
             : `<div class="cal-legend">
-                <span><i style="background:#0d9488;"></i>Chemo</span>
+                <span><i style="background:#0d9488;"></i>Chemo / Doctor</span>
                 <span><i style="background:#d97706;"></i>Nadir Days 7–14</span>
-                <span><i style="background:#0284c7;"></i>48h Pre-Chemo Lab</span>
-                <span><i style="background:#059669;"></i>Doctor Visit</span>
-                <span><i style="background:#7c3aed;"></i>Tumor Board / Scan</span>
+                <span><i style="background:#0f766e;"></i>48h Pre-Chemo Lab</span>
+                <span><i style="background:#243b42;"></i>Tumor Board / Scan</span>
               </div>`
         }
         <div class="cal-shell">
@@ -792,7 +791,7 @@ window.LanApp = window.LanApp || {};
             }
             ${
               selMeta.recLab
-                ? `<div class="nadir-banner" style="margin:0;background:rgba(2,132,199,0.08);border-color:rgba(2,132,199,0.3);color:#0369a1;"><strong>48h Pre-Chemo CBC/RFT Window:</strong> Complete bloodwork before ${esc(selMeta.recLab.regimen_name)}.</div>`
+                ? `<div class="nadir-banner" style="margin:0;background:rgba(13,148,136,0.08);border-color:rgba(13,148,136,0.3);color:#0f766e;"><strong>48h Pre-Chemo CBC/RFT Window:</strong> Complete bloodwork before ${esc(selMeta.recLab.regimen_name)}.</div>`
                 : ""
             }
             ${
@@ -993,7 +992,7 @@ window.LanApp = window.LanApp || {};
                         <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
                           <strong>${esc(dStr)} · ${esc(t)}</strong>
                           <span>${esc(r.patient_name)}</span>
-                          ${r.kind === "tumor_board" ? `<span class="badge-pill" style="background:#ede9fe;color:#5b21b6;">Board</span>` : clrBadge(r.clearance_status)}
+                          ${r.kind === "tumor_board" ? `<span class="badge-pill" style="background:#eaf4f7;color:#243b42;">Board</span>` : clrBadge(r.clearance_status)}
                           ${r.in_nadir_window ? `<span class="badge-pill" style="background:#fef3c7;color:#92400e;">Nadir</span>` : ""}
                         </div>
                         <span style="font-size:0.72rem;color:var(--text-muted);">${esc(r.title)}${r.queue_token ? ` · #${esc(r.queue_token)}` : ""}</span>

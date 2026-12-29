@@ -154,10 +154,10 @@
         <circle cx="160" cy="130" r="74" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.8" stroke-dasharray="6 4" />
         <circle cx="160" cy="130" r="22" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
         <circle cx="160" cy="56" r="14" fill="#0d9488" />
-        <circle cx="230" cy="108" r="13" fill="#0284c7" />
-        <circle cx="204" cy="190" r="13" fill="#059669" />
-        <circle cx="116" cy="190" r="13" fill="#d97706" />
-        <circle cx="90" cy="108" r="13" fill="#e11d48" />
+        <circle cx="230" cy="108" r="13" fill="#0f766e" />
+        <circle cx="204" cy="190" r="13" fill="#243b42" />
+        <circle cx="116" cy="190" r="13" fill="#3d5e68" />
+        <circle cx="90" cy="108" r="13" fill="#628c99" />
       </svg>`,
     },
     protect: {

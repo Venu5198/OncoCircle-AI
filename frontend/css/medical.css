@@ -2414,9 +2414,9 @@ body.easy-read-mode .auth-subtitle {
   border-radius: 999px;
   font-size: 0.7rem;
   font-weight: 700;
-  background: #ede9fe;
-  color: #5b21b6;
-  border: 1px solid #ddd6fe;
+  background: #eaf4f7;
+  color: #243b42;
+  border: 1px solid #c5dee6;
 }
 
 /* Wave 2 & 3 Specialty Clinical Styles */
@@ -2530,8 +2530,8 @@ body.easy-read-mode .auth-subtitle {
 }
 
 .bodymap-zone.bm2d-body-zone.selected {
-  fill: rgba(2, 132, 199, 0.26);
-  stroke: #0284c7;
+  fill: rgba(13, 148, 136, 0.22);
+  stroke: #0f766e;
   stroke-width: 2;
   stroke-dasharray: none;
 }
@@ -3947,16 +3947,16 @@ body.neuropathy-mode .craft-elastic-target {
 }
 
 .ops-tl-discharge { background: #dc2626; }
-.ops-tl-prescription { background: #0284c7; }
+.ops-tl-prescription { background: #0f766e; }
 .ops-tl-cycle { background: #d97706; }
-.ops-tl-tumor_board { background: #7c3aed; }
+.ops-tl-tumor_board { background: #243b42; }
 .ops-table-wrap { overflow-x: auto; width: 100%; }
 
 .twin-card {
   padding: 15px 18px;
   border-radius: 18px;
   border: 1px solid rgba(13, 148, 136, 0.24);
-  background: linear-gradient(135deg, rgba(13, 148, 136, 0.065), rgba(14, 165, 233, 0.045));
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.065), rgba(197, 222, 230, 0.14));
   backdrop-filter: blur(12px) saturate(140%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 6px 18px rgba(13, 148, 136, 0.06);
 }
@@ -4493,7 +4493,7 @@ body.neuropathy-mode .craft-flash-change {
 }
 
 .cal-badge-dot.lab {
-  background: #0284c7;
+  background: #243b42;
   color: #ffffff;
 }
 
@@ -4964,7 +4964,7 @@ body.neuropathy-mode .cal-cell:active {
   padding: 8px 10px;
   margin-bottom: 8px;
   border-radius: 10px;
-  background: linear-gradient(135deg, rgba(13, 148, 136, 0.08), rgba(14, 165, 233, 0.06));
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.08), rgba(197, 222, 230, 0.16));
   border: 1px solid rgba(13, 148, 136, 0.24);
 }
 

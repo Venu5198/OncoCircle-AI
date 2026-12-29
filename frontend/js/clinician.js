@@ -355,7 +355,7 @@ window.LanApp = window.LanApp || {};
                     <div style="display:flex;gap:5px;flex-wrap:wrap;">
                       ${r.active_regimen ? `<span class="badge-pill">${esc(r.active_regimen)}${r.cycle_day ? ` · D${r.cycle_day}/${r.cycle_length_days || 21}` : ""}</span>` : ""}
                       ${r.in_nadir_window ? `<span class="badge-pill" style="background:#fef3c7;color:#92400e;">Nadir Watch</span>` : ""}
-                      ${r.handoff_alerts_count ? `<span class="badge-pill" style="background:#ede9fe;color:#5b21b6;">${r.handoff_alerts_count} Nurse Handoff</span>` : ""}
+                      ${r.handoff_alerts_count ? `<span class="badge-pill" style="background:#eaf4f7;color:#243b42;border:1px solid #c5dee6;">${r.handoff_alerts_count} Nurse Handoff</span>` : ""}
                       ${r.max_ctcae_grade >= 2 ? `<span class="badge-pill" style="background:#fee2e2;color:#b91c1c;">CTCAE G${r.max_ctcae_grade}</span>` : ""}
                       ${r.open_red_alerts ? `<span class="badge-pill" style="background:#fee2e2;color:#b91c1c;">${r.open_red_alerts} RED</span>` : ""}
                       ${r.pending_reports_count ? `<span class="badge-pill">${r.pending_reports_count} Pending Lab</span>` : ""}
@@ -492,7 +492,7 @@ window.LanApp = window.LanApp || {};
                             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
                               ${
                                 r.cancer_localization && r.cancer_localization.target_organ
-                                  ? `<button type="button" class="btn btn-secondary clin-rep-3d-btn" data-id="${esc(r.id)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;border-color:#fda4af;color:#be123c;background:#fff1f2;">🔬 View Highlighted Organ in 3D</button>`
+                                  ? `<button type="button" class="btn btn-secondary clin-rep-3d-btn" data-id="${esc(r.id)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;border-color:rgba(13,148,136,0.35);color:#0f766e;background:rgba(13,148,136,0.08);">🔬 View Highlighted Organ in 3D</button>`
                                   : ""
                               }
                               ${
@@ -500,7 +500,7 @@ window.LanApp = window.LanApp || {};
                                   ? `<span class="badge-pill" style="background:#fee2e2;color:#b91c1c;">🔒 Held from Patient</span>
                                      <button type="button" class="btn btn-primary clin-release-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Release to Patient</button>`
                                   : r.released_to_patient_at
-                                  ? `<span class="badge-pill" style="background:#e0f2fe;color:#0369a1;">🔓 Released</span>`
+                                  ? `<span class="badge-pill" style="background:#eaf4f7;color:#243b42;">🔓 Released</span>`
                                   : ""
                               }
                               ${
@@ -753,11 +753,11 @@ window.LanApp = window.LanApp || {};
                       <div class="alert-row ${esc(a.severity)}">
                         <div>
                           <div style="font-size:0.82rem;font-weight:700;">
-                            ${a.pinned_for_oncologist ? `<span class="badge-pill" style="background:#ede9fe;color:#5b21b6;">PINNED HANDOFF</span> ` : ""}
+                            ${a.pinned_for_oncologist ? `<span class="badge-pill" style="background:#eaf4f7;color:#243b42;border:1px solid #c5dee6;">PINNED HANDOFF</span> ` : ""}
                             ${esc(a.title)} <span class="badge-pill">${esc(a.status)}</span>
                           </div>
                           <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:2px;">${esc(a.details || "")}</div>
-                          ${a.handoff_note ? `<div style="font-size:0.74rem;color:#5b21b6;margin-top:2px;font-weight:600;">Handoff (${esc(a.handoff_by_name || "Clinician")}): ${esc(a.handoff_note)}</div>` : ""}
+                          ${a.handoff_note ? `<div style="font-size:0.74rem;color:#243b42;margin-top:2px;font-weight:600;">Handoff (${esc(a.handoff_by_name || "Clinician")}): ${esc(a.handoff_note)}</div>` : ""}
                         </div>
                         <div style="display:flex;gap:5px;flex-wrap:wrap;">
                           ${a.status === "open" ? `<button type="button" class="btn btn-secondary clin-ack-alert" data-id="${esc(a.id)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Acknowledge</button>` : ""}
