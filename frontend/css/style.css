@@ -12,8 +12,9 @@ body {
   height: 100svh;
   height: 100dvh;
   width: 100%;
-  font-family: "Onest", "Inter", "Segoe UI Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-sans, "Plus Jakarta Sans", "Inter Tight", "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  line-height: var(--leading-body, 1.6);
   background: var(--bg-app);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;

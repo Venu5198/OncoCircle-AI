@@ -318,6 +318,8 @@
       const isAdmin = me.role === "hospital_admin";
       const isClinician = me.role === "clinician";
       const isFamily = me.role === "family";
+      document.body.dataset.userRole = me.role || "patient";
+      document.body.classList.toggle("patient-surface", !isAdmin && !isClinician);
       const peerBtn = document.getElementById("peer-buddy-btn");
       if (peerBtn) peerBtn.classList.toggle("hidden", me.role !== "patient");
       const adminBtn = document.getElementById("mode-admin-btn");

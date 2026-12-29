@@ -1216,19 +1216,19 @@ window.LanApp = window.LanApp || {};
             <form id="daily-checkin-form" style="display:flex;flex-direction:column;gap:7px;">
               <div class="vitals-grid">
                 <div>
-                  <label for="dc-temp" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("temp_lbl"))}</label>
+                  <label for="dc-temp" class="tier3-meta">${esc(t("temp_lbl"))}</label>
                   <input id="dc-temp" class="input" type="number" step="0.1" min="33" max="43" placeholder="36.8" />
                   <div id="dc-temp-feedback" class="craft-input-feedback hidden"></div>
                 </div>
-                <div><label for="dc-sleep" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("sleep_lbl"))}</label><input id="dc-sleep" class="input" type="number" step="0.5" min="0" max="24" placeholder="7.5" /></div>
-                <div><label for="dc-water" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("fluids_lbl"))}</label><input id="dc-water" class="input" type="number" min="0" max="3000" value="250" /></div>
+                <div><label for="dc-sleep" class="tier3-meta">${esc(t("sleep_lbl"))}</label><input id="dc-sleep" class="input" type="number" step="0.5" min="0" max="24" placeholder="7.5" /></div>
+                <div><label for="dc-water" class="tier3-meta">${esc(t("fluids_lbl"))}</label><input id="dc-water" class="input" type="number" min="0" max="3000" value="250" /></div>
               </div>
               <div class="vitals-subgrid">
-                <div><label for="dc-weight" style="font-size:0.71rem;color:var(--text-muted);">${esc(t("weight_lbl"))}</label><input id="dc-weight" class="input" type="number" step="0.1" min="15" max="300" placeholder="62" /></div>
-                <div><label for="dc-bp-sys" style="font-size:0.71rem;color:var(--text-muted);">${esc(t("bp_sys_lbl"))}</label><input id="dc-bp-sys" class="input" type="number" min="50" max="260" placeholder="118" /></div>
-                <div><label for="dc-bp-dia" style="font-size:0.71rem;color:var(--text-muted);">${esc(t("bp_dia_lbl"))}</label><input id="dc-bp-dia" class="input" type="number" min="30" max="160" placeholder="76" /></div>
-                <div><label for="dc-spo2" style="font-size:0.71rem;color:var(--text-muted);">${esc(t("spo2_lbl"))}</label><input id="dc-spo2" class="input" type="number" min="50" max="100" placeholder="98" /></div>
-                <div><label for="dc-urine" style="font-size:0.71rem;color:var(--text-muted);">${esc(t("urine_lbl"))}</label><input id="dc-urine" class="input" type="number" min="0" max="10000" placeholder="1200" /></div>
+                <div><label for="dc-weight" class="tier3-meta">${esc(t("weight_lbl"))}</label><input id="dc-weight" class="input" type="number" step="0.1" min="15" max="300" placeholder="62" /></div>
+                <div><label for="dc-bp-sys" class="tier3-meta">${esc(t("bp_sys_lbl"))}</label><input id="dc-bp-sys" class="input" type="number" min="50" max="260" placeholder="118" /></div>
+                <div><label for="dc-bp-dia" class="tier3-meta">${esc(t("bp_dia_lbl"))}</label><input id="dc-bp-dia" class="input" type="number" min="30" max="160" placeholder="76" /></div>
+                <div><label for="dc-spo2" class="tier3-meta">${esc(t("spo2_lbl"))}</label><input id="dc-spo2" class="input" type="number" min="50" max="100" placeholder="98" /></div>
+                <div><label for="dc-urine" class="tier3-meta">${esc(t("urine_lbl"))}</label><input id="dc-urine" class="input" type="number" min="0" max="10000" placeholder="1200" /></div>
               </div>
               <label class="slider-row"><span>${esc(t("energy_lbl"))}</span><input id="dc-energy" type="range" min="1" max="10" value="6" /><strong id="dc-energy-v">6</strong></label>
               <label class="slider-row"><span>${esc(t("pain_lbl"))}</span><input id="dc-pain" type="range" min="0" max="10" value="1" /><strong id="dc-pain-v">1</strong></label>
@@ -1242,7 +1242,7 @@ window.LanApp = window.LanApp || {};
                 <button type="button" class="flag-chip distress-chip" data-df="travel">${esc(t("distress_travel"))}</button>
               </div>
               <div class="form-group" style="margin:0;">
-                <label for="dc-nutrition" style="font-size:0.74rem;color:var(--text-muted);">${esc(t("keeping_food_lbl"))}</label>
+                <label for="dc-nutrition" class="tier3-meta">${esc(t("keeping_food_lbl"))}</label>
                 <select id="dc-nutrition" class="input">
                   <option value="full_meal">${esc(t("opt_full_meal"))}</option>
                   <option value="small_snack">${esc(t("opt_small_snack"))}</option>

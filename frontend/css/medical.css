@@ -671,6 +671,7 @@ body.easy-read-mode .hud-card:hover {
   gap: 5px;
   padding: 4px 10px;
   border-radius: 999px;
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -689,17 +690,17 @@ body.easy-read-mode .hud-card:hover {
 
 .triage-badge.red {
   background: rgba(220, 38, 38, 0.075);
-  color: var(--triage-red);
+  color: var(--triage-red-ink, #b91c1c);
 }
 
 .triage-badge.amber {
-  background: rgba(217, 119, 6, 0.085);
-  color: var(--triage-amber);
+  background: rgba(217, 119, 6, 0.11);
+  color: var(--triage-amber-ink, #92400e);
 }
 
 .triage-badge.green {
-  background: rgba(5, 150, 105, 0.085);
-  color: var(--triage-green);
+  background: rgba(5, 150, 105, 0.1);
+  color: var(--triage-green-ink, #047857);
 }
 
 .cycle-ring-wrap {
@@ -714,8 +715,8 @@ body.easy-read-mode .hud-card:hover {
 }
 
 .cycle-ring-wrap svg text {
-  font-family: "Inter Tight", "Inter", system-ui, sans-serif;
-  font-weight: 500;
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -835,6 +836,7 @@ body.easy-read-mode .hud-card:hover {
 }
 
 .biomarker-pill {
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   font-size: 0.75rem;
   padding: 4px 10px;
   border-radius: 8px;
@@ -849,14 +851,14 @@ body.easy-read-mode .hud-card:hover {
   border-color: rgba(217, 119, 6, 0.18);
   border-left: 3px solid var(--triage-amber);
   background: rgba(217, 119, 6, 0.06);
-  color: #92400e;
+  color: var(--triage-amber-ink, #92400e);
 }
 
 .biomarker-pill.critical {
   border-color: rgba(220, 38, 38, 0.2);
   border-left: 3px solid var(--triage-red);
   background: rgba(220, 38, 38, 0.065);
-  color: var(--triage-red);
+  color: var(--triage-red-ink, #b91c1c);
   font-weight: 700;
 }
 
@@ -879,7 +881,7 @@ body.easy-read-mode .hud-card:hover {
 .clinical-disclaimer {
   font-size: 0.875rem;
   line-height: 1.52;
-  color: #64748b;
+  color: var(--text-muted, #526273);
   font-variant-numeric: tabular-nums;
   border: 1.5px solid rgba(13, 148, 136, 0.16);
   border-left: 3px solid var(--accent);
@@ -1198,9 +1200,9 @@ body.easy-read-mode .hud-card:hover {
 }
 
 .metric-chip-val {
-  font-family: "Inter Tight", "Inter", system-ui, sans-serif;
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   font-size: 1.04rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
@@ -1480,17 +1482,17 @@ body.easy-read-mode .hud-card:hover {
 
 .aurai-headline {
   margin: 0;
-  font-family: "Inter Tight", "Inter", system-ui, sans-serif;
+  font-family: var(--font-sans, "Plus Jakarta Sans", "Inter Tight", "Inter", system-ui, sans-serif);
   font-size: clamp(2.1rem, 3.8vw, 3.3rem);
   line-height: 1.06;
-  letter-spacing: -0.032em;
-  font-weight: 400;
+  letter-spacing: var(--track-display, -0.035em);
+  font-weight: 500;
   color: var(--text-primary);
   animation: wordRise 640ms var(--ease-expo) both;
 }
 
 .aurai-headline em {
-  font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+  font-family: var(--font-display, "Instrument Serif", Georgia, "Times New Roman", serif);
   font-style: italic;
   font-weight: 400;
   color: #243b42;
@@ -1499,7 +1501,7 @@ body.easy-read-mode .hud-card:hover {
 .aurai-subcopy {
   margin: 0;
   font-size: 1rem;
-  line-height: 1.6;
+  line-height: var(--leading-body, 1.6);
   color: var(--text-secondary);
   max-width: 490px;
 }
@@ -3830,6 +3832,8 @@ body.neuropathy-mode .craft-elastic-target {
   border-radius: 999px;
   background: #0f766e;
   color: #ffffff;
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
   font-weight: 800;
   font-size: 0.8rem;
   letter-spacing: 0.02em;
@@ -3837,7 +3841,7 @@ body.neuropathy-mode .craft-elastic-target {
 
 .ops-token-badge.sm {
   padding: 2px 7px;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   margin-left: 6px;
 }
 
@@ -5033,7 +5037,9 @@ body.neuropathy-mode .cal-cell:active {
   border: 1px solid var(--border, #dbe4ea);
   border-radius: 999px;
   padding: 2px 8px;
-  font-size: 0.75rem;
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--text-primary, #0f172a);
 }
@@ -5176,11 +5182,11 @@ body.neuropathy-mode .cal-cell:active {
 }
 
 .care-focus-hero.red .care-focus-kicker {
-  color: var(--triage-red);
+  color: var(--triage-red-ink, #b91c1c);
 }
 
 .care-focus-hero.amber .care-focus-kicker {
-  color: var(--triage-amber);
+  color: var(--triage-amber-ink, #92400e);
 }
 
 .care-focus-title {
@@ -5238,6 +5244,7 @@ body.neuropathy-mode .cal-cell:active {
   border-radius: 999px;
   background: #f8fafc;
   border: 1px solid rgba(15, 23, 42, 0.1);
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   font-size: 0.78rem;
   font-weight: 700;
   color: #0f172a;
@@ -5260,22 +5267,95 @@ body.neuropathy-mode .cal-cell:active {
 .clin-allergy-chip.safe {
   background: #f8fafc;
   border-color: rgba(100, 116, 139, 0.22);
-  color: #64748b;
+  color: #526273;
 }
 
-/* Weight 3 Tertiary Patient-Friendly Readability Token (min 14px + #64748B + tabular-nums) */
+/* Weight 3 Tertiary Patient-Friendly Readability Token (min 14px + WCAG AA #526273 + tabular-nums) */
 .tier3-meta,
 .hud-container .muted-state,
 .hud-container .ux-empty-teach span {
   font-size: 0.875rem;
-  line-height: 1.5;
-  color: #64748b;
+  line-height: 1.55;
+  color: var(--slate-muted-aa, #526273);
   font-variant-numeric: tabular-nums;
 }
 
 .metric-chip-val,
 .med-time-chip {
   font-variant-numeric: tabular-nums;
+}
+
+/* Clinical Monospace Data & Zero-Jitter Tabular Numbers */
+.ble-metrics,
+.clin-clear-box .badge-pill,
+.clin-roster-item .badge-pill,
+.twin-card .badge-pill,
+.twin-card .role-pill,
+.cal-pill,
+.cal-chip,
+.timer-digits,
+.triage-pill,
+#clin-calc-result,
+.clin-spark-box > div:first-child {
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.triage-pill.red { color: var(--triage-red-ink, #b91c1c); }
+.triage-pill.amber { color: var(--triage-amber-ink, #92400e); }
+.triage-pill.green { color: var(--triage-green-ink, #047857); }
+.nav-segmented .mode-btn.active { color: var(--accent-ink, #0f766e); }
+
+/* Strict >= 14px (0.875rem) Minimum Floor across Patient / Caregiver / Family Screens */
+body.patient-surface .medical-hud-view {
+  font-size: var(--text-base, 1rem);
+  line-height: var(--leading-body, 1.6);
+}
+
+body.patient-surface .medical-hud-view :where(
+  p,
+  li,
+  label,
+  button:not(.cal-cell):not(.cal-day-pill),
+  .triage-badge,
+  .role-pill,
+  .badge-pill,
+  .biomarker-pill,
+  .metric-chip-label,
+  .med-time-chip,
+  .ble-status-lbl,
+  .ble-metric,
+  .ops-token-badge,
+  .lab-stage-pill,
+  .ops-tl-time,
+  .nadir-banner,
+  .clinical-disclaimer,
+  .care-focus-sub,
+  .care-focus-kicker,
+  .tier3-meta,
+  .muted-state,
+  .ux-empty-teach span,
+  .cal-legend-pill,
+  .hyd-summary-line,
+  .hud-topbar > div div,
+  .hud-topbar > div em,
+  .patient-context-bar > div div,
+  .patient-context-bar > div em,
+  .report-summary-prose,
+  .clinician-note-box,
+  .bm3d-pin-guidance,
+  .bm3d-pin-head,
+  .vault-filter-pill,
+  .alert-row > div,
+  .med-row > div,
+  .med-row span:not(.med-week-dot),
+  .er-wallet-card > div,
+  .photo-tile strong,
+  .photo-tile span,
+  .photo-tile div
+) {
+  font-size: max(0.875rem, 14px) !important;
+  line-height: 1.52;
 }
 
 @media (max-width: 767px) {

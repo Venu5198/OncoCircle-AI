@@ -8,7 +8,7 @@
   --ms-surface: #ffffff;
   --ms-ink: #0d0d0d;
   --ms-ink-muted: #4b5c62;
-  --ms-ink-tertiary: #64748b;
+  --ms-ink-tertiary: #526273;
   --ms-border: rgba(36, 59, 66, 0.12);
   --ms-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --grid-cols: 12;
@@ -27,11 +27,11 @@
   padding: 0;
   background: var(--ms-canvas);
   color: var(--ms-ink);
-  font-family: "Inter Tight", "Onest", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans, "Plus Jakarta Sans", "Inter Tight", "Inter", system-ui, -apple-system, sans-serif);
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
   scroll-behavior: smooth;
-  line-height: 1.5;
+  line-height: var(--leading-body, 1.6);
 }
 
 :where(.welcome-body) a {
@@ -47,7 +47,7 @@
 }
 
 .ms-serif-italic {
-  font-family: "Instrument Serif", Georgia, serif;
+  font-family: var(--font-display, "Instrument Serif", Georgia, serif);
   font-style: italic;
   font-weight: 400;
   letter-spacing: -0.01em;
@@ -55,13 +55,13 @@
 
 .ms-eyebrow {
   display: inline-block;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.74rem;
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
-  color: var(--ms-ink-muted);
+  color: var(--ms-ink-tertiary);
   margin-bottom: 10px;
 }
 
@@ -284,9 +284,9 @@
 
 .ms-h1 {
   margin: 0 0 16px;
-  font-size: clamp(2.35rem, 4.4vw, 3.85rem);
+  font-size: var(--text-hero, clamp(2.25rem, 4.4vw, 3.85rem));
   line-height: 1.04;
-  letter-spacing: -0.03em;
+  letter-spacing: var(--track-display, -0.035em);
   font-weight: 600;
   color: var(--ms-ink);
 }
@@ -307,6 +307,7 @@
   margin: 0 0 24px;
   max-width: 520px;
   font-size: 1rem;
+  line-height: var(--leading-body, 1.6);
   color: var(--ms-ink-muted);
 }
 
@@ -486,7 +487,7 @@
   margin: 0 0 14px;
   font-size: clamp(1.75rem, 3vw, 2.5rem);
   line-height: 1.12;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.032em;
   font-weight: 600;
   color: var(--ms-ink);
 }
@@ -497,7 +498,8 @@
 
 .ms-body-text {
   margin: 0 0 22px;
-  font-size: 0.96rem;
+  font-size: 1rem;
+  line-height: var(--leading-body, 1.6);
   color: var(--ms-ink-muted);
   max-width: 520px;
 }
@@ -597,6 +599,7 @@
 }
 
 .ms-stat-num {
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, monospace);
   font-size: clamp(1.65rem, 2.5vw, 2.15rem);
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -677,8 +680,8 @@
 }
 
 .ms-cap-index {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.74rem;
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
@@ -687,8 +690,8 @@
 
 .ms-cap-card p {
   margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.52;
+  font-size: 0.9rem;
+  line-height: var(--leading-body, 1.6);
   color: var(--ms-ink-muted);
   flex: 1 1 auto;
 }
@@ -763,12 +766,13 @@
 }
 
 .ms-workflow-kicker {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.7rem;
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.76rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #0d9488;
+  font-variant-numeric: tabular-nums;
+  color: #0f766e;
 }
 
 .ms-workflow-body h3 {
@@ -838,8 +842,8 @@
 }
 
 .ms-portal-port {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.71rem;
+  font-family: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
@@ -851,14 +855,14 @@
 }
 
 .ms-portal-card strong {
-  font-size: 0.98rem;
+  font-size: 1rem;
   color: var(--ms-ink);
 }
 
 .ms-portal-card small {
-  font-size: 0.76rem;
-  color: var(--ms-ink-muted);
-  line-height: 1.38;
+  font-size: 0.875rem;
+  color: var(--ms-ink-tertiary);
+  line-height: 1.48;
 }
 
 /* Section 5: FAQ Zero-Jump Grid Accordion */

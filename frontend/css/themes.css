@@ -14,11 +14,30 @@
   --line-subtle: rgba(15, 38, 37, 0.06);
 
   --triage-red: #dc2626;
+  --triage-red-ink: #b91c1c;
   --triage-red-soft: rgba(220, 38, 38, 0.1);
   --triage-amber: #d97706;
+  --triage-amber-ink: #92400e;
   --triage-amber-soft: rgba(217, 119, 6, 0.11);
   --triage-green: #059669;
+  --triage-green-ink: #047857;
   --triage-green-soft: rgba(5, 150, 105, 0.11);
+  --accent-ink: #0f766e;
+
+  /* Modular Type Scale & Editorial / Clinical Font Stacks */
+  --font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", "Inter Tight", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-hero: clamp(2.25rem, 4.4vw, 3.85rem);
+  --leading-body: 1.6;
+  --track-display: -0.035em;
 
   /* Standardized 12-Column Responsive Grid System */
   --grid-cols: 12;
@@ -55,10 +74,10 @@
 
   --text-primary: #0f1d1d;
   --text-secondary: #435756;
-  --text-muted: #5f7372;
+  --text-muted: #526273;
   --text-on-accent: #ffffff;
   --text-out-primary: #ffffff;
-  --text-out-muted: rgba(255, 255, 255, 0.86);
+  --text-out-muted: rgba(255, 255, 255, 0.9);
 
   /* 04 Saturation budget + 06 Repeat accent + 07 Same meaning same color */
   --accent: #0d9488;
@@ -66,7 +85,7 @@
   --accent-deep: #053834;
   --accent-mist: #87cfc8;
   --accent-mist-soft: rgba(135, 207, 200, 0.22);
-  --accent-gradient: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  --accent-gradient: linear-gradient(135deg, #0f766e 0%, #0d6e66 100%);
   --accent-soft: rgba(13, 148, 136, 0.09);
   --tick-read: #0ea5e9;
   --tick-read-on-light: #0284c7;
