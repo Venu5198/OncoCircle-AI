@@ -70,6 +70,10 @@
 }
 
 /* Header */
+.w-scroll-progress {
+  display: none;
+}
+
 .ms-header {
   position: sticky;
   top: 0;
@@ -1383,7 +1387,60 @@
   .ms-dark-band { padding: 48px 0; }
 }
 
+@supports (animation-timeline: scroll()) {
+  @keyframes wScrollProgressGrow {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+
+  .w-scroll-progress {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    z-index: 90;
+    pointer-events: none;
+    background: linear-gradient(90deg, #0f766e 0%, #0d9488 65%, #14b8a6 100%);
+    transform-origin: left center;
+    transform: scaleX(0);
+    animation: wScrollProgressGrow linear both;
+    animation-timeline: scroll(root);
+  }
+}
+
+@supports (animation-timeline: scroll()) and (animation-timeline: view()) {
+  @keyframes wShowcaseParallax {
+    from {
+      translate: 0 -10px;
+      scale: 1.07;
+    }
+    to {
+      translate: 0 10px;
+      scale: 1.07;
+    }
+  }
+
+  .ms-workflow-media img,
+  .ms-stat-visual img {
+    will-change: translate, scale;
+    animation: wShowcaseParallax linear both;
+    animation-timeline: view();
+    animation-range: entry 0% exit 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .w-scroll-progress {
+    display: none !important;
+  }
+  .ms-workflow-media img,
+  .ms-stat-visual img {
+    animation: none !important;
+    translate: none !important;
+    scale: 1 !important;
+  }
   .ms-faq-panel,
   .ms-pill-cta,
   .w-drawer-card {

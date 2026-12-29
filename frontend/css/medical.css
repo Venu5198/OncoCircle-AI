@@ -408,6 +408,139 @@
   box-shadow: inset 0 1px 0 var(--glass-rim), 0 2px 10px rgba(15, 23, 42, 0.035);
 }
 
+.hud-topbar.patient-context-bar {
+  position: sticky;
+  top: 0;
+  z-index: 32;
+}
+
+.hud-ctx-action-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+}
+
+.hud-ctx-sos {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 0.78rem;
+}
+
+@supports (animation-timeline: scroll()) {
+  .medical-hud-view {
+    scroll-timeline-name: --hudScroll;
+    scroll-timeline-axis: block;
+  }
+
+  @keyframes hudContextCompact {
+    from {
+      padding: 16px 20px;
+      border-radius: var(--bento-radius, 20px);
+      background: var(--bg-surface);
+      border-color: var(--border);
+      box-shadow: inset 0 1px 0 var(--glass-rim), 0 2px 10px rgba(15, 23, 42, 0.035);
+    }
+    to {
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(14px) saturate(160%);
+      -webkit-backdrop-filter: blur(14px) saturate(160%);
+      border-color: rgba(13, 148, 136, 0.24);
+      box-shadow: 0 -16px 0 8px var(--bg-app), 0 10px 28px -4px rgba(15, 23, 42, 0.12);
+    }
+  }
+
+  @keyframes hudContextCompactMobile {
+    from {
+      padding: 14px 14px;
+      gap: 12px;
+      border-radius: var(--bento-radius, 20px);
+      background: var(--bg-surface);
+      border-color: var(--border);
+      box-shadow: inset 0 1px 0 var(--glass-rim), 0 2px 10px rgba(15, 23, 42, 0.035);
+    }
+    to {
+      padding: 8px 12px;
+      gap: 6px;
+      border-radius: 22px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px) saturate(160%);
+      -webkit-backdrop-filter: blur(14px) saturate(160%);
+      border-color: rgba(13, 148, 136, 0.24);
+      box-shadow: 0 -14px 0 6px var(--bg-app), 0 10px 24px -4px rgba(15, 23, 42, 0.12);
+    }
+  }
+
+  @keyframes hudMobileActionsCompact {
+    from {
+      opacity: 1;
+      max-height: 44px;
+      min-height: 36px;
+      max-width: 240px;
+      padding: 6px 12px;
+      border-width: 1px;
+    }
+    to {
+      opacity: 0;
+      max-height: 0px;
+      min-height: 0px;
+      max-width: 0px;
+      padding: 0px;
+      border-width: 0px;
+      margin: 0px;
+      overflow: hidden;
+      pointer-events: none;
+    }
+  }
+
+  @keyframes hudSubFade {
+    from {
+      opacity: 1;
+      max-height: 48px;
+      margin-top: 3px;
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      opacity: 0;
+      max-height: 0px;
+      margin-top: 0px;
+      transform: translate3d(0, -4px, 0);
+    }
+  }
+
+  .hud-topbar.patient-context-bar {
+    animation: hudContextCompact linear both;
+    animation-timeline: --hudScroll;
+    animation-range: 0px 120px;
+  }
+
+  .hud-topbar.patient-context-bar .hud-ctx-sub {
+    overflow: hidden;
+    animation: hudSubFade linear both;
+    animation-timeline: --hudScroll;
+    animation-range: 0px 96px;
+  }
+
+  @media (max-width: 767px) {
+    .hud-topbar.patient-context-bar {
+      animation-name: hudContextCompactMobile;
+    }
+    .hud-topbar.patient-context-bar > div:first-child {
+      flex: 1 1 200px;
+    }
+    .hud-topbar.patient-context-bar .hud-ctx-actions {
+      gap: 6px;
+    }
+    .hud-topbar.patient-context-bar .hud-ctx-secondary,
+    .hud-topbar.patient-context-bar #hud-open-chat-btn {
+      animation: hudMobileActionsCompact linear both;
+      animation-timeline: --hudScroll;
+      animation-range: 0px 96px;
+    }
+  }
+}
+
 .patient-context-bar > div:first-child {
   flex: 1 1 320px;
   min-width: 0;
@@ -3115,6 +3248,10 @@ body.easy-read-mode .auth-subtitle {
   .medical-hud-view,
   .hud-bento-grid > .hud-card,
   .craft-stagger-in,
+  .hud-topbar.patient-context-bar,
+  .hud-topbar.patient-context-bar .hud-ctx-sub,
+  .hud-topbar.patient-context-bar .hud-ctx-secondary,
+  .hud-topbar.patient-context-bar #hud-open-chat-btn,
   .hud-topbar::after,
   .sos-live-banner,
   .chat-status-banner,
@@ -4210,7 +4347,11 @@ body.neuropathy-mode .craft-ring-arc {
 
 body.neuropathy-mode .hud-card::after,
 body.neuropathy-mode .craft-reveal-pending,
-body.neuropathy-mode .craft-stagger-in {
+body.neuropathy-mode .craft-stagger-in,
+body.neuropathy-mode .hud-topbar.patient-context-bar,
+body.neuropathy-mode .hud-topbar.patient-context-bar .hud-ctx-sub,
+body.neuropathy-mode .hud-topbar.patient-context-bar .hud-ctx-secondary,
+body.neuropathy-mode .hud-topbar.patient-context-bar #hud-open-chat-btn {
   opacity: 1 !important;
   transform: none !important;
   animation: none !important;

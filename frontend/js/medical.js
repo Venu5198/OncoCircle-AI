@@ -831,34 +831,40 @@ window.LanApp = window.LanApp || {};
         ? "amber"
         : "green";
     const patientName = circle.patient?.display_name || "Patient";
+    const activeCycle = (hudState.cycles || []).find((x) => x.status === "active") || (hudState.cycles || [])[0] || null;
+    const cycleBadgeHtml = activeCycle
+      ? `<span class="badge-pill hud-ctx-cycle">Cycle ${activeCycle.cycle_number} · Day ${activeCycle.cycle_day}/${activeCycle.cycle_length_days}</span>`
+      : `<span class="badge-pill hud-ctx-cycle">Active Care</span>`;
     const circleOptions = circles
       .map((c) => `<option value="${c.id}" ${c.id === circle.id ? "selected" : ""}>Patient: ${esc(c.patient?.display_name || "Patient")}${c.cancer_type ? ` — ${esc(c.cancer_type)}` : ""}</option>`)
       .join("");
 
     return `
-      <div class="hud-topbar">
+      <div class="hud-topbar patient-context-bar">
         <div style="display:flex;align-items:center;gap:12px;">
           ${ns.api.avatarHtml(patientName, circle.patient?.avatar, "md")}
           <div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <strong style="font-size:1.12rem;letter-spacing:-0.02em;">${p.isPatient ? esc(patientName) : `Caring for: ${esc(patientName)}`}</strong>
               <span class="role-pill">Patient</span>
+              ${cycleBadgeHtml}
               ${!p.isPatient ? `<span class="role-pill" style="background:var(--accent-soft);color:var(--accent);border-color:transparent;">Viewing as ${esc(me?.role || "member")}</span>` : ""}
               <span class="triage-badge ${triageClass}">Triage · ${esc(triageClass)}</span>
             </div>
-            <div style="font-size:0.8rem;color:var(--text-muted);margin-top:3px;">
+            <div class="hud-ctx-sub" style="font-size:0.8rem;color:var(--text-muted);margin-top:3px;">
               ${circle.cancer_type ? `${esc(circle.cancer_type)}${circle.stage ? ` · ${esc(circle.stage)}` : ""}` : "Active Oncology Care Circle"}
               · ${circle.caregivers.length} Caregiver(s), ${circle.clinicians.length} Clinician(s)
               ${circle.status_broadcast ? ` · Status: <em>"${esc(circle.status_broadcast)}"</em>` : ""}
             </div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="hud-ctx-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           ${circles.length > 1 ? `<select id="hud-circle-select" class="input" style="width:auto;padding:6px 10px;font-size:0.82rem;">${circleOptions}</select>` : ""}
-          ${p.isPatient && getOnboardState(circle).dismissed ? `<button type="button" id="onboard-restore-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">Setup Guide</button>` : ""}
-          ${p.canUpdateStatus ? `<button type="button" id="hud-status-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">${esc(t("status_btn"))}</button>` : ""}
-          <button type="button" id="hud-team-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">${esc(t("team_btn"))}</button>
-          <button type="button" id="hud-open-chat-btn" class="btn btn-primary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">${esc(t("open_chat_btn"))}</button>
+          ${p.isPatient && getOnboardState(circle).dismissed ? `<button type="button" id="onboard-restore-btn" class="btn btn-secondary hud-ctx-secondary hud-ctx-action-btn">Setup Guide</button>` : ""}
+          ${p.canUpdateStatus ? `<button type="button" id="hud-status-btn" class="btn btn-secondary hud-ctx-secondary hud-ctx-action-btn">${esc(t("status_btn"))}</button>` : ""}
+          <button type="button" id="hud-team-btn" class="btn btn-secondary hud-ctx-secondary hud-ctx-action-btn">${esc(t("team_btn"))}</button>
+          <button type="button" id="hud-open-chat-btn" class="btn btn-primary hud-ctx-action-btn">${esc(t("open_chat_btn"))}</button>
+          <button type="button" id="hud-ctx-sos-btn" class="sos-btn hud-ctx-sos" title="Emergency Oncology SOS">SOS</button>
         </div>
       </div>
     `;
@@ -1996,6 +2002,9 @@ window.LanApp = window.LanApp || {};
     });
     document.getElementById("hud-team-btn")?.addEventListener("click", () => openTeamModal(circle));
     document.getElementById("hud-status-btn")?.addEventListener("click", () => openStatusModal(circle));
+    document.getElementById("hud-ctx-sos-btn")?.addEventListener("click", () => {
+      document.getElementById("sos-trigger-btn")?.click();
+    });
   }
 
   function syncGuidedInputs() {
