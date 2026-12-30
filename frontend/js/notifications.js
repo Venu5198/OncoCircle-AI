@@ -422,4 +422,33 @@ window.LanApp = window.LanApp || {};
     isDesktopNotifyEnabled,
     setDesktopNotifyEnabled,
   };
+
+  // Global async error & offline/online network safety net
+  let lastGlobalErrAt = 0;
+  function notifyGlobalErrorOnce(msg) {
+    const now = Date.now();
+    if (now - lastGlobalErrAt < 4000) return;
+    lastGlobalErrAt = now;
+    showToast(msg, "error");
+  }
+
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event?.reason;
+    const msg = reason && reason.message ? String(reason.message) : String(reason || "");
+    if (!msg || reason?.name === "AbortError" || /ResizeObserver|play\(\) request was interrupted/i.test(msg)) return;
+    notifyGlobalErrorOnce(msg.length <= 160 ? msg : "Something went wrong — please retry.");
+  });
+
+  window.addEventListener("error", (event) => {
+    const msg = String(event?.message || "");
+    if (!msg || /ResizeObserver loop|Script error\.?$/i.test(msg)) return;
+    notifyGlobalErrorOnce(msg.length <= 160 ? msg : "Unexpected interface error — refresh if needed.");
+  });
+
+  window.addEventListener("offline", () => {
+    showToast("You are offline — changes will retry once reconnected.", "error");
+  });
+  window.addEventListener("online", () => {
+    showToast("Connection restored", "success");
+  });
 })(window.LanApp);

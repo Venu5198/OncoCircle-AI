@@ -149,3 +149,33 @@ def test_four_tier_isolation_and_internal_rest_bridge() -> None:
         )
         assert ws_relay.status_code == 200
         assert ws_relay.json()["status"] == "dispatched"
+
+
+def test_global_exception_handlers_sanitize_errors_and_attach_request_id(client: TestClient) -> None:
+    """Validation errors and unhandled exceptions return structured JSON with X-Request-ID."""
+    # 1. Validation error (422) includes readable detail + errors + request_id
+    bad_reg = client.post("/api/auth/register", json={"username": "a"})
+    assert bad_reg.status_code == 422
+    body422 = bad_reg.json()
+    assert isinstance(body422.get("detail"), str) and body422["detail"]
+    assert isinstance(body422.get("errors"), list)
+    assert body422.get("request_id")
+    assert bad_reg.headers.get("X-Request-ID") == body422["request_id"]
+
+    # 2. Unhandled Exception (500) returns sanitized JSON without leaking raw stack traces
+    from backend.app.main import create_app
+
+    crash_app = create_app("critical")
+
+    @crash_app.get("/api/_test_unhandled_boom")
+    async def _boom() -> dict[str, str]:
+        raise RuntimeError("SUPER_SECRET_DB_DSN_LEAK")
+
+    with TestClient(crash_app, raise_server_exceptions=False) as tc:
+        res500 = tc.get("/api/_test_unhandled_boom")
+        assert res500.status_code == 500
+        body500 = res500.json()
+        assert "SUPER_SECRET_DB_DSN_LEAK" not in res500.text
+        assert body500.get("request_id")
+        assert res500.headers.get("X-Request-ID") == body500["request_id"]
+        assert "An unexpected server error occurred" in body500["detail"]

@@ -11,11 +11,14 @@ from collections import deque
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
-from fastapi import FastAPI, WebSocket
+from bson.errors import InvalidId
+from fastapi import FastAPI, Request, WebSocket
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from backend.app.api import (
     activities,
@@ -255,6 +258,7 @@ def create_app(service_tier: str | None = None) -> FastAPI:
     async def observability_and_idempotency(request, call_next):
         start_ts = time.perf_counter()
         req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+        request.state.request_id = req_id
         p = request.url.path
 
         # Idempotency-Key deduplication on POST /api/* mutations (prevents double-submit lag bugs)
@@ -332,6 +336,64 @@ def create_app(service_tier: str | None = None) -> FastAPI:
         elif p.startswith(("/static/", "/assets/")) and response.status_code == 200:
             response.headers.setdefault("Cache-Control", "public, max-age=604800")
         return response
+
+    # Global exception handlers ensuring clean JSON + X-Request-ID without leaking tracebacks
+    def _req_id_for(request: Request) -> str:
+        return getattr(request.state, "request_id", None) or request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+        req_id = _req_id_for(request)
+        errs = exc.errors()
+        summary_parts = []
+        for item in errs[:3]:
+            loc = ".".join(str(x) for x in (item.get("loc") or []) if x != "body")
+            msg = str(item.get("msg") or "Invalid value")
+            summary_parts.append(f"{loc}: {msg}" if loc else msg)
+        detail = "; ".join(summary_parts) or "Validation failed"
+        return JSONResponse(
+            status_code=422,
+            content={"detail": detail, "errors": errs, "request_id": req_id},
+            headers={"X-Request-ID": req_id},
+        )
+
+    @app.exception_handler(InvalidId)
+    async def invalid_object_id_handler(request: Request, _exc: InvalidId) -> JSONResponse:
+        req_id = _req_id_for(request)
+        return JSONResponse(
+            status_code=400,
+            content={"detail": "Invalid identifier format.", "request_id": req_id},
+            headers={"X-Request-ID": req_id},
+        )
+
+    @app.exception_handler(DuplicateKeyError)
+    async def duplicate_key_handler(request: Request, _exc: DuplicateKeyError) -> JSONResponse:
+        req_id = _req_id_for(request)
+        return JSONResponse(
+            status_code=409,
+            content={"detail": "A matching record already exists.", "request_id": req_id},
+            headers={"X-Request-ID": req_id},
+        )
+
+    @app.exception_handler(PyMongoError)
+    async def pymongo_exception_handler(request: Request, exc: PyMongoError) -> JSONResponse:
+        req_id = _req_id_for(request)
+        logging.getLogger("backend.app.db").warning("Database error [%s] %s %s: %s", req_id, request.method, request.url.path, exc)
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Database temporarily unavailable. Please retry in a moment.", "request_id": req_id},
+            headers={"X-Request-ID": req_id},
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        req_id = _req_id_for(request)
+        logging.getLogger("backend.app.errors").exception("Unhandled server exception [%s] %s %s", req_id, request.method, request.url.path, exc_info=exc)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"An unexpected server error occurred. Reference: {req_id}", "request_id": req_id},
+            headers={"X-Request-ID": req_id},
+        )
 
     # API routers mounted by sensitivity tier (Critical / High / Medium / All)
     app.include_router(internal.router)

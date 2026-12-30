@@ -269,16 +269,61 @@ window.LanApp = window.LanApp || {};
         headers["Content-Type"] = "application/json";
       }
 
-      const res = await fetch(path, {
-        method,
-        headers,
-        body:
-          options.body && !(options.body instanceof FormData) && typeof options.body !== "string"
-            ? JSON.stringify(options.body)
-            : options.body,
-        credentials: "same-origin",
-        signal: options.signal,
-      });
+      const timeoutMs =
+        typeof options.timeoutMs === "number"
+          ? options.timeoutMs
+          : options.body instanceof FormData || String(path).startsWith("/api/agent")
+            ? 90000
+            : 25000;
+      const controller = new AbortController();
+      let didTimeout = false;
+      const onCallerAbort = () => controller.abort();
+      if (options.signal) {
+        if (options.signal.aborted) controller.abort();
+        else options.signal.addEventListener("abort", onCallerAbort, { once: true });
+      }
+      const timerId =
+        timeoutMs > 0
+          ? setTimeout(() => {
+              didTimeout = true;
+              controller.abort();
+            }, timeoutMs)
+          : null;
+
+      let res;
+      try {
+        res = await fetch(path, {
+          method,
+          headers,
+          body:
+            options.body && !(options.body instanceof FormData) && typeof options.body !== "string"
+              ? JSON.stringify(options.body)
+              : options.body,
+          credentials: "same-origin",
+          signal: controller.signal,
+        });
+      } catch (fetchErr) {
+        if (didTimeout) {
+          const timeoutErr = new Error("Request timed out — please check your connection and try again.");
+          timeoutErr.status = 408;
+          timeoutErr.isTimeout = true;
+          throw timeoutErr;
+        }
+        if (fetchErr && fetchErr.name === "AbortError") {
+          throw fetchErr;
+        }
+        const netErr = new Error(
+          typeof navigator !== "undefined" && navigator.onLine === false
+            ? "You appear to be offline — check your connection and retry."
+            : "Unable to reach OncoCircle server — please retry in a moment."
+        );
+        netErr.status = 0;
+        netErr.isNetworkError = true;
+        throw netErr;
+      } finally {
+        if (timerId) clearTimeout(timerId);
+        if (options.signal) options.signal.removeEventListener("abort", onCallerAbort);
+      }
 
       if (res.status === 401 && !options.skipAuthRedirect) {
         setToken(null);
@@ -288,14 +333,22 @@ window.LanApp = window.LanApp || {};
       }
 
       const contentType = res.headers.get("content-type") || "";
-      const data = contentType.includes("application/json") ? await res.json() : await res.text();
+      let data;
+      try {
+        data = contentType.includes("application/json") ? await res.json() : await res.text();
+      } catch (_) {
+        data = `Unexpected server response (${res.status})`;
+      }
       if (!res.ok) {
         const detail =
           (data && typeof data === "object" && (data.detail || data.message)) ||
-          (typeof data === "string" && data) ||
+          (typeof data === "string" && data.trim() && !data.trim().startsWith("<") && data.slice(0, 220)) ||
           `Request failed (${res.status})`;
-        const err = new Error(Array.isArray(detail) ? detail.map((d) => d.msg || d).join(", ") : detail);
+        const err = new Error(
+          Array.isArray(detail) ? detail.map((d) => d.msg || (typeof d === "string" ? d : JSON.stringify(d))).join(", ") : String(detail)
+        );
         err.status = res.status;
+        err.requestId = res.headers.get("X-Request-ID") || (data && typeof data === "object" ? data.request_id : null);
         err.requiredPort = res.headers.get("X-Required-Port");
         throw err;
       }
@@ -305,11 +358,13 @@ window.LanApp = window.LanApp || {};
     const reqPromise = execFetch();
     if (dedupeKey) {
       inFlightGets.set(dedupeKey, reqPromise);
-      reqPromise.finally(() => {
-        if (inFlightGets.get(dedupeKey) === reqPromise) {
-          inFlightGets.delete(dedupeKey);
-        }
-      });
+      reqPromise
+        .finally(() => {
+          if (inFlightGets.get(dedupeKey) === reqPromise) {
+            inFlightGets.delete(dedupeKey);
+          }
+        })
+        .catch(() => {});
     }
     return reqPromise;
   }

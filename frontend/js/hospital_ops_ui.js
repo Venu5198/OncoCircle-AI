@@ -8,7 +8,10 @@ window.LanApp = window.LanApp || {};
   async function openAuthenticatedHtmlPrint(url, titleFallback) {
     try {
       const token = ns.api.getToken();
-      const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const res = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "same-origin",
+      });
       if (!res.ok) throw new Error(`Failed (${res.status})`);
       const htmlStr = await res.text();
       const blob = new Blob([htmlStr], { type: "text/html" });

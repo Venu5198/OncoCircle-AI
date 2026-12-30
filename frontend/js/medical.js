@@ -1646,6 +1646,7 @@ window.LanApp = window.LanApp || {};
           const token = ns.api.getToken();
           const res = await fetch(`/api/reports/${btn.dataset.id}/download`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
+            credentials: "same-origin",
           });
           if (!res.ok) throw new Error("Download failed");
           const blob = await res.blob();
@@ -2762,6 +2763,7 @@ window.LanApp = window.LanApp || {};
         const token = ns.api.getToken();
         const res = await fetch(`/api/care-circles/${circle.id}/visit-summary/export?days=28`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: "same-origin",
         });
         if (!res.ok) throw new Error("Export failed");
         const blob = await res.blob();
@@ -3059,7 +3061,10 @@ window.LanApp = window.LanApp || {};
     if (isImage) {
       const mediaWrap = document.getElementById("rprev-media-wrap");
       const token = ns.api.getToken();
-      fetch(`/api/reports/${rep.id}/download`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      fetch(`/api/reports/${rep.id}/download`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "same-origin",
+      })
         .then((res) => (res.ok ? res.blob() : null))
         .then((blob) => {
           if (!blob || !mediaWrap) return;
