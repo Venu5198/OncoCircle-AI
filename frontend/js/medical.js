@@ -3124,6 +3124,8 @@ window.LanApp = window.LanApp || {};
     const role = me?.role || "patient";
     const quickBar = document.getElementById("chat-quick-bar");
     if (quickBar) quickBar.classList.toggle("hidden", role === "clinician" || role === "family" || role === "hospital_admin");
+    const protoBar = document.getElementById("clin-protocols-bar");
+    if (protoBar) protoBar.classList.toggle("hidden", role !== "clinician" || !conv);
     const statusEditBtn = document.getElementById("chat-status-edit-btn");
     if (statusEditBtn) statusEditBtn.classList.toggle("hidden", role !== "patient" && role !== "caregiver");
     const helpBtn = document.getElementById("chat-help-btn");

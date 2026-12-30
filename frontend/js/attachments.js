@@ -378,5 +378,7 @@ window.LanApp = window.LanApp || {};
     handleFileSelection,
     renderAttachmentElement,
     downloadAttachment,
+    openImagePreview,
+    fetchAuthorizedBlobUrl,
   };
 })(window.LanApp);

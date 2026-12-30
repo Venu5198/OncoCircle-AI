@@ -8,11 +8,11 @@
   <meta property="og:title" content="OncoCircle AI — Cancer Care & Clinical Messenger" />
   <meta property="og:image" content="/assets/og-preview.svg" />
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/fonts.css?v=20261229_101" />
-  <link rel="stylesheet" href="/css/themes.css?v=20261229_107" />
-  <link rel="stylesheet" href="/css/style.css?v=20261229_107" />
-  <link rel="stylesheet" href="/css/medical.css?v=20261229_108" />
-  <link rel="stylesheet" href="/css/responsive.css?v=20261229_107" />
+  <link rel="stylesheet" href="/css/fonts.css?v=20261230_109" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261230_109" />
+  <link rel="stylesheet" href="/css/style.css?v=20261230_109" />
+  <link rel="stylesheet" href="/css/medical.css?v=20261230_109" />
+  <link rel="stylesheet" href="/css/responsive.css?v=20261230_109" />
 </head>
 <body>
   <div id="app-shell" class="app-shell hud-mode">
@@ -83,6 +83,13 @@
     <div class="workspace-body">
       <!-- Left Conversation Sidebar (Shown in Care Rooms mode) -->
       <aside class="sidebar" aria-label="Care Rooms">
+        <div class="sidebar-header">
+          <strong class="sidebar-title">Care Rooms</strong>
+          <div class="sidebar-actions">
+            <button type="button" id="starred-btn" class="btn btn-secondary btn-tactile sidebar-action-pill" title="View starred clinical messages">★ Starred</button>
+            <button type="button" id="new-chat-btn" class="btn btn-primary btn-tactile sidebar-action-pill" title="Start a direct or group chat">+ New Chat</button>
+          </div>
+        </div>
         <div class="sidebar-search" style="display:flex;gap:6px;align-items:center;">
           <input id="sidebar-filter" class="input" type="search" placeholder="Filter care rooms..." aria-label="Filter care rooms" />
           <button type="button" id="peer-buddy-btn" class="btn btn-secondary" style="min-height:38px;padding:6px 10px;font-size:0.78rem;white-space:nowrap;" title="Find a cancer Peer Buddy">Peer Buddy</button>
@@ -114,7 +121,8 @@
             <h2>OncoCircle Care Rooms</h2>
             <p>Select a Care Room from the sidebar to message your oncology care team, family support circle, or matched peer buddy.</p>
             <div class="empty-actions">
-              <button type="button" id="empty-ai-btn" class="btn btn-primary">Ask OncoGuide AI</button>
+              <button type="button" id="empty-new-chat-btn" class="btn btn-primary btn-tactile">+ New Chat</button>
+              <button type="button" id="empty-ai-btn" class="btn btn-secondary btn-tactile">Ask OncoGuide AI</button>
             </div>
           </div>
         </div>
@@ -130,13 +138,14 @@
             </div>
           </div>
           <div class="chat-header-actions">
-            <button type="button" id="chat-copy-ai-btn" class="btn btn-secondary copy-ai-btn" style="min-height:32px;padding:4px 10px;font-size:0.77rem;" title="Ask OncoGuide AI or copy care summary">✨ Ask AI ▾</button>
-            <button type="button" id="chat-help-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;" title="Family Help Request Board">Help Board</button>
-            <button type="button" id="call-audio-btn" class="icon-btn hidden" title="Voice call (Encrypted P2P)" aria-label="Voice call">📞</button>
-            <button type="button" id="call-video-btn" class="icon-btn hidden" title="Video call (Encrypted P2P)" aria-label="Video call">📹</button>
-            <button type="button" id="chat-search-btn" class="icon-btn" title="Search in chat" aria-label="Search in chat">🔍</button>
-            <button type="button" id="chat-pinned-btn" class="icon-btn" title="Pinned messages" aria-label="Pinned messages">📌</button>
-            <button type="button" id="chat-info-btn" class="icon-btn" title="Conversation info &amp; settings" aria-label="Conversation info">ℹ</button>
+            <button type="button" id="chat-copy-ai-btn" class="btn btn-secondary copy-ai-btn btn-tactile" style="min-height:32px;padding:4px 10px;font-size:0.77rem;" title="Ask OncoGuide AI or copy care summary">✨ Ask AI ▾</button>
+            <button type="button" id="chat-help-btn" class="btn btn-secondary btn-tactile" style="min-height:32px;padding:4px 10px;font-size:0.78rem;" title="Family Help Request Board">Help Board</button>
+            <button type="button" id="call-audio-btn" class="icon-btn btn-tactile hidden" title="Voice call (Encrypted P2P)" aria-label="Voice call">📞</button>
+            <button type="button" id="call-video-btn" class="icon-btn btn-tactile hidden" title="Video call (Encrypted P2P)" aria-label="Video call">📹</button>
+            <button type="button" id="chat-search-btn" class="icon-btn btn-tactile" title="Search in chat" aria-label="Search in chat">🔍</button>
+            <button type="button" id="chat-pinned-btn" class="icon-btn btn-tactile" title="Pinned messages" aria-label="Pinned messages">📌</button>
+            <button type="button" id="chat-unread-btn" class="icon-btn btn-tactile" title="Mark conversation unread" aria-label="Mark unread">📩</button>
+            <button type="button" id="chat-info-btn" class="icon-btn btn-tactile" title="Conversation info, labs &amp; media" aria-label="Conversation info">ℹ</button>
           </div>
         </header>
 
@@ -153,11 +162,20 @@
           <button type="button" id="pinned-bar-open" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">View all</button>
         </div>
 
-        <div id="messages-scroll" class="messages-scroll" role="log" aria-live="polite">
-          <div id="load-older-wrap" class="load-older-wrap hidden">
-            <button type="button" id="load-older-btn" class="btn btn-secondary">Load older messages</button>
+        <div id="chat-messages" class="chat-messages-stage">
+          <div id="messages-scroll" class="messages-scroll" role="log" aria-live="polite">
+            <div id="load-older-wrap" class="load-older-wrap hidden">
+              <button type="button" id="load-older-btn" class="btn btn-secondary btn-tactile">Load older messages</button>
+            </div>
+            <div id="messages-list"></div>
           </div>
-          <div id="messages-list"></div>
+          <div class="chat-drag-overlay" aria-hidden="true">
+            <div class="chat-drag-overlay-card">
+              <strong>Drop PDF, lab report, or image</strong>
+              <span>Encrypted with AES-256 and attached to this Care Room</span>
+            </div>
+          </div>
+          <button type="button" id="chat-jump-bottom-btn" class="chat-jump-bottom btn-tactile hidden" aria-label="Jump to latest messages">↓ New Messages</button>
         </div>
 
         <div id="reply-banner" class="composer-banner hidden">
@@ -170,6 +188,21 @@
 
         <div id="pending-attachments" class="pending-attachments hidden"></div>
         <div id="emoji-popover" class="emoji-popover hidden" role="dialog" aria-label="Emoji picker"></div>
+        <div id="composer-more-menu" class="context-menu composer-more-menu hidden" role="menu" aria-label="More message actions">
+          <button type="button" id="open-poll-btn" class="context-item">📊 Create Poll</button>
+          <button type="button" id="schedule-msg-btn" class="context-item">⏰ Schedule Message</button>
+        </div>
+
+        <div id="clin-protocols-bar" class="clin-protocols-bar hidden" aria-label="Clinician quick-reply protocols">
+          <button type="button" id="clin-proto-toggle" class="quick-pill clin-proto-toggle btn-tactile" aria-expanded="true">Protocols ▾</button>
+          <div id="clin-proto-chips" class="clin-proto-chips">
+            <button type="button" class="quick-pill clin-proto-chip btn-tactile" data-proto="Hold morning oral chemo &amp; report for urgent CBC.">Hold chemo + urgent CBC</button>
+            <button type="button" class="quick-pill clin-proto-chip btn-tactile" data-proto="Start prescribed antiemetic &amp; hydrate 2L today.">Start antiemetic + 2L water</button>
+            <button type="button" class="quick-pill clin-proto-chip btn-tactile" data-proto="Monitor temperature every 4 hours; visit Oncology ER immediately if >= 38.0°C.">Monitor temp &ge; 38.0°C ER</button>
+            <button type="button" class="quick-pill clin-proto-chip btn-tactile" data-proto="Pre-chemo labs cleared — proceed with scheduled infusion as planned.">Labs cleared · Proceed infusion</button>
+            <button type="button" class="quick-pill clin-proto-chip btn-tactile" data-proto="Please upload your latest CBC &amp; RFT PDF to Vault &amp; ER before tomorrow's visit.">Request CBC/RFT PDF upload</button>
+          </div>
+        </div>
 
         <div id="chat-quick-bar" class="chat-quick-bar" aria-label="Quick care logging">
           <button type="button" id="ql-water-btn" class="quick-pill">+250ml Water</button>
@@ -195,9 +228,10 @@
         <div id="msg-live-feedback" class="craft-input-feedback warn hidden" style="margin:0 14px 4px;align-self:flex-start;"></div>
         <footer class="composer">
           <input id="file-input" type="file" multiple class="hidden" />
-          <button type="button" id="attach-btn" class="icon-btn" title="Attach file or image" aria-label="Attach file">📎</button>
-          <button type="button" id="voice-btn" class="icon-btn" title="Record voice message" aria-label="Record voice message">🎤</button>
-          <button type="button" id="emoji-btn" class="icon-btn desktop-only-btn" title="Insert emoji" aria-label="Insert emoji">😊</button>
+          <button type="button" id="more-actions-btn" class="icon-btn btn-tactile" title="Create Poll or Schedule Message" aria-label="More actions">➕</button>
+          <button type="button" id="attach-btn" class="icon-btn btn-tactile" title="Attach file or image (or drag &amp; paste)" aria-label="Attach file">📎</button>
+          <button type="button" id="voice-btn" class="icon-btn btn-tactile" title="Record voice message" aria-label="Record voice message">🎤</button>
+          <button type="button" id="emoji-btn" class="icon-btn btn-tactile desktop-only-btn" title="Insert emoji" aria-label="Insert emoji">😊</button>
 
           <textarea id="message-input" class="composer-textarea" rows="1" placeholder="Type a message..." aria-label="Message input"></textarea>
 
@@ -268,14 +302,14 @@
 
   <script defer src="/js/api.js?v=20261229_101"></script>
   <script defer src="/js/craft.js?v=20261229_107"></script>
-  <script defer src="/js/notifications.js?v=20261229_107"></script>
+  <script defer src="/js/notifications.js?v=20261230_109"></script>
   <script defer src="/js/websocket.js?v=20261229_101"></script>
-  <script defer src="/js/attachments.js?v=20261229_101"></script>
+  <script defer src="/js/attachments.js?v=20261230_109"></script>
   <script defer src="/js/voice.js?v=20261229_101"></script>
   <script defer src="/js/emoji-picker.js?v=20261229_101"></script>
-  <script defer src="/js/webrtc.js?v=20261229_101"></script>
-  <script defer src="/js/message-actions.js?v=20261229_101"></script>
-  <script defer src="/js/chat.js?v=20261229_101"></script>
+  <script defer src="/js/webrtc.js?v=20261230_109"></script>
+  <script defer src="/js/message-actions.js?v=20261230_109"></script>
+  <script defer src="/js/chat.js?v=20261230_109"></script>
   <script defer src="/js/agent.js?v=20261229_101"></script>
   <script defer src="/js/i18n.js?v=20261229_101"></script>
   <script defer src="/js/hospital_ops_ui.js?v=20261229_101"></script>
@@ -284,7 +318,7 @@
   <script defer src="/js/bodymap3d.js?v=20261229_107"></script>
   <script defer src="/js/admin.js?v=20261229_103"></script>
   <script defer src="/js/clinician.js?v=20261229_103"></script>
-  <script defer src="/js/medical.js?v=20261229_107"></script>
-  <script defer src="/js/app.js?v=20261229_101"></script>
+  <script defer src="/js/medical.js?v=20261230_109"></script>
+  <script defer src="/js/app.js?v=20261230_109"></script>
 </body>
 </html>

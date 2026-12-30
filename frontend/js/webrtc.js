@@ -9,6 +9,36 @@ window.LanApp = window.LanApp || {};
   let pendingCandidates = [];
   let micMuted = false;
   let camOff = false;
+  let callConnectedAt = null;
+  let callTimerId = null;
+
+  function formatCallTimer(ms) {
+    const sec = Math.max(0, Math.floor(ms / 1000));
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
+  function startCallTimer() {
+    if (callTimerId) return;
+    callConnectedAt = Date.now();
+    const syncText = () => {
+      const statusEl = document.getElementById("call-status-text");
+      if (statusEl && callConnectedAt) {
+        statusEl.textContent = `Connected (LAN P2P) · ${formatCallTimer(Date.now() - callConnectedAt)}`;
+      }
+    };
+    syncText();
+    callTimerId = setInterval(syncText, 1000);
+  }
+
+  function stopCallTimer() {
+    if (callTimerId) {
+      clearInterval(callTimerId);
+      callTimerId = null;
+    }
+    callConnectedAt = null;
+  }
 
   function getOverlay() {
     return document.getElementById("call-overlay");
@@ -39,6 +69,7 @@ window.LanApp = window.LanApp || {};
   }
 
   function cleanup() {
+    stopCallTimer();
     if (pc) {
       pc.onicecandidate = null;
       pc.ontrack = null;
@@ -109,9 +140,17 @@ window.LanApp = window.LanApp || {};
     peer.onconnectionstatechange = () => {
       const state = peer.connectionState;
       const statusEl = document.getElementById("call-status-text");
-      if (statusEl) {
-        if (state === "connected") statusEl.textContent = "Connected (LAN P2P)";
-        else if (state === "failed" || state === "closed") cleanup();
+      if (state === "connected") {
+        startCallTimer();
+      } else if (state === "connecting" || state === "disconnected") {
+        if (statusEl) {
+          statusEl.textContent =
+            state === "disconnected"
+              ? "Reconnecting encrypted P2P audio/video..."
+              : "Connecting P2P media...";
+        }
+      } else if (state === "failed" || state === "closed") {
+        cleanup();
       }
     };
 
@@ -244,7 +283,8 @@ window.LanApp = window.LanApp || {};
           await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
         }
         pendingCandidates = [];
-        showOverlay(activeCall.peerName, "Connected (LAN P2P)", "active");
+        startCallTimer();
+        showOverlay(activeCall.peerName, "Connected (LAN P2P) · 00:00", "active");
       } catch (err) {
         ns.notify.toast(err?.message || "Failed to connect call", "error");
         cleanup();

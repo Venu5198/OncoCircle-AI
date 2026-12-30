@@ -328,6 +328,9 @@ window.LanApp = window.LanApp || {};
     }
     stopSpeaking();
     const utt = new SpeechSynthesisUtterance(clean.slice(0, 2400));
+    const langCode = ns.i18n?.getLang?.() || "en";
+    const ttsLocaleMap = { hi: "hi-IN", te: "te-IN", ta: "ta-IN", en: "en-IN" };
+    utt.lang = ttsLocaleMap[langCode] || "en-IN";
     utt.rate = 0.95;
     if (btnEl) {
       if (!btnEl.dataset.origLabel) btnEl.dataset.origLabel = btnEl.textContent.trim();

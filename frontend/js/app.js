@@ -85,15 +85,21 @@
       });
     }
 
+    const modeTrack = card.querySelector(".auth-tabs");
     card.querySelectorAll(".auth-tab").forEach((tab) => {
       tab.addEventListener("click", () => {
         mode = tab.dataset.mode;
         card.querySelectorAll(".auth-tab").forEach((t) => t.classList.toggle("active", t === tab));
+        window.LanApp?.craft?.animateSegPill?.(modeTrack, tab, "new-chat-mode");
         document.getElementById("group-name-wrap").classList.toggle("hidden", mode !== "group");
         document.getElementById("group-create-footer").classList.toggle("hidden", mode !== "group");
         renderUsersList();
       });
     });
+    const initActiveModeTab = card.querySelector(".auth-tab.active");
+    if (modeTrack && initActiveModeTab) {
+      requestAnimationFrame(() => window.LanApp?.craft?.animateSegPill?.(modeTrack, initActiveModeTab, "new-chat-mode"));
+    }
 
     document.getElementById("user-search-input").addEventListener("input", renderUsersList);
     document.getElementById("new-chat-close").addEventListener("click", actions.closeModal);
@@ -466,20 +472,51 @@
       fileInput.value = "";
     });
 
-    // Support clipboard paste & drag-and-drop uploads inside the active chat
+    // Support clipboard paste (files + screenshot items) & drag-and-drop uploads inside active chat
     msgInput.addEventListener("paste", async (e) => {
       const c = chat.getActiveConversation();
-      if (!c || !e.clipboardData || !e.clipboardData.files || e.clipboardData.files.length === 0) return;
+      if (!c || !e.clipboardData) return;
+      const directFiles = e.clipboardData.files ? Array.from(e.clipboardData.files) : [];
+      const itemFiles = !directFiles.length && e.clipboardData.items
+        ? Array.from(e.clipboardData.items)
+            .filter((item) => item.kind === "file")
+            .map((item) => item.getAsFile())
+            .filter(Boolean)
+        : [];
+      const files = directFiles.length ? directFiles : itemFiles;
+      if (!files.length) return;
       e.preventDefault();
-      await attachments.handleFileSelection(Array.from(e.clipboardData.files), c.id);
+      await attachments.handleFileSelection(files, c.id);
     });
 
-    const chatPane = document.querySelector(".chat-pane");
-    if (chatPane) {
-      chatPane.addEventListener("dragover", (e) => {
-        if (chat.getActiveConversation()) e.preventDefault();
+    const chatDropStage = document.getElementById("chat-messages") || document.querySelector(".chat-pane");
+    if (chatDropStage) {
+      let dragDepth = 0;
+      const hasDraggedFiles = (e) => {
+        const dt = e.dataTransfer;
+        if (!dt) return false;
+        if (dt.types && Array.from(dt.types).includes("Files")) return true;
+        return Boolean(dt.files && dt.files.length > 0);
+      };
+      chatDropStage.addEventListener("dragenter", (e) => {
+        if (!chat.getActiveConversation() || !hasDraggedFiles(e)) return;
+        e.preventDefault();
+        dragDepth += 1;
+        chatDropStage.classList.add("is-drag-drop");
       });
-      chatPane.addEventListener("drop", async (e) => {
+      chatDropStage.addEventListener("dragover", (e) => {
+        if (!chat.getActiveConversation() || !hasDraggedFiles(e)) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+        chatDropStage.classList.add("is-drag-drop");
+      });
+      chatDropStage.addEventListener("dragleave", () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) chatDropStage.classList.remove("is-drag-drop");
+      });
+      chatDropStage.addEventListener("drop", async (e) => {
+        dragDepth = 0;
+        chatDropStage.classList.remove("is-drag-drop");
         const c = chat.getActiveConversation();
         if (!c || !e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
         e.preventDefault();
@@ -502,26 +539,60 @@
     if (moreBtn && moreMenu) {
       moreBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        const rect = moreBtn.getBoundingClientRect();
-        moreMenu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 210))}px`;
-        moreMenu.style.top = `${Math.max(8, rect.top - 92)}px`;
-        moreMenu.classList.toggle("hidden");
+        const willOpen = moreMenu.classList.contains("hidden");
+        if (willOpen) {
+          const rect = moreBtn.getBoundingClientRect();
+          moreMenu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 220))}px`;
+          moreMenu.style.top = `${Math.max(8, rect.top - 104)}px`;
+          moreMenu.classList.remove("hidden");
+          moreBtn.setAttribute("aria-expanded", "true");
+          window.LanApp?.craft?.applyOriginPop?.(moreMenu, moreBtn);
+        } else {
+          moreMenu.classList.add("hidden");
+          moreBtn.setAttribute("aria-expanded", "false");
+        }
       });
       document.addEventListener("click", (e) => {
         if (!moreMenu.classList.contains("hidden") && !moreMenu.contains(e.target) && e.target !== moreBtn) {
           moreMenu.classList.add("hidden");
+          moreBtn.setAttribute("aria-expanded", "false");
         }
       });
     }
 
     document.getElementById("open-poll-btn")?.addEventListener("click", () => {
       moreMenu?.classList.add("hidden");
+      moreBtn?.setAttribute("aria-expanded", "false");
       openCreatePollModal();
     });
-    document.getElementById("open-schedule-btn")?.addEventListener("click", () => {
+    const handleScheduleOpen = () => {
       moreMenu?.classList.add("hidden");
+      moreBtn?.setAttribute("aria-expanded", "false");
       openScheduleModal();
-    });
+    };
+    document.getElementById("schedule-msg-btn")?.addEventListener("click", handleScheduleOpen);
+    document.getElementById("open-schedule-btn")?.addEventListener("click", handleScheduleOpen);
+
+    // Clinician 1-tap verified protocol quick-replies bar
+    const clinProtoBar = document.getElementById("clin-protocols-bar");
+    const clinProtoToggle = document.getElementById("clin-proto-toggle");
+    if (clinProtoBar && clinProtoToggle) {
+      clinProtoToggle.addEventListener("click", () => {
+        const collapsed = clinProtoBar.classList.toggle("is-collapsed");
+        clinProtoToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      });
+      clinProtoBar.addEventListener("click", (e) => {
+        const chip = e.target.closest(".clin-proto-chip");
+        if (!chip) return;
+        const tpl = (chip.dataset.proto || chip.dataset.template || chip.dataset.text || chip.textContent || "").trim();
+        if (!tpl) return;
+        msgInput.value = tpl;
+        msgInput.style.height = "auto";
+        msgInput.style.height = `${Math.min(msgInput.scrollHeight, 128)}px`;
+        msgInput.dispatchEvent(new Event("input", { bubbles: true }));
+        msgInput.focus();
+      });
+    }
 
     document.getElementById("call-audio-btn")?.addEventListener("click", () => {
       const c = chat.getActiveConversation();

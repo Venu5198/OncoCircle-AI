@@ -5954,6 +5954,428 @@ body.patient-surface .medical-hud-view :where(
   object-fit: cover;
 }
 
+/* ============================================================
+   Care Rooms Full Messenger Upgrades (Clinical Daylight)
+   ============================================================ */
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 8px;
+  border-bottom: 1.5px solid var(--border, rgba(15, 23, 42, 0.08));
+  background: var(--bg-surface, #ffffff);
+}
+
+.sidebar-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink-primary, #0f172a);
+  letter-spacing: -0.015em;
+}
+
+.sidebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sidebar-action-pill {
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chat-messages-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-canvas, #f8fafc);
+}
+
+.chat-messages-stage .messages-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.chat-drag-overlay {
+  position: absolute;
+  inset: 12px;
+  z-index: 25;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #0d9488;
+  border-radius: 16px;
+  background: rgba(240, 253, 250, 0.92);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+.chat-messages-stage.is-drag-drop .chat-drag-overlay {
+  display: flex;
+}
+
+.chat-drag-overlay-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px 28px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1.5px solid rgba(13, 148, 136, 0.28);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1);
+  text-align: center;
+  color: #0f172a;
+}
+
+.chat-drag-overlay-card span {
+  font-size: 0.88rem;
+  color: #475569;
+}
+
+.chat-jump-bottom {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  z-index: 18;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(13, 148, 136, 0.35);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  color: #0f766e;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+}
+
+.chat-jump-bottom:hover {
+  background: #f0fdfa;
+}
+
+.date-divider {
+  position: sticky;
+  top: 6px;
+  z-index: 6;
+  align-self: center;
+  backdrop-filter: blur(8px);
+}
+
+.composer-more-menu {
+  position: fixed;
+  z-index: 70;
+  min-width: 196px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(15, 23, 42, 0.1);
+  background: #ffffff;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
+  padding: 6px;
+}
+
+.composer-more-menu .context-item {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+/* Clinician 1-Tap Verified Protocols Bar */
+.clin-protocols-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1.5px solid rgba(15, 23, 42, 0.08);
+  background: #f0fdfa;
+}
+
+.clin-proto-toggle {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(13, 148, 136, 0.35);
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.clin-proto-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.clin-protocols-bar.is-collapsed .clin-proto-chips {
+  display: none;
+}
+
+.clin-proto-chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+  color: #243b42;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clin-proto-chip:hover {
+  border-color: #0d9488;
+  background: #ffffff;
+  color: #0f766e;
+}
+
+/* Structured Clinical Room Cards (Alert / 3D Pin / e-Rx) */
+.message-bubble.has-clin-card {
+  padding: 10px 12px;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1.5px solid rgba(15, 23, 42, 0.1);
+}
+
+.clin-room-card {
+  border-left: 4px solid #0d9488;
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: #f8fafc;
+}
+
+.clin-room-card.tone-red {
+  border-left-color: #dc2626;
+  background: #fef2f2;
+}
+
+.clin-room-card.tone-amber {
+  border-left-color: #d97706;
+  background: #fffbeb;
+}
+
+.clin-room-card.tone-teal {
+  border-left-color: #0d9488;
+  background: #f0fdfa;
+}
+
+.clin-room-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.clin-room-badge {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.clin-room-card.tone-red .clin-room-badge { color: #b91c1c; }
+.clin-room-card.tone-amber .clin-room-badge { color: #b45309; }
+.clin-room-card.tone-teal .clin-room-badge { color: #0f766e; }
+
+.clin-room-card-body {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: #0f172a;
+}
+
+.clin-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.clin-msg-ack-btn {
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #0d9488;
+  background: #0d9488;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.clin-msg-ack-btn.is-acked {
+  border-color: #15803d;
+  background: #f0fdf4;
+  color: #15803d;
+  cursor: default;
+}
+
+.chat-listen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(13, 148, 136, 0.3);
+  background: #f0fdfa;
+  color: #0f766e;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-right: auto;
+}
+
+.chat-listen-btn:hover {
+  background: #ccfbf1;
+}
+
+/* Conversation Info 4-Tab Drawer */
+.info-drawer-head {
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid rgba(15, 23, 42, 0.08);
+  margin-bottom: 10px;
+}
+
+.info-drawer-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1f5f9;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  margin-bottom: 12px;
+}
+
+.info-tab-btn {
+  position: relative;
+  z-index: 1;
+  min-height: 38px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.info-tab-btn.active {
+  color: #0f766e;
+  font-weight: 700;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.info-section-block {
+  margin-top: 14px;
+}
+
+.info-media-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.info-media-thumb {
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid rgba(15, 23, 42, 0.08);
+  background: #f1f5f9;
+  cursor: pointer;
+}
+
+.info-media-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.link-preview-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(13, 148, 136, 0.22);
+  background: #f8fafc;
+  color: #0f172a;
+  text-decoration: none;
+}
+
+.link-preview-card:hover {
+  border-color: #0d9488;
+  background: #f0fdfa;
+}
+
+.link-preview-host {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0f766e;
+}
+
+.link-preview-url {
+  font-size: 0.78rem;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Accessibility & Neuropathy-Safe 48px Touch Targets in Care Rooms */
+.big-tap .sidebar-action-pill,
+.big-tap .clin-msg-ack-btn,
+.big-tap .clin-proto-chip,
+.big-tap .clin-proto-toggle,
+.big-tap .chat-jump-bottom,
+.big-tap .composer .icon-btn,
+.big-tap .chat-header-actions .icon-btn {
+  min-height: 48px;
+  min-width: 48px;
+}
+
+@media (max-width: 768px) {
+  .sidebar-action-pill,
+  .clin-msg-ack-btn,
+  .clin-proto-chip,
+  .clin-proto-toggle,
+  .chat-jump-bottom,
+  .composer .icon-btn,
+  .chat-header-actions .icon-btn,
+  .info-tab-btn {
+    min-height: 48px;
+  }
+
+  .chat-jump-bottom {
+    right: 12px;
+    bottom: 10px;
+  }
+}
+
 
 
 

@@ -18,6 +18,99 @@ window.LanApp = window.LanApp || {};
   let editTarget = null;
   let typingTimeout = null;
   let isTypingSent = false;
+  let isNearBottom = true;
+  let unreadWhileScrolledUp = 0;
+  let scrollControlBound = false;
+
+  function updateJumpBottomBtn() {
+    const btn = document.getElementById("chat-jump-bottom-btn");
+    if (!btn) return;
+    if (!activeConversationId || isNearBottom) {
+      btn.classList.add("hidden");
+      return;
+    }
+    btn.classList.remove("hidden");
+    btn.textContent =
+      unreadWhileScrolledUp > 0
+        ? `↓ ${unreadWhileScrolledUp} New Message${unreadWhileScrolledUp > 1 ? "s" : ""}`
+        : "↓ Latest";
+  }
+
+  function bindScrollAndJumpControl() {
+    if (scrollControlBound) return;
+    const scrollEl = document.getElementById("messages-scroll");
+    const jumpBtn = document.getElementById("chat-jump-bottom-btn");
+    if (!scrollEl || !jumpBtn) return;
+    scrollControlBound = true;
+    scrollEl.addEventListener("scroll", () => {
+      const distFromBottom = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
+      isNearBottom = distFromBottom < 80;
+      if (isNearBottom) unreadWhileScrolledUp = 0;
+      updateJumpBottomBtn();
+    });
+    jumpBtn.addEventListener("click", () => {
+      isNearBottom = true;
+      unreadWhileScrolledUp = 0;
+      scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: "smooth" });
+      updateJumpBottomBtn();
+    });
+  }
+
+  function classifyClinicalCard(msg, conv) {
+    if (!msg || msg.deleted_at || !msg.content) return null;
+    const text = String(msg.content);
+    const isClinicalConv = Boolean(
+      conv && (conv.room_type === "clinical" || /clinical\s*room/i.test(conv.name || ""))
+    );
+    const hasMarker = /^\[(?:RED|AMBER|CHEMO|FIT-FOR|e-?PRESCRIPTION|3D|LAB|ORDER|CYCLE|SOS)/i.test(text);
+    if (!isClinicalConv && !hasMarker) return null;
+
+    if (/\[RED\s*TRIAGE|NEUTROPENIC|FEVER\s*[>≥]?\s*38|SPO2\s*[<≤]?\s*92|URGENT\s*CBC|EMERGENCY\s*SOS|\[SOS/i.test(text)) {
+      return { tone: "red", icon: "🚨", badge: "Triage / Red Alert", ackable: true };
+    }
+    if (/3D\s*PAIN\s*PIN|\[3D|DEFERRED|HOLD|CTCAE|AMBER|TOXICITY|MISSED/i.test(text)) {
+      const isPin = /3D|PAIN\s*PIN/i.test(text);
+      return { tone: "amber", icon: isPin ? "📍" : "⚠️", badge: isPin ? "3D Symptom Pin" : "Cycle / Hold Notice", ackable: true };
+    }
+    if (/e-?PRESCRIPTION|FIT-FOR-TREATMENT|\[CHEMO|PHLEBOTOM|CBC\s*REPORT|CLEARANCE|ORDER|RX/i.test(text)) {
+      const isRx = /e-?PRESCRIPTION|\bRX\b/i.test(text);
+      return { tone: "teal", icon: isRx ? "💊" : "🩺", badge: isRx ? "Hospital e-Rx" : "Clinical Order", ackable: true };
+    }
+    return null;
+  }
+
+  async function acknowledgeClinicalMessage(msg, btnEl) {
+    if (!msg || !currentUser || currentUser.role !== "clinician") return;
+    if (btnEl) btnEl.disabled = true;
+    try {
+      const alreadyAcked = Boolean(
+        msg.reactions && msg.reactions.some((r) => r.emoji === "👍" && r.reacted_by_me)
+      );
+      if (!alreadyAcked) {
+        await toggleReactionOptimistic(msg.id, "👍");
+      }
+      // Best-effort sync with matching open TriageAlert if this message reflects a live alert
+      try {
+        const alerts = await ns.api.get("/api/triage-alerts?only_open=true");
+        if (Array.isArray(alerts) && alerts.length > 0) {
+          const lower = (msg.content || "").toLowerCase();
+          const match = alerts.find(
+            (a) =>
+              (a.title && lower.includes(String(a.title).toLowerCase().slice(0, 16))) ||
+              /red\s*triage|fever|spo2|sos/i.test(lower)
+          );
+          if (match) {
+            await ns.api.post(`/api/alerts/${match.id}/acknowledge`, {});
+          }
+        }
+      } catch (_) {}
+      ns.notify.toast("Clinical alert acknowledged", "success");
+    } catch (err) {
+      ns.notify.toast(err.message || "Acknowledge failed", "error");
+    } finally {
+      if (btnEl) btnEl.disabled = false;
+    }
+  }
 
   function setCurrentUser(u) {
     currentUser = u;
@@ -230,6 +323,10 @@ window.LanApp = window.LanApp || {};
 
   async function selectConversation(convId) {
     activeConversationId = convId;
+    isNearBottom = true;
+    unreadWhileScrolledUp = 0;
+    bindScrollAndJumpControl();
+    updateJumpBottomBtn();
     setReplyTarget(null);
     setEditTarget(null);
     ns.attachments.clearPending();
@@ -552,7 +649,44 @@ window.LanApp = window.LanApp || {};
         });
         bubble.appendChild(pollCard);
       } else {
-        if (msg.content) {
+        const isClinicalRoom = Boolean(
+          conv && (conv.room_type === "clinical" || /clinical\s*room/i.test(conv.name || ""))
+        );
+        const clinCard = msg.content ? classifyClinicalCard(msg, conv) : null;
+        if (msg.content && clinCard) {
+          bubble.classList.add("has-clin-card");
+          const cardEl = document.createElement("div");
+          cardEl.className = `clin-room-card tone-${clinCard.tone}`;
+          const headEl = document.createElement("div");
+          headEl.className = "clin-room-card-head";
+          headEl.innerHTML = `<span class="clin-room-badge">${clinCard.icon} ${ns.api.escapeHtml(clinCard.badge)}</span>`;
+          cardEl.appendChild(headEl);
+
+          const bodyEl = document.createElement("div");
+          bodyEl.className = "message-text clin-room-card-body";
+          renderTextWithLinks(bodyEl, msg.content);
+          cardEl.appendChild(bodyEl);
+
+          if (currentUser && currentUser.role === "clinician" && clinCard.ackable && !isMine) {
+            const isAcked = Boolean(
+              msg.reactions && msg.reactions.some((r) => r.emoji === "👍" && r.reacted_by_me)
+            );
+            const actWrap = document.createElement("div");
+            actWrap.className = "clin-card-actions";
+            const ackBtn = document.createElement("button");
+            ackBtn.type = "button";
+            ackBtn.className = "btn clin-msg-ack-btn" + (isAcked ? " is-acked" : "");
+            ackBtn.textContent = isAcked ? "✓ Acknowledged" : "✓ Acknowledge";
+            if (isAcked) ackBtn.disabled = true;
+            ackBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              acknowledgeClinicalMessage(msg, ackBtn);
+            });
+            actWrap.appendChild(ackBtn);
+            cardEl.appendChild(actWrap);
+          }
+          bubble.appendChild(cardEl);
+        } else if (msg.content) {
           const textEl = document.createElement("div");
           textEl.className = "message-text" + (isJumboEmoji(msg.content) ? " jumbo-emoji" : "");
           const links = renderTextWithLinks(textEl, msg.content);
@@ -566,12 +700,12 @@ window.LanApp = window.LanApp || {};
             card.target = "_blank";
             card.rel = "noopener noreferrer";
             card.innerHTML = `
-              <span style="font-size:1.15rem;">🔗</span>
+              <span class="link-preview-ico">🔗</span>
               <span style="min-width:0;flex:1;">
                 <div class="link-preview-host">${ns.api.escapeHtml(firstUrl.hostname)}</div>
                 <div class="link-preview-url">${ns.api.escapeHtml(firstUrl.href)}</div>
               </span>
-              <span style="font-size:0.85rem;">↗</span>
+              <span class="link-preview-ext">↗</span>
             `;
             bubble.appendChild(card);
           }
@@ -591,11 +725,30 @@ window.LanApp = window.LanApp || {};
       if (msg.is_starred) badges.push("★");
       if (msg.expires_at) badges.push("⏱");
       if (msg.edited_at && !msg.deleted_at) badges.push("edited");
+
+      const isClinicalMsg = Boolean(
+        !msg.deleted_at &&
+          msg.content &&
+          ((conv && (conv.room_type === "clinical" || /clinical\s*room/i.test(conv.name || ""))) ||
+            classifyClinicalCard(msg, conv))
+      );
       footer.innerHTML = `
         <span>${badges.join(" ")}</span>
         <span>${ns.api.escapeHtml(ns.api.formatTime(msg.created_at))}</span>
         ${isMine ? renderTick(msg.status) : ""}
       `;
+      if (isClinicalMsg) {
+        const listenBtn = document.createElement("button");
+        listenBtn.type = "button";
+        listenBtn.className = "chat-listen-btn";
+        listenBtn.textContent = "🔊 Listen";
+        listenBtn.title = "Listen in selected language";
+        listenBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          ns.notify?.speakText?.(msg.content, listenBtn);
+        });
+        footer.prepend(listenBtn);
+      }
       bubble.appendChild(footer);
 
       const trigger = document.createElement("button");
@@ -660,11 +813,14 @@ window.LanApp = window.LanApp || {};
     });
     pendingReactionBurst = null;
 
-    if (scrollToBottom) {
+    if (scrollToBottom || isNearBottom) {
       const scrollEl = document.getElementById("messages-scroll");
       scrollEl.scrollTop = scrollEl.scrollHeight;
+      isNearBottom = true;
+      unreadWhileScrolledUp = 0;
       ns.craft?.bindElasticScroll?.(scrollEl);
     }
+    updateJumpBottomBtn();
   }
 
   function scrollToMessage(messageId) {
@@ -705,7 +861,12 @@ window.LanApp = window.LanApp || {};
 
     messagesByConv.set(msg.conversation_id, list);
     if (msg.conversation_id === activeConversationId) {
-      renderMessages(msg.conversation_id, idx < 0);
+      const isOwn = currentUser && msg.sender_id === currentUser.id;
+      const shouldScroll = idx < 0 && (isOwn || isNearBottom);
+      if (idx < 0 && !isOwn && !isNearBottom) {
+        unreadWhileScrolledUp += 1;
+      }
+      renderMessages(msg.conversation_id, shouldScroll);
       if (msg.is_pinned) {
         refreshPinnedBar(msg.conversation_id);
       }
@@ -1037,45 +1198,7 @@ window.LanApp = window.LanApp || {};
 
   async function openPinnedPanel() {
     if (!activeConversationId) return;
-    const conv = getActiveConversation();
-    const meMember = conv.members.find((m) => m.user.id === currentUser.id);
-    const canPin = conv.type === "private" || Boolean(meMember && meMember.is_admin);
-    openSidePanel("Pinned Messages", async (body) => {
-      body.innerHTML = `<div class="muted-state">Loading pinned messages...</div>`;
-      try {
-        const items = await ns.api.get(`/api/conversations/${activeConversationId}/pinned`);
-        if (items.length === 0) {
-          body.innerHTML = `<div class="muted-state">No pinned messages in this conversation.</div>`;
-          return;
-        }
-        body.innerHTML = "";
-        items.forEach((m) => {
-          const row = document.createElement("div");
-          row.className = "list-row";
-          row.style.flexDirection = "column";
-          row.style.alignItems = "stretch";
-          row.innerHTML = `
-            <div style="font-size:0.8rem;font-weight:700;color:var(--accent);">${ns.api.escapeHtml(m.sender_name)}</div>
-            <div style="font-size:0.88rem;margin:4px 0;">${ns.api.escapeHtml(m.content || `[${m.message_type}]`)}</div>
-            <div style="display:flex;gap:8px;justify-content:flex-end;">
-              <button type="button" class="btn btn-secondary jump-btn" style="min-height:30px;padding:4px 10px;">Jump</button>
-              ${canPin ? `<button type="button" class="btn btn-secondary unpin-btn" style="min-height:30px;padding:4px 10px;">Unpin</button>` : ""}
-            </div>
-          `;
-          row.querySelector(".jump-btn").addEventListener("click", () => scrollToMessage(m.id));
-          const unpin = row.querySelector(".unpin-btn");
-          if (unpin) {
-            unpin.addEventListener("click", async () => {
-              await ns.api.post(`/api/messages/${m.id}/pin`, { pinned: false });
-              openPinnedPanel();
-            });
-          }
-          body.appendChild(row);
-        });
-      } catch (err) {
-        body.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
-      }
-    });
+    openConversationInfoPanel("pinned");
   }
 
   async function openStarredPanel() {
@@ -1118,65 +1241,257 @@ window.LanApp = window.LanApp || {};
     });
   }
 
-  function openConversationInfoPanel() {
+  function openConversationInfoPanel(initialTab = "members") {
     const conv = getActiveConversation();
     if (!conv) return;
     const meMember = conv.members.find((m) => m.user.id === currentUser.id);
     const isAdmin = Boolean(meMember && meMember.is_admin);
     const canEditSettings = conv.type === "private" || isAdmin;
+    const canPin = conv.type === "private" || isAdmin;
+    let activeTab = ["members", "pinned", "labs", "media"].includes(initialTab) ? initialTab : "members";
 
     openSidePanel("Conversation Info", (body) => {
       const title = getConversationTitle(conv);
       body.innerHTML = `
-        <div>
+        <div class="info-drawer-head">
           <div style="font-weight:700;font-size:1.05rem;">${ns.api.escapeHtml(title)}</div>
-          <div style="font-size:0.82rem;color:var(--text-muted);">${conv.type === "group" ? "Group conversation" : "Private conversation"}</div>
+          <div style="font-size:0.82rem;color:var(--text-muted);">${conv.type === "group" ? "Group Care Room" : "Direct Message"}</div>
         </div>
 
-        ${
-          conv.type === "group" && isAdmin
-            ? `<form id="rename-group-form" class="form-group">
-                <label for="group-name-input">Group Name</label>
-                <div style="display:flex;gap:6px;">
-                  <input id="group-name-input" class="input" value="${ns.api.escapeHtml(conv.name || "")}" required maxlength="100" />
-                  <button type="submit" class="btn btn-primary">Save Name</button>
-                </div>
-              </form>`
-            : ""
-        }
-
-        <div class="form-group">
-          <label for="disappearing-select">Disappearing Messages</label>
-          <select id="disappearing-select" class="input" ${canEditSettings ? "" : "disabled"}>
-            <option value="0">Off</option>
-            <option value="30">30 seconds</option>
-            <option value="300">5 minutes</option>
-            <option value="3600">1 hour</option>
-            <option value="86400">24 hours</option>
-            <option value="604800">7 days</option>
-          </select>
-          <small style="color:var(--text-muted);font-size:0.76rem;">Applies to newly sent messages. Expired messages are purged automatically.</small>
+        <div class="info-drawer-tabs" id="info-drawer-tabs" role="tablist">
+          <button type="button" class="info-tab-btn${activeTab === "members" ? " active" : ""}" data-tab="members" role="tab">Members</button>
+          <button type="button" class="info-tab-btn${activeTab === "pinned" ? " active" : ""}" data-tab="pinned" role="tab">Pinned</button>
+          <button type="button" class="info-tab-btn${activeTab === "labs" ? " active" : ""}" data-tab="labs" role="tab">Shared Labs</button>
+          <button type="button" class="info-tab-btn${activeTab === "media" ? " active" : ""}" data-tab="media" role="tab">Voice &amp; Media</button>
         </div>
 
-        <div>
-          <h4 style="margin:0 0 8px;font-size:0.9rem;">Scheduled Messages</h4>
-          <div id="info-scheduled-list" class="list-scroll" style="max-height:150px;"><div class="muted-state" style="padding:8px;">Loading...</div></div>
+        <div id="info-pane-members" class="info-tab-pane${activeTab === "members" ? "" : " hidden"}">
+          ${
+            conv.type === "group" && isAdmin
+              ? `<form id="rename-group-form" class="form-group">
+                  <label for="group-name-input">Group Name</label>
+                  <div style="display:flex;gap:6px;">
+                    <input id="group-name-input" class="input" value="${ns.api.escapeHtml(conv.name || "")}" required maxlength="100" />
+                    <button type="submit" class="btn btn-primary">Save Name</button>
+                  </div>
+                </form>`
+              : ""
+          }
+
+          <div class="form-group">
+            <label for="disappearing-select">Disappearing Messages</label>
+            <select id="disappearing-select" class="input" ${canEditSettings ? "" : "disabled"}>
+              <option value="0">Off</option>
+              <option value="30">30 seconds</option>
+              <option value="300">5 minutes</option>
+              <option value="3600">1 hour</option>
+              <option value="86400">24 hours</option>
+              <option value="604800">7 days</option>
+            </select>
+            <small style="color:var(--text-muted);font-size:0.78rem;">Applies to newly sent messages. Expired messages are purged automatically.</small>
+          </div>
+
+          <div class="info-section-block">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <h4 style="margin:0;font-size:0.9rem;">Scheduled Messages</h4>
+              <span id="info-scheduled-badge" class="badge-pill">0</span>
+            </div>
+            <div id="info-scheduled-list" class="list-scroll" style="max-height:150px;"><div class="muted-state" style="padding:8px;">Loading...</div></div>
+          </div>
+
+          <div class="info-section-block">
+            <h4 style="margin:0 0 8px;font-size:0.9rem;">Members (${conv.members.length})</h4>
+            <div id="info-members-list" class="list-scroll"></div>
+          </div>
+
+          ${
+            conv.type === "group" && isAdmin
+              ? `<form id="add-member-form" style="display:flex;gap:6px;margin-top:8px;">
+                  <select id="add-member-select" class="input"></select>
+                  <button type="submit" class="btn btn-primary">Add Member</button>
+                </form>`
+              : ""
+          }
         </div>
 
-        <div>
-          <h4 style="margin:0 0 8px;font-size:0.9rem;">Members (${conv.members.length})</h4>
-          <div id="info-members-list" class="list-scroll"></div>
+        <div id="info-pane-pinned" class="info-tab-pane${activeTab === "pinned" ? "" : " hidden"}">
+          <div id="info-pinned-list" class="list-scroll"><div class="muted-state" style="padding:10px;">Loading pinned messages...</div></div>
         </div>
 
-        ${
-          conv.type === "group" && isAdmin
-            ? `<form id="add-member-form" style="display:flex;gap:6px;">
-                <select id="add-member-select" class="input"></select>
-                <button type="submit" class="btn btn-primary">Add Member</button>
-              </form>`
-            : ""
-        }
+        <div id="info-pane-labs" class="info-tab-pane${activeTab === "labs" ? "" : " hidden"}">
+          <div id="info-labs-list" class="list-scroll"><div class="muted-state" style="padding:10px;">Loading shared labs &amp; documents...</div></div>
+        </div>
+
+        <div id="info-pane-media" class="info-tab-pane${activeTab === "media" ? "" : " hidden"}">
+          <div id="info-media-list" class="list-scroll"><div class="muted-state" style="padding:10px;">Loading voice notes &amp; media...</div></div>
+        </div>
       `;
+
+      const tabsEl = document.getElementById("info-drawer-tabs");
+      let pinnedLoaded = false;
+      let archivePromise = null;
+
+      function loadArchiveOnce() {
+        if (!archivePromise) {
+          archivePromise = ns.api.get(`/api/conversations/${conv.id}/messages?limit=100`).catch(() => ({ items: [] }));
+        }
+        return archivePromise;
+      }
+
+      async function loadPinnedTab() {
+        const box = document.getElementById("info-pinned-list");
+        if (!box) return;
+        try {
+          const items = await ns.api.get(`/api/conversations/${conv.id}/pinned`);
+          if (!items || items.length === 0) {
+            box.innerHTML = `<div class="muted-state">No pinned messages in this conversation.</div>`;
+            return;
+          }
+          box.innerHTML = "";
+          items.forEach((m) => {
+            const row = document.createElement("div");
+            row.className = "list-row";
+            row.style.flexDirection = "column";
+            row.style.alignItems = "stretch";
+            row.innerHTML = `
+              <div style="font-size:0.82rem;font-weight:700;color:var(--accent);">${ns.api.escapeHtml(m.sender_name)}</div>
+              <div style="font-size:0.88rem;margin:4px 0;">${ns.api.escapeHtml(m.content || `[${m.message_type}]`)}</div>
+              <div style="display:flex;gap:8px;justify-content:flex-end;">
+                <button type="button" class="btn btn-secondary jump-btn" style="min-height:36px;padding:4px 12px;">Jump</button>
+                ${canPin ? `<button type="button" class="btn btn-secondary unpin-btn" style="min-height:36px;padding:4px 12px;">Unpin</button>` : ""}
+              </div>
+            `;
+            row.querySelector(".jump-btn").addEventListener("click", () => scrollToMessage(m.id));
+            const unpin = row.querySelector(".unpin-btn");
+            if (unpin) {
+              unpin.addEventListener("click", async () => {
+                await ns.api.post(`/api/messages/${m.id}/pin`, { pinned: false });
+                pinnedLoaded = false;
+                loadPinnedTab();
+                refreshPinnedBar(conv.id);
+              });
+            }
+            box.appendChild(row);
+          });
+        } catch (err) {
+          box.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      async function loadLabsAndMediaTabs() {
+        const labsBox = document.getElementById("info-labs-list");
+        const mediaBox = document.getElementById("info-media-list");
+        if (!labsBox || !mediaBox) return;
+        const page = await loadArchiveOnce();
+        const items = page?.items || [];
+        const docAtts = [];
+        const mediaAtts = [];
+        const voiceAtts = [];
+
+        items.forEach((m) => {
+          (m.attachments || []).forEach((att) => {
+            const ct = String(att.mime_type || att.content_type || "").toLowerCase();
+            if (ct.startsWith("audio/")) {
+              voiceAtts.push({ att, msg: m });
+            } else if (ct.startsWith("image/") || ct.startsWith("video/")) {
+              mediaAtts.push({ att, msg: m });
+            } else {
+              docAtts.push({ att, msg: m });
+            }
+          });
+        });
+
+        if (docAtts.length === 0) {
+          labsBox.innerHTML = `<div class="muted-state">No shared lab PDFs or clinical documents yet.</div>`;
+        } else {
+          labsBox.innerHTML = "";
+          docAtts.forEach(({ att, msg }) => {
+            const row = document.createElement("div");
+            row.className = "list-row";
+            const fname = att.original_filename || att.filename || "Clinical Document";
+            row.innerHTML = `
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:0.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📄 ${ns.api.escapeHtml(fname)}</div>
+                <div style="font-size:0.76rem;color:var(--text-muted);">${ns.api.escapeHtml(msg.sender_name)} · ${ns.api.escapeHtml(ns.api.formatDateTime(msg.created_at))}</div>
+              </div>
+              <button type="button" class="btn btn-secondary dl-lab-btn" style="min-height:36px;padding:4px 10px;">Download</button>
+            `;
+            row.querySelector(".dl-lab-btn").addEventListener("click", () => ns.attachments.downloadAttachment(att));
+            labsBox.appendChild(row);
+          });
+        }
+
+        if (voiceAtts.length === 0 && mediaAtts.length === 0) {
+          mediaBox.innerHTML = `<div class="muted-state">No voice notes or images shared yet.</div>`;
+        } else {
+          mediaBox.innerHTML = "";
+          if (mediaAtts.length > 0) {
+            const h = document.createElement("h4");
+            h.style.cssText = "margin:0 0 8px;font-size:0.86rem;";
+            h.textContent = `Images & Scans (${mediaAtts.length})`;
+            mediaBox.appendChild(h);
+            const grid = document.createElement("div");
+            grid.className = "info-media-grid";
+            mediaAtts.forEach(({ att }) => {
+              const card = document.createElement("button");
+              card.type = "button";
+              card.className = "info-media-thumb";
+              card.title = att.original_filename || "Image";
+              const img = document.createElement("img");
+              img.alt = att.original_filename || "Shared image";
+              img.loading = "lazy";
+              ns.attachments.fetchAuthorizedBlobUrl(att.download_url).then((u) => {
+                img.src = u;
+              }).catch(() => {});
+              card.appendChild(img);
+              card.addEventListener("click", () => ns.attachments.openImagePreview(att));
+              grid.appendChild(card);
+            });
+            mediaBox.appendChild(grid);
+          }
+          if (voiceAtts.length > 0) {
+            const h = document.createElement("h4");
+            h.style.cssText = "margin:12px 0 8px;font-size:0.86rem;";
+            h.textContent = `Voice Notes (${voiceAtts.length})`;
+            mediaBox.appendChild(h);
+            voiceAtts.forEach(({ att, msg }) => {
+              const wrap = document.createElement("div");
+              wrap.className = "list-row";
+              wrap.style.flexDirection = "column";
+              wrap.style.alignItems = "stretch";
+              const meta = document.createElement("div");
+              meta.style.cssText = "font-size:0.78rem;color:var(--text-muted);margin-bottom:4px;";
+              meta.textContent = `${msg.sender_name} · ${ns.api.formatDateTime(msg.created_at)}`;
+              wrap.appendChild(meta);
+              wrap.appendChild(ns.attachments.renderAttachmentElement(att));
+              mediaBox.appendChild(wrap);
+            });
+          }
+        }
+      }
+
+      function switchTab(tabKey) {
+        activeTab = tabKey;
+        tabsEl.querySelectorAll(".info-tab-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.tab === tabKey);
+        });
+        ["members", "pinned", "labs", "media"].forEach((k) => {
+          document.getElementById(`info-pane-${k}`)?.classList.toggle("hidden", k !== tabKey);
+        });
+        const btn = tabsEl.querySelector(`.info-tab-btn[data-tab="${tabKey}"]`);
+        if (btn) ns.craft?.animateSegPill?.(tabsEl, btn, "info-drawer-tabs");
+        if (tabKey === "pinned" && !pinnedLoaded) {
+          pinnedLoaded = true;
+          loadPinnedTab();
+        } else if (tabKey === "labs" || tabKey === "media") {
+          loadLabsAndMediaTabs();
+        }
+      }
+
+      tabsEl.querySelectorAll(".info-tab-btn").forEach((b) => {
+        b.addEventListener("click", () => switchTab(b.dataset.tab));
+      });
+      requestAnimationFrame(() => switchTab(activeTab));
 
       const disSelect = document.getElementById("disappearing-select");
       disSelect.value = String(conv.disappearing_seconds || 0);
@@ -1212,6 +1527,8 @@ window.LanApp = window.LanApp || {};
       ns.api
         .get(`/api/conversations/${conv.id}/scheduled`)
         .then((schedItems) => {
+          const badge = document.getElementById("info-scheduled-badge");
+          if (badge) badge.textContent = String((schedItems || []).length);
           const sBox = document.getElementById("info-scheduled-list");
           if (!sBox) return;
           if (!schedItems || schedItems.length === 0) {
@@ -1231,7 +1548,7 @@ window.LanApp = window.LanApp || {};
             `;
             row.querySelector(".cancel-sched-btn").addEventListener("click", async () => {
               await ns.api.del(`/api/scheduled-messages/${item.id}`);
-              openConversationInfoPanel();
+              openConversationInfoPanel("members");
             });
             sBox.appendChild(row);
           });
@@ -1308,6 +1625,7 @@ window.LanApp = window.LanApp || {};
   }
 
   function bindWebSocketEvents() {
+    bindScrollAndJumpControl();
     ns.ws.on("ws.open", async () => {
       try {
         const convs = await ns.api.get("/api/conversations");
