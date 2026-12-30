@@ -92,6 +92,7 @@ async def _dispatch_client_event(
     user_oid = parse_object_id(entry.user_id, "user_id")
 
     if msg.event == WSEventType.PING:
+        await ws_manager.refresh_connection(entry.user_id, entry.connection_id)
         await ws_manager.send_to_connection(entry, WSEventType.PONG, {})
         return
 
@@ -183,10 +184,11 @@ async def _dispatch_client_event(
             )
             return
         if msg.event == WSEventType.CALL_OFFER:
-            other_online = any(
-                str(mid) != entry.user_id and ws_manager.is_user_online(str(mid))
-                for mid in conv.member_ids
-            )
+            other_online = False
+            for mid in conv.member_ids:
+                if str(mid) != entry.user_id and await ws_manager.is_user_online_async(str(mid)):
+                    other_online = True
+                    break
             if not other_online:
                 await ws_manager.send_to_connection(
                     entry,

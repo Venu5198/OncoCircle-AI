@@ -117,7 +117,10 @@ async def logout(
 
 @router.get("/me", response_model=UserSummary)
 async def me(current_user: User = Depends(get_current_user)) -> UserSummary:
-    return AuthService().to_user_summary(current_user)
+    from backend.app.websocket.manager import ws_manager
+
+    online_ids = await ws_manager.get_all_online_user_ids()
+    return AuthService().to_user_summary(current_user, online_ids=online_ids)
 
 
 @router.get("/sessions", response_model=list[SessionInfo])

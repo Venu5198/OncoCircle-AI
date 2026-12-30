@@ -48,8 +48,9 @@ class AuthService:
             hashlib.sha256,
         ).hexdigest()
 
-    def to_user_summary(self, user: User) -> UserSummary:
+    def to_user_summary(self, user: User, online_ids: Optional[set[str]] = None) -> UserSummary:
         uid = str(user.id)
+        is_online = (uid in online_ids) if online_ids is not None else ws_manager.is_user_online(uid)
         return UserSummary(
             id=uid,
             username=user.username,
@@ -65,7 +66,7 @@ class AuthService:
             preferred_language=getattr(user, "preferred_language", "en") or "en",
             is_active=user.is_active,
             is_claimed=bool(getattr(user, "is_claimed", True)),
-            is_online=ws_manager.is_user_online(uid),
+            is_online=is_online,
             last_seen=ensure_utc(user.last_seen) or utc_now(),
             created_at=ensure_utc(user.created_at) or utc_now(),
         )
@@ -83,11 +84,12 @@ class AuthService:
             expires_at=expires_at,
         )
         await self.user_repo.create_session(session)
+        online_ids = await ws_manager.get_all_online_user_ids()
         return AuthResponse(
             access_token=raw_token,
             token_type="bearer",
             expires_at=expires_at,
-            user=self.to_user_summary(user),
+            user=self.to_user_summary(user, online_ids=online_ids),
         )
 
     @staticmethod

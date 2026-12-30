@@ -41,26 +41,50 @@ class WebSocketManager:
 
     async def connect(self, user_id: str, websocket: WebSocket) -> tuple[ConnectionEntry, bool]:
         """Accept and register a connection. Returns (entry, became_online)."""
+        from backend.app.database.redis_store import redis_store
+
         await websocket.accept()
         connection_id = uuid.uuid4().hex
         entry = ConnectionEntry(connection_id=connection_id, user_id=user_id, websocket=websocket)
         async with self._lock:
             user_map = self._connections.setdefault(user_id, {})
-            became_online = len(user_map) == 0
+            local_became_online = len(user_map) == 0
             user_map[connection_id] = entry
+        remote_became_online = await redis_store.register_ws_connection(user_id, connection_id)
+        became_online = local_became_online if remote_became_online is None else remote_became_online
         return entry, became_online
 
     async def disconnect(self, user_id: str, connection_id: str) -> bool:
-        """Remove a connection. Returns True if the user now has zero connections."""
+        """Remove a connection. Returns True if the user now has zero connections across the cluster."""
+        from backend.app.database.redis_store import redis_store
+
         async with self._lock:
             user_map = self._connections.get(user_id)
             if not user_map:
                 return False
             user_map.pop(connection_id, None)
+            local_became_offline = False
             if len(user_map) == 0:
                 self._connections.pop(user_id, None)
-                return True
-            return False
+                local_became_offline = True
+        remote_became_offline = await redis_store.unregister_ws_connection(user_id, connection_id)
+        return local_became_offline if remote_became_offline is None else remote_became_offline
+
+    async def refresh_connection(self, user_id: str, connection_id: str) -> None:
+        """Refresh heartbeat TTL for an active connection in shared Redis presence."""
+        from backend.app.database.redis_store import redis_store
+
+        await redis_store.refresh_ws_connection(user_id, connection_id)
+
+    async def disconnect_all_local(self) -> None:
+        """Unregister all sockets held by this worker during graceful shutdown."""
+        from backend.app.database.redis_store import redis_store
+
+        async with self._lock:
+            pairs = [(uid, cid) for uid, conns in self._connections.items() for cid in conns.keys()]
+            self._connections.clear()
+        for uid, cid in pairs:
+            await redis_store.unregister_ws_connection(uid, cid)
 
     async def set_active_conversation(
         self, user_id: str, connection_id: str, conversation_id: Optional[str]
@@ -76,8 +100,25 @@ class WebSocketManager:
         return bool(self._connections.get(user_id))
 
     def online_user_ids(self) -> set[str]:
-        """Return a snapshot of currently connected user IDs."""
+        """Return a snapshot of currently connected local user IDs."""
         return {uid for uid, conns in self._connections.items() if conns}
+
+    async def get_all_online_user_ids(self) -> set[str]:
+        """Return online user IDs across all workers/services (Redis ZSET + local union)."""
+        from backend.app.database.redis_store import redis_store
+
+        local = self.online_user_ids()
+        remote = await redis_store.get_online_user_ids()
+        return (local | remote) if remote is not None else local
+
+    async def is_user_online_async(self, user_id: str) -> bool:
+        """Check whether user_id is online locally or in shared Redis presence."""
+        from backend.app.database.redis_store import redis_store
+
+        if self.is_user_online(user_id):
+            return True
+        remote = await redis_store.is_user_online(user_id)
+        return bool(remote)
 
     def connection_count(self) -> int:
         """Return total active WebSocket connections across all users."""
@@ -159,21 +200,35 @@ class WebSocketManager:
 
     async def deliver_local_batch(self, user_ids: Iterable[str], event: str, data: dict[str, Any]) -> None:
         """Deliver an incoming Redis Pub/Sub event batch strictly to sockets held by this worker."""
-        targets = {str(uid) for uid in user_ids if uid}
+        raw_targets = {str(uid) for uid in user_ids if uid}
+        if not raw_targets:
+            return
+        if "*" in raw_targets:
+            async with self._lock:
+                targets = set(self._connections.keys())
+        else:
+            targets = raw_targets
         if not targets:
             return
         await asyncio.gather(*(self.send_to_user(uid, event, data, _skip_remote_bridge=True) for uid in targets))
 
     async def broadcast_presence(self, user_id: str, is_online: bool, last_seen: datetime) -> None:
-        """Broadcast user.online or user.offline to all connected users."""
-        async with self._lock:
-            all_users = list(self._connections.keys())
+        """Broadcast user.online or user.offline to all connected users across all workers."""
+        from backend.app.config import get_settings
+        from backend.app.database.redis_store import redis_store
+
         event = WSEventType.USER_ONLINE if is_online else WSEventType.USER_OFFLINE
         data = {
             "user_id": user_id,
             "is_online": is_online,
             "last_seen": last_seen.isoformat(),
         }
+        settings = get_settings()
+        if settings.service_tier in ("critical", "high", "medium") and redis_store.is_connected:
+            if await redis_store.publish_ws_event(["*"], event, data):
+                return
+        async with self._lock:
+            all_users = list(self._connections.keys())
         await self.broadcast_to_users(all_users, event, data)
 
 

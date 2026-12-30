@@ -519,14 +519,14 @@ window.LanApp = window.LanApp || {};
       : `<div style="display:flex;flex-direction:column;gap:14px;min-width:0;">${subTabsHtml}<div class="hud-card"><div class="muted-state">Select a patient from the intake registry or click <strong>+ New Patient</strong> to onboard a new chart.</div></div></div>`;
 
     hudEl.innerHTML = `<div class="hud-container">${kpiHtml}<div class="admin-desk">${rosterHtml}<main class="clin-main">${detailHtml}</main></div></div>`;
-    bindAdminListeners(hudEl, sel, extra);
+    bindAdminListeners(hudEl, sel, extra, opts);
     ns.craft?.bindElasticScroll?.(hudEl.querySelector(".clin-roster-list"));
     requestAnimationFrame(() => {
       if (hudEl && prevScroll) hudEl.scrollTop = prevScroll;
     });
   }
 
-  function bindAdminListeners(hudEl, sel, extra) {
+  function bindAdminListeners(hudEl, sel, extra, opts = {}) {
     const debouncedRosterSearch = (ns.craft?.debounce || ((fn) => fn))((val) => {
       registryQuery = val;
       renderAdminDesk(hudEl, extra);

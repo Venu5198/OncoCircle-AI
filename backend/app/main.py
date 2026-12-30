@@ -217,6 +217,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        await ws_manager.disconnect_all_local()
         stop_event.set()
         for bg in bg_tasks:
             bg.cancel()

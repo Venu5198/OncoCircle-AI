@@ -46,12 +46,15 @@ class ConversationService:
         viewer_id: PydanticObjectId,
         users_by_id: Optional[dict[PydanticObjectId, User]] = None,
         hidden_ids: Optional[set[PydanticObjectId]] = None,
+        online_ids: Optional[set[str]] = None,
     ) -> ConversationOut:
         if users_by_id is None:
             users = await self.user_repo.get_by_ids(conv.member_ids)
             users_by_id = {u.id: u for u in users}
         if hidden_ids is None:
             hidden_ids = await self.msg_repo.get_hidden_message_ids_for_user(viewer_id)
+        if online_ids is None:
+            online_ids = await ws_manager.get_all_online_user_ids()
 
         admin_set = set(conv.admin_ids)
         members: list[ConversationMemberOut] = []
@@ -60,7 +63,7 @@ class ConversationService:
             if u is not None:
                 members.append(
                     ConversationMemberOut(
-                        user=self.auth_service.to_user_summary(u),
+                        user=self.auth_service.to_user_summary(u, online_ids=online_ids),
                         is_admin=(mid in admin_set),
                     )
                 )
@@ -97,8 +100,11 @@ class ConversationService:
         users = await self.user_repo.get_by_ids(all_member_ids)
         users_by_id = {u.id: u for u in users}
         hidden_ids = await self.msg_repo.get_hidden_message_ids_for_user(current_user.id)
+        online_ids = await ws_manager.get_all_online_user_ids()
         return [
-            await self.to_conversation_out(c, current_user.id, users_by_id=users_by_id, hidden_ids=hidden_ids)
+            await self.to_conversation_out(
+                c, current_user.id, users_by_id=users_by_id, hidden_ids=hidden_ids, online_ids=online_ids
+            )
             for c in convs
         ]
 
@@ -306,6 +312,7 @@ class ConversationService:
             all_ids.update(extra_user_ids)
         users = await self.user_repo.get_by_ids(all_ids)
         users_by_id = {u.id: u for u in users}
+        online_ids = await ws_manager.get_all_online_user_ids()
         for uid in all_ids:
-            out = await self.to_conversation_out(conv, uid, users_by_id=users_by_id)
+            out = await self.to_conversation_out(conv, uid, users_by_id=users_by_id, online_ids=online_ids)
             await ws_manager.send_to_user(str(uid), WSEventType.CONVERSATION_UPDATED, out.model_dump(mode="json"))

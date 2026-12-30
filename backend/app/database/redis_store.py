@@ -19,6 +19,7 @@ from backend.app.config import Settings
 logger = logging.getLogger(__name__)
 
 WS_PUBSUB_CHANNEL = "oncocircle:ws:events"
+PRESENCE_ZUSERS_KEY = "presence:online_zusers"
 
 
 class _FallbackStore:
@@ -225,6 +226,89 @@ class RedisStore:
 
     async def set_idempotent_response(self, key: str, payload: dict[str, Any], ttl_seconds: int = 300) -> None:
         await self.set_json(f"idem_res:{key}", payload, ttl_seconds=ttl_seconds)
+
+    async def register_ws_connection(
+        self, user_id: str, connection_id: str, ttl_seconds: int = 90
+    ) -> Optional[bool]:
+        """Register an active WebSocket connection in Redis. Returns became_online, or None if Redis is off."""
+        if not self.is_connected:
+            return None
+        now = time.time()
+        exp = now + max(15, int(ttl_seconds))
+        zkey = f"presence:zconns:{user_id}"
+        try:
+            await self._client.zremrangebyscore(zkey, "-inf", now)
+            prev_count = int(await self._client.zcard(zkey))
+            await self._client.zadd(zkey, {connection_id: exp})
+            await self._client.expire(zkey, max(30, int(ttl_seconds) + 30))
+            await self._client.zadd(PRESENCE_ZUSERS_KEY, {str(user_id): exp})
+            return prev_count == 0
+        except Exception as exc:
+            logger.debug("Redis register_ws_connection failed (%s)", exc)
+            return None
+
+    async def refresh_ws_connection(
+        self, user_id: str, connection_id: str, ttl_seconds: int = 90
+    ) -> None:
+        """Extend the TTL for an active WebSocket connection on heartbeat/ping."""
+        if not self.is_connected:
+            return
+        now = time.time()
+        exp = now + max(15, int(ttl_seconds))
+        zkey = f"presence:zconns:{user_id}"
+        try:
+            await self._client.zadd(zkey, {connection_id: exp})
+            await self._client.expire(zkey, max(30, int(ttl_seconds) + 30))
+            await self._client.zadd(PRESENCE_ZUSERS_KEY, {str(user_id): exp})
+        except Exception as exc:
+            logger.debug("Redis refresh_ws_connection failed (%s)", exc)
+
+    async def unregister_ws_connection(self, user_id: str, connection_id: str) -> Optional[bool]:
+        """Remove a WebSocket connection from Redis. Returns became_offline, or None if Redis is off."""
+        if not self.is_connected:
+            return None
+        now = time.time()
+        zkey = f"presence:zconns:{user_id}"
+        try:
+            await self._client.zrem(zkey, connection_id)
+            await self._client.zremrangebyscore(zkey, "-inf", now)
+            top = await self._client.zrange(zkey, -1, -1, withscores=True)
+            if not top:
+                await self._client.zrem(PRESENCE_ZUSERS_KEY, str(user_id))
+                await self._client.delete(zkey)
+                return True
+            max_exp = float(top[0][1])
+            await self._client.zadd(PRESENCE_ZUSERS_KEY, {str(user_id): max_exp})
+            return False
+        except Exception as exc:
+            logger.debug("Redis unregister_ws_connection failed (%s)", exc)
+            return None
+
+    async def get_online_user_ids(self) -> Optional[set[str]]:
+        """Return currently online user IDs from Redis, or None if Redis is off."""
+        if not self.is_connected:
+            return None
+        now = time.time()
+        try:
+            await self._client.zremrangebyscore(PRESENCE_ZUSERS_KEY, "-inf", now)
+            raw = await self._client.zrange(PRESENCE_ZUSERS_KEY, 0, -1)
+            return {str(uid) for uid in raw if uid}
+        except Exception as exc:
+            logger.debug("Redis get_online_user_ids failed (%s)", exc)
+            return None
+
+    async def is_user_online(self, user_id: str) -> Optional[bool]:
+        """Check whether user_id has at least one non-expired WebSocket in Redis."""
+        if not self.is_connected:
+            return None
+        now = time.time()
+        zkey = f"presence:zconns:{user_id}"
+        try:
+            await self._client.zremrangebyscore(zkey, "-inf", now)
+            return int(await self._client.zcard(zkey)) > 0
+        except Exception as exc:
+            logger.debug("Redis is_user_online failed (%s)", exc)
+            return None
 
     async def publish_ws_event(self, user_ids: Iterable[str], event: str, data: dict[str, Any]) -> bool:
         """Publish a WebSocket delivery batch over Redis Pub/Sub. Returns True when dispatched."""

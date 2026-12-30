@@ -15,6 +15,7 @@ from backend.app.schemas.auth import UserSummary
 from backend.app.schemas.user import UpdateProfileRequest
 from backend.app.services.auth_service import AuthService
 from backend.app.utils import parse_object_id
+from backend.app.websocket.manager import ws_manager
 
 AVATAR_MIME_EXT = {
     "image/jpeg": ".jpg",
@@ -36,14 +37,16 @@ class UserService:
 
     async def list_users(self, current_user: User, query: Optional[str] = None) -> list[UserSummary]:
         users = await self.user_repo.list_users(query=query)
-        return [self.auth_service.to_user_summary(u) for u in users if u.id != current_user.id]
+        online_ids = await ws_manager.get_all_online_user_ids()
+        return [self.auth_service.to_user_summary(u, online_ids=online_ids) for u in users if u.id != current_user.id]
 
     async def get_user(self, user_id_str: str) -> UserSummary:
         oid = parse_object_id(user_id_str, "user_id")
         user = await self.user_repo.get_by_id(oid)
         if user is None or not user.is_active:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-        return self.auth_service.to_user_summary(user)
+        online_ids = await ws_manager.get_all_online_user_ids()
+        return self.auth_service.to_user_summary(user, online_ids=online_ids)
 
     async def update_profile(self, current_user: User, payload: UpdateProfileRequest) -> UserSummary:
         if payload.display_name is not None:
@@ -66,7 +69,8 @@ class UserService:
         if payload.preferred_language is not None:
             current_user.preferred_language = payload.preferred_language
         await current_user.save()
-        return self.auth_service.to_user_summary(current_user)
+        online_ids = await ws_manager.get_all_online_user_ids()
+        return self.auth_service.to_user_summary(current_user, online_ids=online_ids)
 
     async def upload_avatar(self, current_user: User, upload: UploadFile) -> UserSummary:
         mime = (upload.content_type or "").split(";")[0].strip().lower()
@@ -135,7 +139,8 @@ class UserService:
         current_user.avatar_mime_type = mime
         current_user.avatar = f"/api/users/{current_user.id}/avatar?v={int(time.time())}"
         await current_user.save()
-        return self.auth_service.to_user_summary(current_user)
+        online_ids = await ws_manager.get_all_online_user_ids()
+        return self.auth_service.to_user_summary(current_user, online_ids=online_ids)
 
     async def get_avatar_file(self, user_id_str: str) -> tuple[Path, str]:
         oid = parse_object_id(user_id_str, "user_id")

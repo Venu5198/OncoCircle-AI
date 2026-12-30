@@ -82,3 +82,43 @@ def test_websocket_realtime_offline_sync_and_reconnect(client: TestClient) -> No
                 seen_pong = True
                 break
         assert seen_pong
+
+
+def test_presence_online_offline_across_users_and_conversations(client: TestClient, monkeypatch) -> None:
+    """Verify REST user/conversation lookups and distributed Redis presence agree on online status."""
+    from backend.app.database.redis_store import redis_store
+
+    alice = register_user(client, "alice_p", "Alice P")
+    bob = register_user(client, "bob_p", "Bob P")
+    a_hdr = auth_headers(alice["access_token"])
+
+    conv_id = client.post(
+        "/api/conversations",
+        json={"type": "private", "member_ids": [bob["user"]["id"]]},
+        headers=a_hdr,
+    ).json()["id"]
+
+    # Initially offline before WS connect
+    users_before = client.get("/api/users", headers=a_hdr).json()
+    bob_before = next(u for u in users_before if u["id"] == bob["user"]["id"])
+    assert bob_before["is_online"] is False
+
+    # Connect Bob via WebSocket -> Alice sees Bob online in both /api/users and /api/conversations
+    with client.websocket_connect(f"/ws?token={bob['access_token']}"):
+        users_online = client.get("/api/users", headers=a_hdr).json()
+        bob_entry = next(u for u in users_online if u["id"] == bob["user"]["id"])
+        assert bob_entry["is_online"] is True
+
+        convs_online = client.get("/api/conversations", headers=a_hdr).json()
+        conv = next(c for c in convs_online if c["id"] == conv_id)
+        bob_member = next(m["user"] for m in conv["members"] if m["user"]["id"] == bob["user"]["id"])
+        assert bob_member["is_online"] is True
+
+    # Simulate another container/worker (no local sockets) querying Redis presence for Bob
+    async def fake_remote_online() -> set[str]:
+        return {bob["user"]["id"]}
+
+    monkeypatch.setattr(redis_store, "get_online_user_ids", fake_remote_online)
+    users_remote = client.get("/api/users", headers=a_hdr).json()
+    bob_remote = next(u for u in users_remote if u["id"] == bob["user"]["id"])
+    assert bob_remote["is_online"] is True

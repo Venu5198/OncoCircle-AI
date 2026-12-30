@@ -220,7 +220,9 @@ window.LanApp = window.LanApp || {};
       items.forEach((conv) => {
         const title = getConversationTitle(conv);
         const other = getOtherPrivateMember(conv);
-        const isOnline = other ? other.is_online : false;
+        const isOnline = other
+          ? Boolean(other.is_online)
+          : Boolean(currentUser && conv.members.some((m) => m.user.id !== currentUser.id && m.user.is_online));
 
         const btn = document.createElement("button");
         btn.type = "button";
@@ -265,11 +267,15 @@ window.LanApp = window.LanApp || {};
     if (!conv) return;
     const title = getConversationTitle(conv);
     const other = getOtherPrivateMember(conv);
+    const headerOnline = other
+      ? Boolean(other.is_online)
+      : Boolean(currentUser && conv.members.some((m) => m.user.id !== currentUser.id && m.user.is_online));
     document.getElementById("chat-title").textContent = title;
     ns.api.renderAvatar(
       document.getElementById("chat-avatar"),
       title,
-      other ? other.avatar : conv.avatar
+      other ? other.avatar : conv.avatar,
+      headerOnline ? '<span class="avatar-online" title="Online"></span>' : ""
     );
     const callAudioBtn = document.getElementById("call-audio-btn");
     const callVideoBtn = document.getElementById("call-video-btn");
@@ -1557,10 +1563,11 @@ window.LanApp = window.LanApp || {};
       conv.members.forEach((m) => {
         const row = document.createElement("div");
         row.className = "list-row";
+        row.dataset.memberId = m.user.id;
         row.innerHTML = `
           <div>
             <div style="font-weight:600;">${ns.api.escapeHtml(m.user.display_name)} ${m.is_admin && conv.type === "group" ? '<span class="badge-pill">Admin</span>' : ""}</div>
-            <div style="font-size:0.78rem;color:var(--text-muted);">@${ns.api.escapeHtml(m.user.username)} · ${m.user.is_online ? "Online" : "Offline"}</div>
+            <div class="member-presence-line" style="font-size:0.78rem;color:var(--text-muted);">@${ns.api.escapeHtml(m.user.username)} · ${m.user.is_online ? "Online" : "Offline"}</div>
           </div>
         `;
         if (conv.type === "group" && (isAdmin || m.user.id === currentUser.id)) {
@@ -1628,7 +1635,11 @@ window.LanApp = window.LanApp || {};
     bindScrollAndJumpControl();
     ns.ws.on("ws.open", async () => {
       try {
-        const convs = await ns.api.get("/api/conversations");
+        const [convs, freshUsers] = await Promise.all([
+          ns.api.get("/api/conversations"),
+          ns.api.get("/api/users").catch(() => null),
+        ]);
+        if (Array.isArray(freshUsers)) setUsers(freshUsers);
         setConversations(convs);
         if (activeConversationId) {
           ns.ws.send("conversation.active", { conversation_id: activeConversationId });
@@ -1774,10 +1785,12 @@ window.LanApp = window.LanApp || {};
   }
 
   function updatePresence(userId, isOnline, lastSeen) {
+    let usernameForUi = "";
     allUsers.forEach((u) => {
       if (u.id === userId) {
         u.is_online = isOnline;
         if (lastSeen) u.last_seen = lastSeen;
+        usernameForUi = u.username || usernameForUi;
       }
     });
     conversations.forEach((c) => {
@@ -1785,11 +1798,16 @@ window.LanApp = window.LanApp || {};
         if (m.user.id === userId) {
           m.user.is_online = isOnline;
           if (lastSeen) m.user.last_seen = lastSeen;
+          usernameForUi = m.user.username || usernameForUi;
         }
       });
     });
     renderConversationList();
     if (activeConversationId) renderChatHeader();
+    const openRow = document.querySelector(`#info-members-list .list-row[data-member-id="${CSS.escape(String(userId))}"] .member-presence-line`);
+    if (openRow && usernameForUi) {
+      openRow.textContent = `@${usernameForUi} · ${isOnline ? "Online" : "Offline"}`;
+    }
   }
 
   ns.chat = {
