@@ -320,11 +320,11 @@ class CarePackService:
         flagged_labs = []
         for r in reps:
             is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
-            if getattr(r, "needs_parsing_review", False):
-                flagged_labs.append(f"{r.title}: Flagged for parsing/unit review (excluded)")
-                continue
             if is_held and current_user.role in ("patient", "caregiver"):
                 flagged_labs.append(f"{r.title}: Held for Oncologist walkthrough")
+                continue
+            if getattr(r, "needs_parsing_review", False):
+                flagged_labs.append(f"{r.title}: Flagged for parsing/unit review (excluded)")
                 continue
             for b in r.biomarkers:
                 if getattr(b, "needs_review", False) or b.flag == "needs_review":

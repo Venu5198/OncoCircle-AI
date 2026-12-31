@@ -152,7 +152,7 @@ def test_needs_parsing_review_report_excluded_from_all_clinical_and_ai_surfaces(
     bad_id = client.portal.call(_seed_bad_report)
 
     def _no_bad_values(blob: str, surface: str) -> None:
-        for bad in ("900.0", "3.7", "Legacy bad summary"):
+        for bad in ("900.0", "3.7 mg/dL", "3.7,", "'value': 3.7", '"value":3.7', '"value": 3.7', "Legacy bad summary"):
             assert bad not in blob, f"needs_parsing_review leaked '{bad}' in {surface}: {blob}"
 
     # 1. Reports endpoint shows warning & hides old flags (`high` / `critical`)

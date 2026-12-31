@@ -50,7 +50,7 @@ def test_release_hold_distress_tumor_board_digital_twin_and_fhir_mcode(client: T
     up_res = client.post(
         f"/api/admin/patients/{cid}/reports",
         headers=auth_headers(adm["access_token"]),
-        files={"file": ("biopsy_pathology.txt", b"PATHOLOGY: Right upper lobe biopsy; ANC: 0.9; Creatinine: 1.4", "text/plain")},
+        files={"file": ("biopsy_pathology.txt", b"PATHOLOGY: Right upper lobe biopsy; ANC: 0.9 x10^9/L; Creatinine: 1.4 mg/dL", "text/plain")},
         data={"title": "RUL Biopsy & Blood Panel", "category": "pathology", "hold_for_clinician_review": "true"},
     )
     assert up_res.status_code == 201, up_res.text
