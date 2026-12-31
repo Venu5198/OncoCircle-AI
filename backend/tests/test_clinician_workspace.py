@@ -477,6 +477,8 @@ def test_thoracic_lung_scenario_end_to_end(client: TestClient) -> None:
         "- New patchy ground-glass opacities in the right mid-zone consistent with early Grade 2 radiation pneumonitis.\n"
         "- Right subclavian chemo port tip well-positioned in the superior vena cava; mild surrounding soft-tissue edema noted.\n"
         "PATHOLOGY / BIOCHEMISTRY:\n"
+        "- ANC: 2.5 x10^9/L\n"
+        "- Platelets: 210 x10^9/L\n"
         "- Serum Creatinine: 1.45 mg/dL\n"
         "- AST / ALT: 48 / 52 U/L\n"
         "- SpO2 at rest: 94% on room air\n"

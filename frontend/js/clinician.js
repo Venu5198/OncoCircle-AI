@@ -517,7 +517,8 @@ window.LanApp = window.LanApp || {};
                               }
                             </div>
                           </div>
-                          ${bioStr ? `<div style="font-size:0.75rem;color:var(--text-secondary);">${esc(bioStr)}</div>` : ""}
+                          ${r.needs_parsing_review ? `<div class="nadir-banner" style="background:#fffbeb;border-color:#fde68a;color:#92400e;margin-top:4px;"><strong>Needs human review:</strong> ${esc(r.parsing_review_note || "Parsing/unit review required — values excluded from clearance and trends.")}</div>` : ""}
+                          ${!r.needs_parsing_review && bioStr ? `<div style="font-size:0.75rem;color:var(--text-secondary);">${esc(bioStr)}</div>` : ""}
                         </div>`;
                       })
                       .join("")}

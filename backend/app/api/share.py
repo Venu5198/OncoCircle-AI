@@ -317,31 +317,38 @@ async def resolve_qr_share_link(
         if allow_reports
         else []
     )
-    held_titles = {
+    excluded_titles = {
         r.title
         for r in reports
-        if r.hold_for_clinician_review and not r.released_to_patient_at
+        if (r.hold_for_clinician_review and not r.released_to_patient_at)
+        or getattr(r, "needs_parsing_review", False)
     }
     recent_reports = []
     for r in reports:
         is_held = bool(r.hold_for_clinician_review and not r.released_to_patient_at)
+        needs_parse = bool(getattr(r, "needs_parsing_review", False))
         recent_reports.append(
             {
                 "title": r.title,
                 "category": r.category,
                 "report_date": r.report_date.isoformat(),
+                "needs_parsing_review": needs_parse,
                 "summary": (
                     "Pending clinician verification"
                     if is_held
-                    else (r.ai_plain_summary or "Uploaded report in encrypted vault")
+                    else (
+                        "Pending parsing/unit verification — excluded from automated summary"
+                        if needs_parse
+                        else (r.ai_plain_summary or "Uploaded report in encrypted vault")
+                    )
                 ),
                 "flagged_markers": (
                     []
-                    if is_held
+                    if (is_held or needs_parse)
                     else [
                         f"{b.name}: {b.value} {b.unit} ({b.flag})"
                         for b in (r.biomarkers or [])
-                        if b.flag != "normal"
+                        if b.flag not in ("normal", "needs_review") and not getattr(b, "needs_review", False)
                     ][:5]
                 ),
             }
@@ -349,16 +356,20 @@ async def resolve_qr_share_link(
     loc = getattr(circle, "cancer_localization", None)
     loc_from_held = False
     if loc and loc.source_report_title:
-        if loc.source_report_title in held_titles:
+        if loc.source_report_title in excluded_titles:
             loc_from_held = True
         else:
-            held_match = await MedicalReport.find_one(
-                MedicalReport.care_circle_id == circle.id,
-                MedicalReport.title == loc.source_report_title,
-                MedicalReport.hold_for_clinician_review == True,  # noqa: E712
-                MedicalReport.released_to_patient_at == None,  # noqa: E711
+            bad_match = await MedicalReport.find_one(
+                {
+                    "care_circle_id": circle.id,
+                    "title": loc.source_report_title,
+                    "$or": [
+                        {"hold_for_clinician_review": True, "released_to_patient_at": None},
+                        {"needs_parsing_review": True},
+                    ],
+                }
             )
-            loc_from_held = held_match is not None
+            loc_from_held = bad_match is not None
     ttl_rem = await redis_store.ttl(f"{SHARE_KEY_PREFIX}{token}")
     return {
         "labels": SHARE_LANG_LABELS.get(lang, SHARE_LANG_LABELS["en"]),

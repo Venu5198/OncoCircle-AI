@@ -220,6 +220,48 @@ class ClinicianService:
         )
 
     @staticmethod
+    def _clearance_blocking_reasons(
+        reports_desc: list[MedicalReport],
+    ) -> tuple[list[str], Optional[float], Optional[float], Optional[float]]:
+        """Return (blocking_reasons, anc_val, plt_val, creat_val) enforcing ANC/Platelets/Creatinine readability."""
+        blockers: list[str] = []
+        anc_val: Optional[float] = None
+        plt_val: Optional[float] = None
+        creat_val: Optional[float] = None
+        for rep in reports_desc:
+            if getattr(rep, "needs_parsing_review", False):
+                blockers.append(
+                    f"Report '{rep.title}' is flagged for parsing/unit review — excluded until verified"
+                )
+                continue
+            for b in rep.biomarkers:
+                val = getattr(b, "value", None)
+                unreadable = (
+                    getattr(b, "needs_review", False)
+                    or b.flag == "needs_review"
+                    or val is None
+                    or not math.isfinite(float(val))
+                )
+                if unreadable:
+                    blockers.append(
+                        f"{b.name} is unreadable or missing/unknown unit ({getattr(b, 'raw_text', None) or val})"
+                    )
+                    continue
+                if b.name == "ANC" and anc_val is None:
+                    anc_val = float(val)
+                elif b.name == "Platelets" and plt_val is None:
+                    plt_val = float(val)
+                elif b.name == "Creatinine" and creat_val is None:
+                    creat_val = float(val)
+        if anc_val is None:
+            blockers.append("Missing readable ANC value")
+        if plt_val is None:
+            blockers.append("Missing readable Platelets value")
+        if creat_val is None:
+            blockers.append("Missing readable Creatinine value")
+        return blockers, anc_val, plt_val, creat_val
+
+    @staticmethod
     def _build_clearance_assessment(
         cycle: Optional[TreatmentCycle],
         reports_desc: list[MedicalReport],
@@ -230,31 +272,26 @@ class ClinicianService:
             return None
         reasons: list[str] = []
         hold_flags: list[str] = []
-        anc_val: Optional[float] = None
-        plt_val: Optional[float] = None
+        blockers, anc_val, plt_val, creat_val = ClinicianService._clearance_blocking_reasons(reports_desc)
+        hold_flags.extend(blockers)
 
-        if reports_desc:
-            seen_labs: set[str] = set()
-            for rep in reports_desc:
+        trusted_reports = [r for r in reports_desc if not getattr(r, "needs_parsing_review", False)]
+        if trusted_reports:
+            if anc_val is not None and anc_val < 1.5:
+                hold_flags.append(f"Low ANC {anc_val} x10^9/L (< 1.5 threshold)")
+            if plt_val is not None and plt_val < 75.0:
+                hold_flags.append(f"Low Platelets {plt_val} x10^9/L (< 75 threshold)")
+            if creat_val is not None and creat_val > 1.3:
+                reasons.append(f"Renal Check: Creatinine: {creat_val} mg/dL (high)")
+            seen_labs: set[str] = {"ANC", "Platelets", "Creatinine"}
+            for rep in trusted_reports:
                 for b in rep.biomarkers:
                     if getattr(b, "needs_review", False) or b.flag == "needs_review":
-                        msg = f"Lab needs human review (missing/unknown unit): {b.name} ({b.raw_text or b.value})"
-                        if msg not in reasons:
-                            reasons.append(msg)
                         continue
-                    if b.name == "ANC" and anc_val is None:
-                        anc_val = b.value
-                        if b.value < 1.5:
-                            hold_flags.append(f"Low ANC {b.value} x10^9/L (< 1.5 threshold)")
-                    elif b.name == "Platelets" and plt_val is None:
-                        plt_val = b.value
-                        if b.value < 75.0:
-                            hold_flags.append(f"Low Platelets {b.value} x10^9/L (< 75 threshold)")
-                    elif b.name not in ("ANC", "Platelets") and b.name not in seen_labs and b.flag in ("critical", "high", "low"):
+                    if b.name not in seen_labs and b.flag in ("critical", "high", "low"):
                         seen_labs.add(b.name)
-                        prefix = "Renal Check: " if b.name == "Creatinine" else ""
-                        reasons.append(f"{prefix}{b.name}: {b.value} {b.unit} ({b.flag})")
-            latest_rep = reports_desc[0]
+                        reasons.append(f"{b.name}: {b.value} {b.unit} ({b.flag})")
+            latest_rep = trusted_reports[0]
             from backend.app.services.medical.report_service import ReportService
 
             rep_text = getattr(latest_rep, "extracted_text", None) or getattr(latest_rep, "extracted_text_preview", "") or ""
@@ -266,7 +303,7 @@ class ClinicianService:
                     reasons.append(fl)
             if latest_rep.reviewed_at is None:
                 reasons.append(f"Latest lab/scan '{latest_rep.title}' awaits doctor review")
-        else:
+        elif not reports_desc:
             reasons.append("No recent CBC/CMP lab report uploaded yet")
 
         cutoff_48h = utc_now() - timedelta(hours=48)
@@ -299,12 +336,15 @@ class ClinicianService:
             advisory = "Ready for Doctor Sign-Off"
             all_reasons = ["All safety thresholds clear — awaiting explicit clinician sign-off"]
 
+        raw_status = getattr(cycle, "clearance_status", "pending")
+        safe_status = "pending" if (blockers and raw_status == "cleared") else raw_status
+
         return ClearanceAssessmentOut(
             cycle_id=str(cycle.id),
             regimen_name=cycle.regimen_name,
             cycle_number=cycle.cycle_number,
             status=cycle.status,
-            clearance_status=getattr(cycle, "clearance_status", "pending"),
+            clearance_status=safe_status,
             advisory_status=advisory,
             advisory_reasons=all_reasons,
             anc_value=anc_val,
@@ -517,6 +557,11 @@ class ClinicianService:
         ).sort([("pinned_for_oncologist", -1), ("severity", -1), ("created_at", -1)]).to_list()
         sym_docs = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(20).to_list()
         rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(20).to_list()
+        parse_rev_ids = {str(r.id) for r in rep_docs if getattr(r, "needs_parsing_review", False)}
+        if parse_rev_ids:
+            open_alerts_docs = [
+                a for a in open_alerts_docs if not TriageService.is_alert_from_excluded_report(a, parse_rev_ids)
+            ]
         order_docs = await ClinicalOrder.find(ClinicalOrder.care_circle_id == circle.id).sort("-created_at").limit(40).to_list()
         note_docs = await ClinicalNote.find(ClinicalNote.care_circle_id == circle.id).sort("-created_at").limit(40).to_list()
         photo_docs = await ClinicalPhoto.find(ClinicalPhoto.care_circle_id == circle.id).sort("-captured_at").limit(30).to_list()
@@ -663,7 +708,14 @@ class ClinicianService:
                 "age_years": getattr(circle, "age_years", None),
                 "biological_sex": getattr(circle, "biological_sex", None),
                 "creatinine_mg_dl": next(
-                    (b.value for r in rep_docs for b in r.biomarkers if b.name == "Creatinine"), None
+                    (
+                        b.value
+                        for r in rep_docs
+                        if not getattr(r, "needs_parsing_review", False)
+                        for b in r.biomarkers
+                        if b.name == "Creatinine" and not (getattr(b, "needs_review", False) or b.flag == "needs_review")
+                    ),
+                    None,
                 ),
             },
         )
@@ -764,6 +816,13 @@ class ClinicianService:
         if cycle is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Treatment cycle not found")
         circle = await self._require_assigned_circle(clinician, str(cycle.care_circle_id))
+        rep_docs_pre = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(20).to_list()
+        blockers, _, _, _ = self._clearance_blocking_reasons(rep_docs_pre)
+        if blockers:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot clear cycle — resolve blocked/missing labs first: " + "; ".join(blockers[:4]),
+            )
         now = utc_now()
         cycle.status = "active"
         cycle.clearance_status = "cleared"
@@ -897,22 +956,33 @@ class ClinicianService:
         if p.active_regimen:
             obj_parts.append(f"Regimen {p.active_regimen} Day {p.cycle_day or 1}/{p.cycle_length_days or 21}")
         if detail.recent_reports:
-            latest_rep = detail.recent_reports[0]
-            rep_is_held = bool(getattr(latest_rep, "hold_for_clinician_review", False)) and not getattr(latest_rep, "released_to_patient_at", None)
-            held_tag = " [HELD / UNRELEASED — verify before sharing with patient]" if rep_is_held else ""
-            lab_parts = [f"{b.name} {b.value} {b.unit}" for b in latest_rep.biomarkers[:5]]
-            if lab_parts:
-                obj_parts.append(f"Latest Labs ({latest_rep.title}{held_tag}): {', '.join(lab_parts)}")
-            elif rep_is_held:
-                obj_parts.append(f"Latest Report ({latest_rep.title}{held_tag})")
-            from backend.app.services.medical.report_service import ReportService
+            trusted_reps = [r for r in detail.recent_reports if not getattr(r, "needs_parsing_review", False)]
+            flagged_reps = [r for r in detail.recent_reports if getattr(r, "needs_parsing_review", False)]
+            if flagged_reps:
+                obj_parts.append(
+                    f"Parsing Review Required (values excluded): {', '.join(r.title for r in flagged_reps[:2])}"
+                )
+            if trusted_reps:
+                latest_rep = trusted_reps[0]
+                rep_is_held = bool(getattr(latest_rep, "hold_for_clinician_review", False)) and not getattr(latest_rep, "released_to_patient_at", None)
+                held_tag = " [HELD / UNRELEASED — verify before sharing with patient]" if rep_is_held else ""
+                lab_parts = [
+                    f"{b.name} {b.value} {b.unit}"
+                    for b in latest_rep.biomarkers[:5]
+                    if not (getattr(b, "needs_review", False) or b.flag == "needs_review")
+                ]
+                if lab_parts:
+                    obj_parts.append(f"Latest Labs ({latest_rep.title}{held_tag}): {', '.join(lab_parts)}")
+                elif rep_is_held:
+                    obj_parts.append(f"Latest Report ({latest_rep.title}{held_tag})")
+                from backend.app.services.medical.report_service import ReportService
 
-            rep_text = getattr(latest_rep, "extracted_text", None) or getattr(latest_rep, "extracted_text_preview", "") or ""
-            _, img_flags, _ = ReportService.extract_radiology_insights(
-                f"{rep_text} {latest_rep.ai_plain_summary or ''}"
-            )
-            if img_flags:
-                obj_parts.append(f"Imaging: {'; '.join(img_flags)}")
+                rep_text = getattr(latest_rep, "extracted_text", None) or getattr(latest_rep, "extracted_text_preview", "") or ""
+                _, img_flags, _ = ReportService.extract_radiology_insights(
+                    f"{rep_text} {latest_rep.ai_plain_summary or ''}"
+                )
+                if img_flags:
+                    obj_parts.append(f"Imaging: {'; '.join(img_flags)}")
         if detail.pain_pins:
             pin_bits = [f"{pp.mesh_label} ({pp.severity}/10, G{pp.ctcae_grade})" for pp in detail.pain_pins[:4]]
             subj += f" 3D Symptom Pins: {', '.join(pin_bits)}."

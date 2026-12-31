@@ -124,6 +124,21 @@ NON_DIAGNOSTIC_DISCLAIMER = (
 )
 
 
+_UNREADABLE_LAB_RE = re.compile(
+    r"\b(anc|absolute neutrophil(?:s)?(?:\s+count)?|platelets|plt|creatinine|cr)\s*[:=]\s*"
+    r"(n/?a|pending|unreadable|invalid|err(?:or)?|qns|hemolyz\w*|clotted|\-{2,}|\?+)\b",
+    re.I,
+)
+_UNREADABLE_CANON = {
+    "anc": ("ANC", "x10^9/L", "1.5 - 8.0"),
+    "absolute neutrophil": ("ANC", "x10^9/L", "1.5 - 8.0"),
+    "platelets": ("Platelets", "x10^9/L", "150 - 450"),
+    "plt": ("Platelets", "x10^9/L", "150 - 450"),
+    "creatinine": ("Creatinine", "mg/dL", "0.6 - 1.3"),
+    "cr": ("Creatinine", "mg/dL", "0.6 - 1.3"),
+}
+
+
 class ReportService:
     """Stores lab/pathology reports securely, extracts biomarkers, and explains findings safely."""
 
@@ -248,6 +263,30 @@ class ReportService:
                     needs_review=False,
                 )
             )
+        seen_names = {b.name for b in found}
+        for um in _UNREADABLE_LAB_RE.finditer(text):
+            raw_key = re.sub(r"\s+", " ", um.group(1).strip().lower())
+            canon_key = "absolute neutrophil" if raw_key.startswith("absolute neutrophil") else raw_key
+            info = _UNREADABLE_CANON.get(canon_key)
+            if not info:
+                continue
+            cname, _cunit, cref = info
+            if cname in seen_names:
+                continue
+            seen_names.add(cname)
+            found.append(
+                BiomarkerItem(
+                    name=cname,
+                    value=0.0,
+                    unit="unreadable",
+                    ref_range=cref,
+                    flag="needs_review",
+                    raw_text=re.sub(r"\s+", " ", um.group(0)).strip(),
+                    raw_unit=None,
+                    converted_from_unit=None,
+                    needs_review=True,
+                )
+            )
         return found
 
     @staticmethod
@@ -329,10 +368,11 @@ class ReportService:
 
     @staticmethod
     def compute_lab_deltas(reports_desc: list[MedicalReport]) -> list[dict]:
-        """Detect significant organ-safety upward trends or marrow drops across consecutive reports."""
-        if len(reports_desc) < 2:
+        """Detect significant organ-safety upward trends or marrow drops across consecutive trusted reports."""
+        trusted = [r for r in reports_desc if not getattr(r, "needs_parsing_review", False)]
+        if len(trusted) < 2:
             return []
-        ordered = sorted(reports_desc, key=lambda r: ensure_utc(r.report_date) or utc_now())
+        ordered = sorted(trusted, key=lambda r: ensure_utc(r.report_date) or utc_now())
         latest = ordered[-1]
         prev = ordered[-2]
         prev_map = {b.name: b for b in prev.biomarkers}
@@ -450,8 +490,17 @@ class ReportService:
         if rad_patient_notes:
             summary_sections.extend(rad_patient_notes)
         if biomarkers:
-            parts = [f"{b.name} is {b.value} {b.unit} ({b.flag}, ref {b.ref_range})" for b in biomarkers]
-            summary_sections.append("Lab values: " + "; ".join(parts) + ".")
+            trusted_bm = [b for b in biomarkers if not (getattr(b, "needs_review", False) or b.flag == "needs_review")]
+            review_bm = [b for b in biomarkers if (getattr(b, "needs_review", False) or b.flag == "needs_review")]
+            if trusted_bm:
+                parts = [f"{b.name} is {b.value} {b.unit} ({b.flag}, ref {b.ref_range})" for b in trusted_bm]
+                summary_sections.append("Lab values: " + "; ".join(parts) + ".")
+            if review_bm:
+                summary_sections.append(
+                    "Needs human review (missing/unknown unit or unreadable): "
+                    + ", ".join(b.raw_text or b.name for b in review_bm)
+                    + "."
+                )
         if summary_sections:
             summary = " ".join(summary_sections) + " Informational support only — confirm all findings with your oncology team."
         else:
@@ -462,7 +511,50 @@ class ReportService:
     @staticmethod
     def to_out(rep: MedicalReport, *, redact_for_patient: bool = False) -> MedicalReportOut:
         is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
+        needs_parse_rev = bool(getattr(rep, "needs_parsing_review", False))
         should_redact = redact_for_patient and is_held
+        if should_redact:
+            out_biomarkers = []
+            out_summary = "Held for Oncologist Review — Your oncology team has received this sensitive report and will walk through it with you directly before full details unlock."
+            out_questions = []
+            out_loc = None
+        elif needs_parse_rev:
+            out_biomarkers = [
+                BiomarkerOut(
+                    name=b.name,
+                    value=b.value,
+                    unit=b.unit,
+                    ref_range=b.ref_range,
+                    flag="needs_review",
+                    ctcae_grade=None,
+                    raw_text=getattr(b, "raw_text", None),
+                    raw_unit=getattr(b, "raw_unit", None),
+                    converted_from_unit=getattr(b, "converted_from_unit", None),
+                    needs_review=True,
+                )
+                for b in rep.biomarkers
+            ]
+            out_summary = (
+                "Parsing review required — verify units and values against the original report before acting. "
+                "Automated flags and summaries are withheld."
+            )
+            out_questions = []
+            out_loc = None
+        else:
+            out_biomarkers = [
+                BiomarkerOut(
+                    **b.model_dump(),
+                    ctcae_grade=(
+                        None
+                        if (getattr(b, "needs_review", False) or b.flag == "needs_review")
+                        else ReportService.grade_biomarker_ctcae(b.name, b.value)
+                    ),
+                )
+                for b in rep.biomarkers
+            ]
+            out_summary = rep.ai_plain_summary
+            out_questions = rep.doctor_questions
+            out_loc = localization_to_out(getattr(rep, "cancer_localization", None))
         return MedicalReportOut(
             id=str(rep.id),
             care_circle_id=str(rep.care_circle_id),
@@ -475,24 +567,10 @@ class ReportService:
             mime_type=rep.mime_type,
             size=rep.size,
             extracted_text_preview="" if should_redact else rep.extracted_text[:400],
-            biomarkers=[] if should_redact else [
-                BiomarkerOut(
-                    **b.model_dump(),
-                    ctcae_grade=(
-                        None
-                        if (getattr(b, "needs_review", False) or b.flag == "needs_review")
-                        else ReportService.grade_biomarker_ctcae(b.name, b.value)
-                    ),
-                )
-                for b in rep.biomarkers
-            ],
-            ai_plain_summary=(
-                "Held for Oncologist Review — Your oncology team has received this sensitive report and will walk through it with you directly before full details unlock."
-                if should_redact
-                else rep.ai_plain_summary
-            ),
-            doctor_questions=[] if should_redact else rep.doctor_questions,
-            cancer_localization=None if should_redact else localization_to_out(getattr(rep, "cancer_localization", None)),
+            biomarkers=out_biomarkers,
+            ai_plain_summary=out_summary,
+            doctor_questions=out_questions,
+            cancer_localization=out_loc,
             auto_filled_fields={} if should_redact else dict(getattr(rep, "auto_filled_fields", None) or {}),
             suggested_medications=[] if should_redact else [
                 SuggestedMedicationOut(**m.model_dump())
@@ -507,7 +585,7 @@ class ReportService:
             hold_for_clinician_review=is_held,
             released_to_patient_at=ensure_utc(getattr(rep, "released_to_patient_at", None)),
             released_by_name=getattr(rep, "released_by_name", None),
-            needs_parsing_review=bool(getattr(rep, "needs_parsing_review", False)),
+            needs_parsing_review=needs_parse_rev,
             parsing_review_note=None if should_redact else getattr(rep, "parsing_review_note", None),
             disclaimer=rep.disclaimer,
             created_at=ensure_utc(rep.created_at) or utc_now(),

@@ -1380,7 +1380,9 @@ window.LanApp = window.LanApp || {};
     const series = {};
     markerOrder.forEach((m) => (series[m] = []));
     (reports || []).forEach((r) => {
+      if (r.needs_parsing_review) return;
       (r.biomarkers || []).forEach((b) => {
+        if (b.needs_review || b.flag === "needs_review") return;
         if (!series[b.name]) series[b.name] = [];
         series[b.name].push({ ...b, reportTitle: r.title, reportDate: r.report_date });
       });
@@ -1405,13 +1407,13 @@ window.LanApp = window.LanApp || {};
   function filterVaultReports(reports) {
     const q = vaultQuery.trim().toLowerCase();
     return (reports || []).filter((r) => {
-      const hasFlag = (r.biomarkers || []).some((b) => b.flag !== "normal");
+      const hasFlag = !r.needs_parsing_review && (r.biomarkers || []).some((b) => b.flag !== "normal" && b.flag !== "needs_review" && !b.needs_review);
       if (vaultFilter === "flagged" && !hasFlag) return false;
       else if (vaultFilter === "unreviewed" && r.reviewed_at) return false;
       else if (vaultFilter !== "all" && vaultFilter !== "flagged" && vaultFilter !== "unreviewed" && r.category !== vaultFilter) return false;
 
       if (!q) return true;
-      const bioText = (r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.flag}`).join(" ");
+      const bioText = r.needs_parsing_review ? "" : (r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.flag}`).join(" ");
       const blob = `${r.title} ${r.category} ${r.ai_plain_summary || ""} ${r.extracted_text_preview || ""} ${r.clinician_note || ""} ${bioText}`;
       return ns.notify?.fuzzyMatch ? ns.notify.fuzzyMatch(blob, q) : blob.toLowerCase().includes(q);
     });

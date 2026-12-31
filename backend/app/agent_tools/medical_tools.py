@@ -68,7 +68,9 @@ async def tool_get_symptom_trends(user: User, args: SymptomTrendsArgs) -> tuple[
     from backend.app.services.medical.triage_service import TriageService
 
     is_pat_or_cg = (user.role or "patient") in ("patient", "caregiver")
+    parse_rev_ids = await TriageService.get_parsing_review_report_ids([circle.id])
     held_ids = await TriageService.get_held_report_ids([circle.id]) if is_pat_or_cg else set()
+    excluded_ids = parse_rev_ids | held_ids
     items = [
         {
             "recorded_at": l.recorded_at.isoformat(),
@@ -86,7 +88,7 @@ async def tool_get_symptom_trends(user: User, args: SymptomTrendsArgs) -> tuple[
     alert_items = [
         {"severity": a.severity, "title": a.title, "status": a.status, "details": a.details}
         for a in alerts
-        if not (is_pat_or_cg and TriageService.is_alert_from_held_report(a, held_ids))
+        if not TriageService.is_alert_from_excluded_report(a, excluded_ids)
     ]
     return (
         {
@@ -130,7 +132,9 @@ async def tool_get_medication_schedule(user: User, args: CircleToolArgs) -> tupl
     from backend.app.services.medical.triage_service import TriageService
 
     is_pat_or_cg = (user.role or "patient") in ("patient", "caregiver")
+    parse_rev_ids = await TriageService.get_parsing_review_report_ids([circle.id])
     held_ids = await TriageService.get_held_report_ids([circle.id]) if is_pat_or_cg else set()
+    excluded_ids = parse_rev_ids | held_ids
     return (
         {
             "care_circle_id": str(circle.id),
@@ -159,7 +163,7 @@ async def tool_get_medication_schedule(user: User, args: CircleToolArgs) -> tupl
             "open_alerts": [
                 {"severity": a.severity, "source_type": a.source_type, "title": a.title, "details": a.details}
                 for a in open_alerts
-                if not (is_pat_or_cg and TriageService.is_alert_from_held_report(a, held_ids))
+                if not TriageService.is_alert_from_excluded_report(a, excluded_ids)
             ],
         },
         f"Loaded {len(meds)} medication(s) and {len(cycles)} active cycle(s)",
@@ -180,6 +184,7 @@ async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tupl
     serialized = []
     for r in reps:
         is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
+        needs_parse = bool(getattr(r, "needs_parsing_review", False))
         if redact and is_held:
             serialized.append(
                 {
@@ -192,13 +197,29 @@ async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tupl
                     "doctor_questions": [],
                 }
             )
+        elif needs_parse:
+            serialized.append(
+                {
+                    "title": r.title,
+                    "category": r.category,
+                    "report_date": r.report_date.isoformat(),
+                    "needs_parsing_review": True,
+                    "biomarkers": [],
+                    "ai_plain_summary": "Flagged for parsing/unit review — values excluded until verified against the original report.",
+                    "doctor_questions": [],
+                }
+            )
         else:
             serialized.append(
                 {
                     "title": r.title,
                     "category": r.category,
                     "report_date": r.report_date.isoformat(),
-                    "biomarkers": [b.model_dump() for b in r.biomarkers],
+                    "biomarkers": [
+                        b.model_dump()
+                        for b in r.biomarkers
+                        if not (getattr(b, "needs_review", False) or b.flag == "needs_review")
+                    ],
                     "ai_plain_summary": r.ai_plain_summary,
                     "doctor_questions": r.doctor_questions,
                 }

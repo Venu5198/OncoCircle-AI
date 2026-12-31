@@ -1313,10 +1313,14 @@ class HospitalOpsService:
         reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").to_list()
         latest_anc = None
         for rep in reports:
+            if getattr(rep, "needs_parsing_review", False):
+                continue
             is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
             if is_held and user.role in ("patient", "caregiver"):
                 continue
             for b in rep.biomarkers:
+                if getattr(b, "needs_review", False) or b.flag == "needs_review":
+                    continue
                 if b.name == "ANC":
                     latest_anc = b.value
                     break
@@ -1404,14 +1408,18 @@ class HospitalOpsService:
         cid = str(circle.id)
         loc = getattr(circle, "cancer_localization", None)
         hide_loc = False
-        if loc and loc.source_report_title and user.role in ("patient", "caregiver"):
-            held_loc_rep = await MedicalReport.find_one(
-                MedicalReport.care_circle_id == circle.id,
-                MedicalReport.title == loc.source_report_title,
-                MedicalReport.hold_for_clinician_review == True,  # noqa: E712
-                MedicalReport.released_to_patient_at == None,  # noqa: E711
+        if loc and loc.source_report_title:
+            loc_or_conds: list[dict] = [{"needs_parsing_review": True}]
+            if user.role in ("patient", "caregiver"):
+                loc_or_conds.append({"hold_for_clinician_review": True, "released_to_patient_at": None})
+            bad_loc_rep = await MedicalReport.find_one(
+                {
+                    "care_circle_id": circle.id,
+                    "title": loc.source_report_title,
+                    "$or": loc_or_conds,
+                }
             )
-            hide_loc = held_loc_rep is not None
+            hide_loc = bad_loc_rep is not None
 
         entries: list[dict] = [
             {
@@ -1473,10 +1481,14 @@ class HospitalOpsService:
 
         reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(10).to_list()
         for r in reports:
+            if getattr(r, "needs_parsing_review", False):
+                continue
             is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
             if is_held and user.role in ("patient", "caregiver"):
                 continue
             for idx, b in enumerate(r.biomarkers):
+                if getattr(b, "needs_review", False) or b.flag == "needs_review":
+                    continue
                 entries.append(
                     {
                         "fullUrl": f"urn:uuid:obs-lab-{r.id}-{idx}",
