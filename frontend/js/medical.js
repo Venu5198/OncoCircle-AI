@@ -1529,9 +1529,16 @@ window.LanApp = window.LanApp || {};
               </div>`
               }
             </div>
+            ${r.needs_parsing_review ? `<div class="nadir-banner" style="background:#fffbeb;border-color:#fde68a;color:#92400e;"><strong>Needs human review:</strong> ${esc(r.parsing_review_note || "One or more lab values require unit verification against the original report.")}</div>` : ""}
             ${r.biomarkers && r.biomarkers.length ? `<div class="biomarker-grid">${r.biomarkers.map((b) => {
               const tip = BIOMARKER_TIPS[b.name] || "Lab marker extracted from report. Confirm ranges with your oncologist.";
-              return `<span class="biomarker-pill ${esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}${b.ctcae_grade >= 2 ? ` · G${b.ctcae_grade}` : ""} (${esc(b.flag)})</span>`;
+              const needsRev = b.needs_review || b.flag === "needs_review";
+              const rawBit = b.raw_text && (needsRev || b.converted_from_unit) ? ` · orig: ${esc(b.raw_text)}` : "";
+              const label = needsRev
+                ? `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit} (Needs human review)`
+                : `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit}${b.ctcae_grade >= 2 ? ` · G${b.ctcae_grade}` : ""} (${esc(b.flag)})`;
+              const cls = needsRev ? "needs_review" : esc(b.flag);
+              return `<span class="biomarker-pill ${cls}" tabindex="0" data-warm-tip="${esc(tip)}">${label}</span>`;
             }).join("")}</div>` : ""}
             ${r.clinician_note ? `<div class="clinician-note-box"><strong>Clinician Note (${esc(r.reviewed_by_name || "Oncologist")}):</strong> ${highlightClinicalPhrases(r.clinician_note)}</div>` : ""}
             ${r.auto_actions && r.auto_actions.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${r.auto_actions.map((act) => {
@@ -1710,7 +1717,12 @@ window.LanApp = window.LanApp || {};
             ? `<div class="biomarker-grid">${trends
                 .map((b) => {
                   const tip = BIOMARKER_TIPS[b.name] || "Latest recorded value in vault.";
-                  return `<span class="biomarker-pill ${esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}${esc(b.deltaStr)} (${esc(b.flag)})</span>`;
+                  const needsRev = b.needs_review || b.flag === "needs_review";
+                  const rawBit = b.raw_text && (needsRev || b.converted_from_unit) ? ` · orig: ${esc(b.raw_text)}` : "";
+                  const lbl = needsRev
+                    ? `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit} (Needs human review)`
+                    : `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit}${esc(b.deltaStr)} (${esc(b.flag)})`;
+                  return `<span class="biomarker-pill ${needsRev ? "needs_review" : esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${lbl}</span>`;
                 })
                 .join("")}</div>`
             : ""
@@ -2890,11 +2902,15 @@ window.LanApp = window.LanApp || {};
       return Math.max(acc, parts[1] ? Math.min(2, parts[1].length) : 0);
     }, 1);
     const bioRows = bioList.length
-      ? `<table class="agent-table" style="margin-bottom:10px;"><thead><tr><th>Marker</th><th class="num-col">Value</th><th>Unit</th><th>Ref Range</th><th>Status</th></tr></thead><tbody>${bioList
+      ? `<table class="agent-table" style="margin-bottom:10px;"><thead><tr><th>Marker</th><th class="num-col">Value</th><th>Unit</th><th>Ref Range</th><th>Original Text</th><th>Status</th></tr></thead><tbody>${bioList
           .map((b) => {
             const num = Number(b.value);
             const fmtVal = Number.isFinite(num) ? num.toFixed(maxDec) : esc(b.value);
-            return `<tr><td><strong>${esc(b.name)}</strong></td><td class="num-col"><strong>${fmtVal}</strong></td><td>${esc(b.unit || "—")}</td><td class="num-col">${esc(b.ref_range || "—")}</td><td><span class="biomarker-pill ${esc(b.flag)}">${esc(b.flag)}</span></td></tr>`;
+            const needsRev = b.needs_review || b.flag === "needs_review";
+            const statusHtml = needsRev
+              ? `<span class="biomarker-pill needs_review">Needs human review</span>`
+              : `<span class="biomarker-pill ${esc(b.flag)}">${esc(b.flag)}</span>`;
+            return `<tr><td><strong>${esc(b.name)}</strong></td><td class="num-col"><strong>${fmtVal}</strong></td><td>${esc(b.unit || "—")}</td><td class="num-col">${esc(b.ref_range || "—")}</td><td><code>${esc(b.raw_text || "—")}</code></td><td>${statusHtml}</td></tr>`;
           })
           .join("")}</tbody></table>`
       : "";

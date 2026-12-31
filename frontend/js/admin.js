@@ -468,7 +468,12 @@ window.LanApp = window.LanApp || {};
                             <span class="triage-badge ${r.reviewed_at ? "green" : "amber"}">${r.reviewed_at ? `Reviewed by ${esc(r.reviewed_by_name || "MD")}` : "Pending Doctor Review"}</span>
                           </div>
                         </div>
-                        ${r.biomarkers?.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;">${r.biomarkers.map((b) => `<span class="biomarker-pill ${esc(b.flag)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}</span>`).join("")}</div>` : ""}
+                        ${r.needs_parsing_review ? `<div class="nadir-banner" style="background:#fffbeb;border-color:#fde68a;color:#92400e;"><strong>Needs human review:</strong> ${esc(r.parsing_review_note || "Verify original report units.")}</div>` : ""}
+                        ${r.biomarkers?.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;">${r.biomarkers.map((b) => {
+                          const needsRev = b.needs_review || b.flag === "needs_review";
+                          const orig = b.raw_text && (needsRev || b.converted_from_unit) ? ` (orig: ${esc(b.raw_text)})` : "";
+                          return `<span class="biomarker-pill ${needsRev ? "needs_review" : esc(b.flag)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}${orig}${needsRev ? " · Needs human review" : ""}</span>`;
+                        }).join("")}</div>` : ""}
                         ${
                           (r.auto_actions && r.auto_actions.length) || (r.suggested_medications && r.suggested_medications.length)
                             ? `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">

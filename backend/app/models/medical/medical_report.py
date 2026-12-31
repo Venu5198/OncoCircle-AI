@@ -19,7 +19,11 @@ class BiomarkerItem(BaseModel):
     value: float
     unit: str = ""
     ref_range: str = ""
-    flag: Literal["normal", "low", "high", "critical"] = "normal"
+    flag: Literal["normal", "low", "high", "critical", "needs_review"] = "normal"
+    raw_text: Optional[str] = None
+    raw_unit: Optional[str] = None
+    converted_from_unit: Optional[str] = None
+    needs_review: bool = False
 
 
 class SuggestedMedicationItem(BaseModel):
@@ -62,6 +66,8 @@ class MedicalReport(Document):
     hold_for_clinician_review: bool = False
     released_to_patient_at: Optional[datetime] = None
     released_by_name: Optional[str] = Field(default=None, max_length=100)
+    needs_parsing_review: bool = False
+    parsing_review_note: Optional[str] = Field(default=None, max_length=1000)
     disclaimer: str = (
         "Informational support only — not a medical diagnosis. Always review lab results and treatment changes with your oncology team."
     )

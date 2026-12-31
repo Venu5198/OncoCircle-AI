@@ -305,6 +305,10 @@ class BiomarkerOut(BaseModel):
     ref_range: str = ""
     flag: str = "normal"
     ctcae_grade: Optional[int] = None
+    raw_text: Optional[str] = None
+    raw_unit: Optional[str] = None
+    converted_from_unit: Optional[str] = None
+    needs_review: bool = False
 
 
 class SuggestedMedicationOut(BaseModel):
@@ -356,6 +360,8 @@ class MedicalReportOut(BaseModel):
     hold_for_clinician_review: bool = False
     released_to_patient_at: Optional[datetime] = None
     released_by_name: Optional[str] = None
+    needs_parsing_review: bool = False
+    parsing_review_note: Optional[str] = None
     disclaimer: str
     created_at: datetime
 

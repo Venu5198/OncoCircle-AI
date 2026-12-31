@@ -985,6 +985,15 @@ body.easy-read-mode .hud-card:hover {
   font-weight: 700;
 }
 
+.biomarker-pill.needs_review {
+  border-color: rgba(100, 116, 139, 0.35);
+  border-style: dashed;
+  border-left: 3px solid #64748b;
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 600;
+}
+
 /* Meridian Health SaaS 3px Pulsing Clinical Insight Callout */
 @keyframes meridianInsightPulse {
   0%, 100% { border-left-color: #0d9488; }

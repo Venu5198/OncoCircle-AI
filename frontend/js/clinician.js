@@ -484,7 +484,13 @@ window.LanApp = window.LanApp || {};
                       .map((r) => {
                         const bioStr = (r.biomarkers || [])
                           .slice(0, 5)
-                          .map((b) => `${b.name}: ${b.value}${b.ctcae_grade ? ` (G${b.ctcae_grade})` : ""}`)
+                          .map((b) => {
+                            const needsRev = b.needs_review || b.flag === "needs_review";
+                            const orig = b.raw_text && (needsRev || b.converted_from_unit) ? ` [orig: ${b.raw_text}]` : "";
+                            return needsRev
+                              ? `${b.name}: ${b.value} ${b.unit}${orig} (Needs human review)`
+                              : `${b.name}: ${b.value} ${b.unit}${orig}${b.ctcae_grade ? ` (G${b.ctcae_grade})` : ""}`;
+                          })
                           .join(" · ");
                         return `
                         <div class="clin-order-card">

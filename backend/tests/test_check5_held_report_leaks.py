@@ -51,7 +51,7 @@ def test_held_report_does_not_leak_across_all_patient_surfaces(client: TestClien
     rep_res = client.post(
         f"/api/care-circles/{cid}/reports",
         data={"title": "Held Critical CBC", "category": "cbc", "hold_for_clinician_review": "true"},
-        files={"file": ("held_cbc.txt", io.BytesIO(b"ANC: 0.3\nWBC: 1.1\nCreatinine: 3.4\n"), "text/plain")},
+        files={"file": ("held_cbc.txt", io.BytesIO(b"ANC: 0.3 x10^9/L\nWBC: 1.1 x10^9/L\nCreatinine: 3.4 mg/dL\n"), "text/plain")},
         headers=doc_hdr,
     )
     assert rep_res.status_code == 201, rep_res.text

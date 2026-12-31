@@ -237,6 +237,11 @@ class ClinicianService:
             seen_labs: set[str] = set()
             for rep in reports_desc:
                 for b in rep.biomarkers:
+                    if getattr(b, "needs_review", False) or b.flag == "needs_review":
+                        msg = f"Lab needs human review (missing/unknown unit): {b.name} ({b.raw_text or b.value})"
+                        if msg not in reasons:
+                            reasons.append(msg)
+                        continue
                     if b.name == "ANC" and anc_val is None:
                         anc_val = b.value
                         if b.value < 1.5:

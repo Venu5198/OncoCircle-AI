@@ -139,7 +139,7 @@ def test_lab_upload_advances_pending_booking_and_flags_pre_chemo(client: TestCli
     up = client.post(
         f"/api/admin/patients/{cid}/reports",
         data={"title": "Cycle 2 Pre-Chemo CBC & RFT", "category": "cbc"},
-        files={"file": ("cbc.txt", b"WBC: 1.9\nANC: 0.9\nCreatinine: 1.48\nPlatelets: 112", "text/plain")},
+        files={"file": ("cbc.txt", b"WBC: 1.9 x10^9/L\nANC: 0.9 x10^9/L\nCreatinine: 1.48 mg/dL\nPlatelets: 112 x10^9/L", "text/plain")},
         headers=a_hdr,
     )
     assert up.status_code == 201, up.text
