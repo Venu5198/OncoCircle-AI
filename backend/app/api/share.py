@@ -23,6 +23,82 @@ router = APIRouter(prefix="/api", tags=["qr-share"])
 
 SHARE_KEY_PREFIX = "oncocircle:share:token:"
 CIRCLE_INDEX_PREFIX = "oncocircle:share:circle:"
+CREATOR_INDEX_PREFIX = "oncocircle:share:creator:"
+MAX_SHARE_TTL_SECONDS = 168 * 3600
+
+
+async def _register_creator_share(user_id: str, token: str, circle_id: str) -> None:
+    key = f"{CREATOR_INDEX_PREFIX}{user_id}"
+    items = await redis_store.get_json(key)
+    entries = [e for e in (items if isinstance(items, list) else []) if isinstance(e, dict) and e.get("token") != token]
+    entries.append({"token": token, "care_circle_id": circle_id})
+    await redis_store.set_json(key, entries[-50:], ttl_seconds=MAX_SHARE_TTL_SECONDS)
+
+
+async def revoke_share_links_for_user(user_id: str) -> None:
+    """Revoke every active QR share link created by or belonging to a deactivated user."""
+    key = f"{CREATOR_INDEX_PREFIX}{user_id}"
+    items = await redis_store.get_json(key)
+    if isinstance(items, list):
+        del_keys: list[str] = [key]
+        for entry in items:
+            if not isinstance(entry, dict):
+                continue
+            tok = entry.get("token")
+            cid = entry.get("care_circle_id")
+            if tok:
+                del_keys.append(f"{SHARE_KEY_PREFIX}{tok}")
+            if cid:
+                cur = await redis_store.get_json(f"{CIRCLE_INDEX_PREFIX}{cid}")
+                if isinstance(cur, dict) and cur.get("token") == tok:
+                    del_keys.append(f"{CIRCLE_INDEX_PREFIX}{cid}")
+        await redis_store.delete(*del_keys)
+    # Also revoke any share link on circles owned by this user (patient deactivation)
+    try:
+        uid_oid = parse_object_id(user_id, "user_id")
+    except Exception:
+        return
+    circles = await CareCircle.find(CareCircle.patient_id == uid_oid).to_list()
+    for c in circles:
+        meta = await redis_store.get_json(f"{CIRCLE_INDEX_PREFIX}{c.id}")
+        keys = [f"{CIRCLE_INDEX_PREFIX}{c.id}"]
+        if isinstance(meta, dict) and meta.get("token"):
+            keys.append(f"{SHARE_KEY_PREFIX}{meta['token']}")
+        await redis_store.delete(*keys)
+
+
+async def revoke_share_links_by_creator_for_circle(user_id: str, circle_id: str) -> None:
+    """Revoke any active QR share link for circle_id that was created by a removed member."""
+    key = f"{CREATOR_INDEX_PREFIX}{user_id}"
+    items = await redis_store.get_json(key)
+    keep: list[dict] = []
+    del_keys: list[str] = []
+    if isinstance(items, list):
+        for entry in items:
+            if not isinstance(entry, dict):
+                continue
+            if entry.get("care_circle_id") == circle_id:
+                if entry.get("token"):
+                    del_keys.append(f"{SHARE_KEY_PREFIX}{entry['token']}")
+                cur = await redis_store.get_json(f"{CIRCLE_INDEX_PREFIX}{circle_id}")
+                if isinstance(cur, dict) and cur.get("token") == entry.get("token"):
+                    del_keys.append(f"{CIRCLE_INDEX_PREFIX}{circle_id}")
+            else:
+                keep.append(entry)
+    if del_keys:
+        await redis_store.delete(*del_keys)
+    if isinstance(items, list):
+        if keep:
+            await redis_store.set_json(key, keep, ttl_seconds=MAX_SHARE_TTL_SECONDS)
+        else:
+            await redis_store.delete(key)
+    # Fallback check directly on circle index in case creator index expired earlier
+    cur = await redis_store.get_json(f"{CIRCLE_INDEX_PREFIX}{circle_id}")
+    if isinstance(cur, dict) and cur.get("created_by_id") == user_id:
+        keys = [f"{CIRCLE_INDEX_PREFIX}{circle_id}"]
+        if cur.get("token"):
+            keys.append(f"{SHARE_KEY_PREFIX}{cur['token']}")
+        await redis_store.delete(*keys)
 
 SHARE_LANG_LABELS: dict[str, dict[str, str]] = {
     "en": {
@@ -120,11 +196,13 @@ async def create_qr_share_link(
         "patient_id": str(circle.patient_id),
         "purpose": payload.purpose.strip(),
         "created_by": current_user.display_name,
+        "created_by_id": str(current_user.id),
         "created_at": now.isoformat(),
         "expires_at": expires_at,
     }
     await redis_store.set_json(f"{SHARE_KEY_PREFIX}{token}", record, ttl_seconds=ttl_seconds)
     await redis_store.set_json(f"{CIRCLE_INDEX_PREFIX}{circle.id}", record, ttl_seconds=ttl_seconds)
+    await _register_creator_share(str(current_user.id), token, str(circle.id))
 
     return ShareLinkOut(
         active=True,
@@ -200,9 +278,29 @@ async def resolve_qr_share_link(
     circle = await CareCircle.get(coid)
     if circle is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Care circle not found")
+    patient = await User.get(circle.patient_id)
+    if patient is None or not patient.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link revoked (account inactive)")
+    creator_id_str = meta.get("created_by_id")
+    if creator_id_str:
+        try:
+            creator_oid = parse_object_id(creator_id_str, "created_by_id")
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link revoked")
+        creator = await User.get(creator_oid)
+        allowed_members = {
+            circle.patient_id,
+            *(circle.caregiver_ids or []),
+            *(circle.clinician_ids or []),
+            *(getattr(circle, "assigned_admin_ids", []) or []),
+        }
+        if creator is None or not creator.is_active or creator_oid not in allowed_members:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link revoked (creator no longer authorized)")
 
     await AuditService().record(
-        actor_id=circle.patient_id,
+        actor_id=None,
+        actor_label="Anonymous QR Visitor",
+        actor_role="anonymous_visitor",
         patient_id=circle.patient_id,
         care_circle_id=circle.id,
         action="scan_qr_share_summary",
@@ -212,26 +310,66 @@ async def resolve_qr_share_link(
     )
 
     er = await CarePackService().compose_er_card(circle)
-    reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(4).to_list()
-    recent_reports = [
-        {
-            "title": r.title,
-            "category": r.category,
-            "report_date": r.report_date.isoformat(),
-            "summary": (
-                "Pending clinician verification"
-                if r.hold_for_clinician_review and not r.released_to_patient_at
-                else (r.ai_plain_summary or "Uploaded report in encrypted vault")
-            ),
-            "flagged_markers": [
-                f"{b.name}: {b.value} {b.unit} ({b.flag})"
-                for b in (r.biomarkers or [])
-                if b.flag != "normal"
-            ][:5],
-        }
+    allow_reports = bool(circle.consent_settings.caregiver_reports)
+    allow_meds = bool(circle.consent_settings.caregiver_meds)
+    reports = (
+        await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(4).to_list()
+        if allow_reports
+        else []
+    )
+    excluded_titles = {
+        r.title
         for r in reports
-    ]
+        if (r.hold_for_clinician_review and not r.released_to_patient_at)
+        or getattr(r, "needs_parsing_review", False)
+    }
+    recent_reports = []
+    for r in reports:
+        is_held = bool(r.hold_for_clinician_review and not r.released_to_patient_at)
+        needs_parse = bool(getattr(r, "needs_parsing_review", False))
+        recent_reports.append(
+            {
+                "title": r.title,
+                "category": r.category,
+                "report_date": r.report_date.isoformat(),
+                "needs_parsing_review": needs_parse,
+                "summary": (
+                    "Pending clinician verification"
+                    if is_held
+                    else (
+                        "Pending parsing/unit verification — excluded from automated summary"
+                        if needs_parse
+                        else (r.ai_plain_summary or "Uploaded report in encrypted vault")
+                    )
+                ),
+                "flagged_markers": (
+                    []
+                    if (is_held or needs_parse)
+                    else [
+                        f"{b.name}: {b.value} {b.unit} ({b.flag})"
+                        for b in (r.biomarkers or [])
+                        if b.flag not in ("normal", "needs_review") and not getattr(b, "needs_review", False)
+                    ][:5]
+                ),
+            }
+        )
     loc = getattr(circle, "cancer_localization", None)
+    loc_from_held = False
+    if loc and loc.source_report_title:
+        if loc.source_report_title in excluded_titles:
+            loc_from_held = True
+        else:
+            bad_match = await MedicalReport.find_one(
+                {
+                    "care_circle_id": circle.id,
+                    "title": loc.source_report_title,
+                    "$or": [
+                        {"hold_for_clinician_review": True, "released_to_patient_at": None},
+                        {"needs_parsing_review": True},
+                    ],
+                }
+            )
+            loc_from_held = bad_match is not None
     ttl_rem = await redis_store.ttl(f"{SHARE_KEY_PREFIX}{token}")
     return {
         "labels": SHARE_LANG_LABELS.get(lang, SHARE_LANG_LABELS["en"]),
@@ -247,11 +385,13 @@ async def resolve_qr_share_link(
         "cycle_status": er.cycle_status,
         "is_nadir_window": er.is_nadir_window,
         "allergies": er.allergies,
-        "active_medications": er.active_medications,
+        "active_medications": er.active_medications if allow_meds else [],
         "oncologists": er.oncologists,
         "emergency_contact_name": er.emergency_contact_name,
         "emergency_contact_phone": er.emergency_contact_phone,
         "precaution_note": er.precaution_note,
+        "reports_withheld_by_consent": not allow_reports,
+        "medications_withheld_by_consent": not allow_meds,
         "localization": (
             {
                 "target_organ": loc.target_organ,
@@ -260,7 +400,7 @@ async def resolve_qr_share_link(
                 "baseline_cm": getattr(loc, "baseline_cm", None),
                 "current_cm": getattr(loc, "current_cm", None),
             }
-            if loc and loc.target_organ
+            if loc and loc.target_organ and not loc_from_held
             else None
         ),
         "recent_reports": recent_reports,

@@ -2,20 +2,20 @@
 
 from fastapi.testclient import TestClient
 
-from backend.tests.helpers import auth_headers
+from backend.tests.helpers import auth_headers, issue_staff_invite
 
 
 def _reg(client: TestClient, username: str, display_name: str, role: str, specialty: str | None = None) -> dict:
-    res = client.post(
-        "/api/auth/register",
-        json={
-            "username": username,
-            "display_name": display_name,
-            "password": "Password123!",
-            "role": role,
-            "specialty": specialty,
-        },
-    )
+    payload = {
+        "username": username,
+        "display_name": display_name,
+        "password": "Password123!",
+        "role": role,
+        "specialty": specialty,
+    }
+    if role in ("clinician", "hospital_admin"):
+        payload["invite_code"] = issue_staff_invite(client, role)
+    res = client.post("/api/auth/register", json=payload)
     assert res.status_code == 201, res.text
     return res.json()
 
@@ -230,13 +230,13 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
     client.post(
         f"/api/care-circles/{cid}/reports",
         data={"title": "Baseline Pre-C3 Labs", "category": "cmp", "report_date": r1_date},
-        files={"file": ("lab1.txt", b"WBC: 4.5\nANC: 2.2\nPlatelets: 180\nCreatinine: 0.8\nAST: 22\nALT: 30\nBilirubin: 0.6", "text/plain")},
+        files={"file": ("lab1.txt", b"WBC: 4.5 x10^9/L\nANC: 2.2 x10^9/L\nPlatelets: 180 x10^9/L\nCreatinine: 0.8 mg/dL\nAST: 22 U/L\nALT: 30 U/L\nBilirubin: 0.6 mg/dL", "text/plain")},
         headers=p_hdr,
     )
     rep2 = client.post(
         f"/api/care-circles/{cid}/reports",
         data={"title": "Current Pre-C3 Labs", "category": "cbc", "report_date": r2_date},
-        files={"file": ("lab2.txt", b"WBC: 2.1\nANC: 0.9\nPlatelets: 120\nCreatinine: 1.1\nAST: 32\nALT: 48\nBilirubin: 0.8\nCEA: 4.5", "text/plain")},
+        files={"file": ("lab2.txt", b"WBC: 2.1 x10^9/L\nANC: 0.9 x10^9/L\nPlatelets: 120 x10^9/L\nCreatinine: 1.1 mg/dL\nAST: 32 U/L\nALT: 48 U/L\nBilirubin: 0.8 mg/dL\nCEA: 4.5 ng/mL", "text/plain")},
         headers=p_hdr,
     ).json()
     anc_bio = next(b for b in rep2["biomarkers"] if b["name"] == "ANC")
@@ -477,6 +477,8 @@ def test_thoracic_lung_scenario_end_to_end(client: TestClient) -> None:
         "- New patchy ground-glass opacities in the right mid-zone consistent with early Grade 2 radiation pneumonitis.\n"
         "- Right subclavian chemo port tip well-positioned in the superior vena cava; mild surrounding soft-tissue edema noted.\n"
         "PATHOLOGY / BIOCHEMISTRY:\n"
+        "- ANC: 2.5 x10^9/L\n"
+        "- Platelets: 210 x10^9/L\n"
         "- Serum Creatinine: 1.45 mg/dL\n"
         "- AST / ALT: 48 / 52 U/L\n"
         "- SpO2 at rest: 94% on room air\n"

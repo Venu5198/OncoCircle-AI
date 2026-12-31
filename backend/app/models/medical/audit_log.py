@@ -14,7 +14,9 @@ from backend.app.utils import utc_now
 class PhiAuditLog(Document):
     """Records read/write/export access to sensitive clinical patient data."""
 
-    actor_id: PydanticObjectId
+    actor_id: Optional[PydanticObjectId] = None
+    actor_label: Optional[str] = Field(default=None, max_length=80)
+    actor_role_override: Optional[str] = Field(default=None, max_length=40)
     patient_id: PydanticObjectId
     care_circle_id: PydanticObjectId
     action: str = Field(..., max_length=60)

@@ -12,6 +12,10 @@ from backend.app.schemas.admin import (
     AdminOverviewOut,
     AdminPatientCreateRequest,
     AdminPatientPatchRequest,
+    ClinicianVerifyRegRequest,
+    StaffInvitationCreatedOut,
+    StaffInvitationCreateRequest,
+    StaffInvitationOut,
 )
 from backend.app.schemas.medical import DocumentPreviewOut, MedicalReportOut, PhiAuditLogOut
 from backend.app.services.medical.admin_service import AdminService
@@ -128,3 +132,35 @@ async def admin_list_patient_audit_logs(
     current_user: User = Depends(get_current_user),
 ) -> list[PhiAuditLogOut]:
     return await AdminService().list_patient_audit_logs(current_user, circle_id)
+
+
+@router.post("/staff-invitations", response_model=StaffInvitationCreatedOut, status_code=status.HTTP_201_CREATED)
+async def create_staff_invitation(
+    payload: StaffInvitationCreateRequest,
+    current_user: User = Depends(get_current_user),
+) -> StaffInvitationCreatedOut:
+    return await AdminService().create_invitation(current_user, payload)
+
+
+@router.get("/staff-invitations", response_model=list[StaffInvitationOut])
+async def list_staff_invitations(
+    current_user: User = Depends(get_current_user),
+) -> list[StaffInvitationOut]:
+    return await AdminService().list_invitations(current_user)
+
+
+@router.delete("/staff-invitations/{invite_id}")
+async def revoke_staff_invitation(
+    invite_id: str,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    return await AdminService().revoke_invitation(current_user, invite_id)
+
+
+@router.patch("/clinicians/{user_id}/verify-registration")
+async def verify_clinician_registration(
+    user_id: str,
+    payload: ClinicianVerifyRegRequest,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    return await AdminService().verify_clinician_registration(current_user, user_id, payload)

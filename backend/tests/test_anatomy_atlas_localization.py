@@ -149,10 +149,12 @@ def test_extract_cancer_localization_all_major_oncology_sites():
 
 
 def _reg(client: TestClient, username: str, display_name: str, role: str) -> dict:
-    res = client.post(
-        "/api/auth/register",
-        json={"username": username, "display_name": display_name, "password": "Password123!", "role": role},
-    )
+    from backend.tests.helpers import issue_staff_invite
+
+    payload = {"username": username, "display_name": display_name, "password": "Password123!", "role": role}
+    if role in ("clinician", "hospital_admin"):
+        payload["invite_code"] = issue_staff_invite(client, role)
+    res = client.post("/api/auth/register", json=payload)
     assert res.status_code == 201, res.text
     return res.json()
 

@@ -114,6 +114,9 @@ class AuthService:
         device_info: Optional[str] = None,
         required_role: Optional[str] = None,
     ) -> AuthResponse:
+        from backend.app.models.staff_invitation import StaffInvitation
+        from backend.app.schemas.auth import PUBLIC_REGISTRATION_ROLES
+
         self._assert_portal_role(payload.role, required_role)
         existing = await self.user_repo.get_by_username(payload.username)
         if existing is not None:
@@ -121,7 +124,40 @@ class AuthService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Username is already taken",
             )
+
         now = utc_now()
+        consumed_invite: Optional[StaffInvitation] = None
+        created_by_admin_id = None
+        if payload.role not in PUBLIC_REGISTRATION_ROLES:
+            raw_code = (payload.invite_code or "").strip().upper()
+            if not raw_code:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Public registration is limited to patient, caregiver, and family accounts. A valid single-use staff invitation is required.",
+                )
+            code_hash = self.hash_token(raw_code)
+            raw_inv = await StaffInvitation.get_pymongo_collection().find_one_and_update(
+                {
+                    "code_hash": code_hash,
+                    "role": payload.role,
+                    "used_at": None,
+                    "revoked_at": None,
+                    "expires_at": {"$gt": now},
+                    "$or": [
+                        {"intended_username": None},
+                        {"intended_username": payload.username},
+                    ],
+                },
+                {"$set": {"used_at": now}},
+            )
+            if raw_inv is None:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Invalid, expired, revoked, already used, or mismatched staff invitation code.",
+                )
+            consumed_invite = await StaffInvitation.get(raw_inv["_id"])
+            created_by_admin_id = raw_inv.get("created_by_admin_id")
+
         user = User(
             username=payload.username,
             display_name=payload.display_name,
@@ -129,16 +165,30 @@ class AuthService:
             role=payload.role,
             specialty=(payload.specialty.strip() or None) if payload.specialty else None,
             biological_sex=payload.biological_sex,
+            created_by_admin_id=created_by_admin_id,
             created_at=now,
             last_seen=now,
         )
         try:
             await self.user_repo.create_user(user)
         except DuplicateKeyError as exc:
+            if consumed_invite is not None:
+                consumed_invite.used_at = None
+                await consumed_invite.save()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Username is already taken",
             ) from exc
+        except Exception:
+            if consumed_invite is not None:
+                consumed_invite.used_at = None
+                await consumed_invite.save()
+            raise
+
+        if consumed_invite is not None:
+            consumed_invite.used_by_user_id = user.id
+            await consumed_invite.save()
+
         from backend.app.services.agent.agent_manager import AgentManager
 
         await AgentManager().ensure_user_agent(user.id)
@@ -213,7 +263,24 @@ class AuthService:
         session = await self.user_repo.get_valid_session_by_hash(token_hash)
         if session is None:
             return None
-        return await self.user_repo.get_by_id(session.user_id)
+        user = await self.user_repo.get_by_id(session.user_id)
+        if user is None or not user.is_active:
+            return None
+        return user
+
+    async def deactivate_user(self, user_id: PydanticObjectId) -> Optional[User]:
+        """Deactivate account, revoke all sessions, close active WebSockets, and revoke QR share links."""
+        user = await self.user_repo.get_by_id(user_id)
+        if user is None:
+            return None
+        user.is_active = False
+        await user.save()
+        await self.user_repo.revoke_all_user_sessions(user.id)
+        await ws_manager.disconnect_user(str(user.id), code=4001, reason="Account deactivated")
+        from backend.app.api.share import revoke_share_links_for_user
+
+        await revoke_share_links_for_user(str(user.id))
+        return user
 
     async def logout(self, raw_token: str) -> None:
         token_hash = self.hash_token(raw_token)

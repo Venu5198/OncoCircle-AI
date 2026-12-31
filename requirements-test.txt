@@ -1,0 +1,3 @@
+# Test-only dependencies (keeps production Docker image lean)
+-r requirements.txt
+trimesh>=4.0.0

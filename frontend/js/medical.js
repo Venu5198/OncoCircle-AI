@@ -1220,29 +1220,6 @@ window.LanApp = window.LanApp || {};
               checkinMode === "guided"
                 ? renderGuidedCheckin(cancerQuestions)
                 : `
-            <div class="ble-oximeter-bar" id="ble-oximeter-bar">
-              <div class="ble-top-row">
-                <span class="ble-status-lbl"><span class="ble-dot" id="ble-dot"></span>Smart BLE Pulse Oximeter · Live Stream</span>
-                <div class="ble-metrics">
-                  <span class="ble-metric" id="ble-hr-val" title="Heart Rate">79 bpm</span>
-                  <span class="ble-metric" id="ble-spo2-val" title="Blood Oxygen SpO2">98%</span>
-                  <span class="ble-metric" id="ble-temp-val" title="Skin Temp">36.8°C</span>
-                </div>
-              </div>
-              <div class="ble-ppg-wrap" aria-hidden="true">
-                <svg class="ble-ppg-svg" viewBox="0 0 360 32" preserveAspectRatio="none">
-                  <path class="ble-ppg-bg" d="M0,25 C10,25 14,24 19,12 C22,5 26,6 29,14 C31,18 33,15 36,16 C42,18 52,25 72,25 C82,25 86,24 91,12 C94,5 98,6 101,14 C103,18 105,15 108,16 C114,18 124,25 144,25 C154,25 158,24 163,12 C166,5 170,6 173,14 C175,18 177,15 180,16 C186,18 196,25 216,25 C226,25 230,24 235,12 C238,5 242,6 245,14 C247,18 249,15 252,16 C258,18 268,25 288,25 C298,25 302,24 307,12 C310,5 314,6 317,14 C319,18 321,15 324,16 C330,18 340,25 360,25" />
-                  <path class="ble-ppg-tail" d="M0,25 C10,25 14,24 19,12 C22,5 26,6 29,14 C31,18 33,15 36,16 C42,18 52,25 72,25 C82,25 86,24 91,12 C94,5 98,6 101,14 C103,18 105,15 108,16 C114,18 124,25 144,25 C154,25 158,24 163,12 C166,5 170,6 173,14 C175,18 177,15 180,16 C186,18 196,25 216,25 C226,25 230,24 235,12 C238,5 242,6 245,14 C247,18 249,15 252,16 C258,18 268,25 288,25 C298,25 302,24 307,12 C310,5 314,6 317,14 C319,18 321,15 324,16 C330,18 340,25 360,25" />
-                  <path class="ble-ppg-line" d="M0,25 C10,25 14,24 19,12 C22,5 26,6 29,14 C31,18 33,15 36,16 C42,18 52,25 72,25 C82,25 86,24 91,12 C94,5 98,6 101,14 C103,18 105,15 108,16 C114,18 124,25 144,25 C154,25 158,24 163,12 C166,5 170,6 173,14 C175,18 177,15 180,16 C186,18 196,25 216,25 C226,25 230,24 235,12 C238,5 242,6 245,14 C247,18 249,15 252,16 C258,18 268,25 288,25 C298,25 302,24 307,12 C310,5 314,6 317,14 C319,18 321,15 324,16 C330,18 340,25 360,25" />
-                </svg>
-              </div>
-              <div class="ble-actions-row">
-                <button type="button" id="ble-toggle-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Pause BLE</button>
-                <button type="button" id="ble-sync-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Sync Vitals</button>
-                <button type="button" id="ble-reset-btn" class="btn btn-secondary hidden" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Reset Normal</button>
-                <button type="button" id="ble-spike-btn" class="btn btn-secondary ble-demo-trigger" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">⚡ Test Fever Spike</button>
-              </div>
-            </div>
             <form id="daily-checkin-form" style="display:flex;flex-direction:column;gap:7px;">
               <div class="vitals-grid">
                 <div>
@@ -1403,7 +1380,9 @@ window.LanApp = window.LanApp || {};
     const series = {};
     markerOrder.forEach((m) => (series[m] = []));
     (reports || []).forEach((r) => {
+      if (r.needs_parsing_review) return;
       (r.biomarkers || []).forEach((b) => {
+        if (b.needs_review || b.flag === "needs_review") return;
         if (!series[b.name]) series[b.name] = [];
         series[b.name].push({ ...b, reportTitle: r.title, reportDate: r.report_date });
       });
@@ -1428,13 +1407,13 @@ window.LanApp = window.LanApp || {};
   function filterVaultReports(reports) {
     const q = vaultQuery.trim().toLowerCase();
     return (reports || []).filter((r) => {
-      const hasFlag = (r.biomarkers || []).some((b) => b.flag !== "normal");
+      const hasFlag = !r.needs_parsing_review && (r.biomarkers || []).some((b) => b.flag !== "normal" && b.flag !== "needs_review" && !b.needs_review);
       if (vaultFilter === "flagged" && !hasFlag) return false;
       else if (vaultFilter === "unreviewed" && r.reviewed_at) return false;
       else if (vaultFilter !== "all" && vaultFilter !== "flagged" && vaultFilter !== "unreviewed" && r.category !== vaultFilter) return false;
 
       if (!q) return true;
-      const bioText = (r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.flag}`).join(" ");
+      const bioText = r.needs_parsing_review ? "" : (r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.flag}`).join(" ");
       const blob = `${r.title} ${r.category} ${r.ai_plain_summary || ""} ${r.extracted_text_preview || ""} ${r.clinician_note || ""} ${bioText}`;
       return ns.notify?.fuzzyMatch ? ns.notify.fuzzyMatch(blob, q) : blob.toLowerCase().includes(q);
     });
@@ -1552,9 +1531,16 @@ window.LanApp = window.LanApp || {};
               </div>`
               }
             </div>
+            ${r.needs_parsing_review ? `<div class="nadir-banner" style="background:#fffbeb;border-color:#fde68a;color:#92400e;"><strong>Needs human review:</strong> ${esc(r.parsing_review_note || "One or more lab values require unit verification against the original report.")}</div>` : ""}
             ${r.biomarkers && r.biomarkers.length ? `<div class="biomarker-grid">${r.biomarkers.map((b) => {
               const tip = BIOMARKER_TIPS[b.name] || "Lab marker extracted from report. Confirm ranges with your oncologist.";
-              return `<span class="biomarker-pill ${esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}${b.ctcae_grade >= 2 ? ` · G${b.ctcae_grade}` : ""} (${esc(b.flag)})</span>`;
+              const needsRev = b.needs_review || b.flag === "needs_review";
+              const rawBit = b.raw_text && (needsRev || b.converted_from_unit) ? ` · orig: ${esc(b.raw_text)}` : "";
+              const label = needsRev
+                ? `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit} (Needs human review)`
+                : `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit}${b.ctcae_grade >= 2 ? ` · G${b.ctcae_grade}` : ""} (${esc(b.flag)})`;
+              const cls = needsRev ? "needs_review" : esc(b.flag);
+              return `<span class="biomarker-pill ${cls}" tabindex="0" data-warm-tip="${esc(tip)}">${label}</span>`;
             }).join("")}</div>` : ""}
             ${r.clinician_note ? `<div class="clinician-note-box"><strong>Clinician Note (${esc(r.reviewed_by_name || "Oncologist")}):</strong> ${highlightClinicalPhrases(r.clinician_note)}</div>` : ""}
             ${r.auto_actions && r.auto_actions.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${r.auto_actions.map((act) => {
@@ -1733,7 +1719,12 @@ window.LanApp = window.LanApp || {};
             ? `<div class="biomarker-grid">${trends
                 .map((b) => {
                   const tip = BIOMARKER_TIPS[b.name] || "Latest recorded value in vault.";
-                  return `<span class="biomarker-pill ${esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}${esc(b.deltaStr)} (${esc(b.flag)})</span>`;
+                  const needsRev = b.needs_review || b.flag === "needs_review";
+                  const rawBit = b.raw_text && (needsRev || b.converted_from_unit) ? ` · orig: ${esc(b.raw_text)}` : "";
+                  const lbl = needsRev
+                    ? `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit} (Needs human review)`
+                    : `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit}${esc(b.deltaStr)} (${esc(b.flag)})`;
+                  return `<span class="biomarker-pill ${needsRev ? "needs_review" : esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${lbl}</span>`;
                 })
                 .join("")}</div>`
             : ""
@@ -2419,108 +2410,6 @@ window.LanApp = window.LanApp || {};
       });
     }
 
-    if (ns._bleOximeterTimer) {
-      clearInterval(ns._bleOximeterTimer);
-      ns._bleOximeterTimer = null;
-    }
-    const bleBar = document.getElementById("ble-oximeter-bar");
-    if (bleBar) {
-      if (!ns._bleState) {
-        ns._bleState = { streaming: true, spike: false, hr: 79, spo2: 98, temp: 36.8 };
-      }
-      const hrEl = document.getElementById("ble-hr-val");
-      const spo2El = document.getElementById("ble-spo2-val");
-      const tempEl = document.getElementById("ble-temp-val");
-      const dotEl = document.getElementById("ble-dot");
-      const toggleBtn = document.getElementById("ble-toggle-btn");
-      const syncBtn = document.getElementById("ble-sync-btn");
-      const spikeBtn = document.getElementById("ble-spike-btn");
-      const resetBtn = document.getElementById("ble-reset-btn");
-
-      const paintBle = () => {
-        const st = ns._bleState;
-        if (hrEl) hrEl.textContent = `${st.hr} bpm`;
-        if (spo2El) spo2El.textContent = `${st.spo2}%`;
-        if (tempEl) tempEl.textContent = `${st.temp.toFixed(1)}°C`;
-        bleBar.style.setProperty("--hr-dur", `${(60 / Math.max(40, st.hr || 78)).toFixed(2)}s`);
-        bleBar.classList.toggle("ble-danger", !!st.spike);
-        bleBar.classList.toggle("ble-paused", !st.streaming);
-        if (dotEl) dotEl.classList.toggle("paused", !st.streaming);
-        if (toggleBtn) toggleBtn.textContent = st.streaming ? "Pause BLE" : "Resume BLE";
-        if (resetBtn) resetBtn.classList.toggle("hidden", !st.spike);
-      };
-      paintBle();
-
-      ns._bleOximeterTimer = setInterval(() => {
-        const st = ns._bleState;
-        if (!st?.streaming || !document.getElementById("ble-oximeter-bar")) return;
-        if (st.spike) {
-          st.hr = 126 + Math.floor(Math.random() * 6);
-          st.spo2 = 88 + Math.floor(Math.random() * 3);
-          st.temp = Number((38.5 + Math.random() * 0.3).toFixed(1));
-        } else {
-          st.hr = 76 + Math.floor(Math.random() * 9);
-          st.spo2 = 97 + Math.floor(Math.random() * 3);
-          st.temp = Number((36.6 + Math.random() * 0.4).toFixed(1));
-        }
-        paintBle();
-      }, 2500);
-
-      toggleBtn?.addEventListener("click", () => {
-        ns._bleState.streaming = !ns._bleState.streaming;
-        paintBle();
-      });
-
-      syncBtn?.addEventListener("click", () => {
-        const st = ns._bleState;
-        const tInp = document.getElementById("dc-temp");
-        const sInp = document.getElementById("dc-spo2");
-        if (tInp) {
-          tInp.value = st.temp.toFixed(1);
-          tInp.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        if (sInp) {
-          sInp.value = String(st.spo2);
-          sInp.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        ns.notify.toast(`Synced BLE vitals: ${st.temp.toFixed(1)}°C, SpO2 ${st.spo2}%, HR ${st.hr} bpm`, "info");
-      });
-
-      spikeBtn?.addEventListener("click", async () => {
-        const st = ns._bleState;
-        st.spike = true;
-        st.streaming = true;
-        st.hr = 128;
-        st.spo2 = 89;
-        st.temp = 38.6;
-        paintBle();
-        const tInp = document.getElementById("dc-temp");
-        const sInp = document.getElementById("dc-spo2");
-        if (tInp) tInp.value = "38.6";
-        if (sInp) sInp.value = "89";
-        await submitCheckinPayload(circle, {
-          energy_score: 3,
-          fever_or_chills: true,
-          temperature_c: 38.6,
-          heart_rate: 128,
-          spo2: 89,
-          pain_score: parseInt(document.getElementById("dc-pain")?.value || "2", 10),
-          nausea_score: parseInt(document.getElementById("dc-nausea")?.value || "1", 10),
-          neuropathy_score: parseInt(document.getElementById("dc-neuro")?.value || "0", 10),
-          nutrition_status: document.getElementById("dc-nutrition")?.value || "fluids_only",
-          water_ml: parseInt(document.getElementById("dc-water")?.value || "250", 10),
-          red_flags: ["fever", "shortness_of_breath"],
-          notes: "Automated Smart BLE Oximeter Spike (Temp 38.6°C, SpO2 89%, HR 128 bpm)",
-        });
-      });
-
-      resetBtn?.addEventListener("click", () => {
-        ns._bleState = { streaming: true, spike: false, hr: 78, spo2: 98, temp: 36.8 };
-        paintBle();
-        ns.notify.toast("BLE Oximeter stream reset to baseline", "info");
-      });
-    }
-
     const dcForm = document.getElementById("daily-checkin-form");
     if (dcForm) {
       const draft = fullCheckinDrafts[circle.id];
@@ -3015,11 +2904,15 @@ window.LanApp = window.LanApp || {};
       return Math.max(acc, parts[1] ? Math.min(2, parts[1].length) : 0);
     }, 1);
     const bioRows = bioList.length
-      ? `<table class="agent-table" style="margin-bottom:10px;"><thead><tr><th>Marker</th><th class="num-col">Value</th><th>Unit</th><th>Ref Range</th><th>Status</th></tr></thead><tbody>${bioList
+      ? `<table class="agent-table" style="margin-bottom:10px;"><thead><tr><th>Marker</th><th class="num-col">Value</th><th>Unit</th><th>Ref Range</th><th>Original Text</th><th>Status</th></tr></thead><tbody>${bioList
           .map((b) => {
             const num = Number(b.value);
             const fmtVal = Number.isFinite(num) ? num.toFixed(maxDec) : esc(b.value);
-            return `<tr><td><strong>${esc(b.name)}</strong></td><td class="num-col"><strong>${fmtVal}</strong></td><td>${esc(b.unit || "—")}</td><td class="num-col">${esc(b.ref_range || "—")}</td><td><span class="biomarker-pill ${esc(b.flag)}">${esc(b.flag)}</span></td></tr>`;
+            const needsRev = b.needs_review || b.flag === "needs_review";
+            const statusHtml = needsRev
+              ? `<span class="biomarker-pill needs_review">Needs human review</span>`
+              : `<span class="biomarker-pill ${esc(b.flag)}">${esc(b.flag)}</span>`;
+            return `<tr><td><strong>${esc(b.name)}</strong></td><td class="num-col"><strong>${fmtVal}</strong></td><td>${esc(b.unit || "—")}</td><td class="num-col">${esc(b.ref_range || "—")}</td><td><code>${esc(b.raw_text || "—")}</code></td><td>${statusHtml}</td></tr>`;
           })
           .join("")}</tbody></table>`
       : "";

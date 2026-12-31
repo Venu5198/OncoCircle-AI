@@ -385,12 +385,84 @@ class TriageService:
         await ws_manager.broadcast_to_users(recipient_ids, WSEventType.SOS_TRIGGERED, out.model_dump(mode="json"))
         return out
 
+    @staticmethod
+    async def get_held_report_ids(circle_ids: list[PydanticObjectId]) -> set[str]:
+        """Return string IDs of reports currently held for clinician review."""
+        if not circle_ids:
+            return set()
+        from backend.app.models.medical.medical_report import MedicalReport
+
+        rows = await MedicalReport.get_pymongo_collection().find(
+            {
+                "care_circle_id": {"$in": circle_ids},
+                "hold_for_clinician_review": True,
+                "released_to_patient_at": None,
+            },
+            {"_id": 1},
+        ).to_list(length=200)
+        return {str(r["_id"]) for r in rows if r.get("_id") is not None}
+
+    @staticmethod
+    async def get_parsing_review_report_ids(circle_ids: list[PydanticObjectId]) -> set[str]:
+        """Return string IDs of reports flagged with needs_parsing_review=True."""
+        if not circle_ids:
+            return set()
+        from backend.app.models.medical.medical_report import MedicalReport
+
+        rows = await MedicalReport.get_pymongo_collection().find(
+            {
+                "care_circle_id": {"$in": circle_ids},
+                "needs_parsing_review": True,
+            },
+            {"_id": 1},
+        ).to_list(length=200)
+        return {str(r["_id"]) for r in rows if r.get("_id") is not None}
+
+    @staticmethod
+    def is_alert_from_held_report(alert: TriageAlert, held_report_ids: set[str]) -> bool:
+        snap = getattr(alert, "snapshot", None) or {}
+        if not isinstance(snap, dict):
+            return False
+        rid = str(snap.get("report_id") or "")
+        if rid and rid in held_report_ids:
+            return True
+        if snap.get("held_for_clinician_review") and not rid:
+            return True
+        return False
+
+    @staticmethod
+    def is_alert_from_excluded_report(alert: TriageAlert, excluded_report_ids: set[str]) -> bool:
+        if TriageService.is_alert_from_held_report(alert, excluded_report_ids):
+            return True
+        snap = getattr(alert, "snapshot", None) or {}
+        rid = str(snap.get("report_id") or "") if isinstance(snap, dict) else ""
+        return bool(rid and rid in excluded_report_ids)
+
     async def list_alerts_for_user(self, current_user: User, *, only_open: bool = False) -> list[TriageAlertOut]:
+        if (current_user.role or "patient") == "family":
+            return []
         circles = await self.circle_service.list_accessible_circles(current_user)
         if not circles:
             return []
-        circle_map = {c.id: c for c in circles}
+        # Never expose clinical alerts to users whose sole link to a circle is family_ids
+        clinical_circles = [
+            c
+            for c in circles
+            if current_user.id == c.patient_id
+            or current_user.id in c.caregiver_ids
+            or current_user.id in c.clinician_ids
+        ]
+        if not clinical_circles:
+            return []
+        circle_map = {c.id: c for c in clinical_circles}
         circle_ids = list(circle_map.keys())
+        parse_rev_ids = await self.get_parsing_review_report_ids(circle_ids)
+        held_report_ids = (
+            await self.get_held_report_ids(circle_ids)
+            if (current_user.role or "patient") in ("patient", "caregiver")
+            else set()
+        )
+        excluded_ids = parse_rev_ids | held_report_ids
         query = TriageAlert.find({"care_circle_id": {"$in": circle_ids}})
         if only_open:
             query = TriageAlert.find({"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["open", "acknowledged"]}})
@@ -403,6 +475,8 @@ class TriageService:
                     continue
                 if r.source_type == "missed_med" and not circle.consent_settings.caregiver_meds:
                     continue
+            if self.is_alert_from_excluded_report(r, excluded_ids):
+                continue
             visible_rows.append(r)
         pids = list({r.patient_id for r in visible_rows})
         users = await self.user_repo.get_by_ids(pids)
@@ -410,6 +484,11 @@ class TriageService:
         return [await self._to_alert_out(r, pmap.get(r.patient_id, "Patient")) for r in visible_rows]
 
     async def acknowledge_alert(self, current_user: User, alert_id: str) -> TriageAlertOut:
+        if (current_user.role or "patient") == "family":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Extended family cannot access or acknowledge clinical alerts",
+            )
         oid = parse_object_id(alert_id, "alert_id")
         alert = await TriageAlert.get(oid)
         if alert is None:
@@ -438,6 +517,11 @@ class TriageService:
         return out
 
     async def resolve_alert(self, current_user: User, alert_id: str, payload: AlertResolveRequest) -> TriageAlertOut:
+        if (current_user.role or "patient") == "family":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Extended family cannot access or resolve clinical alerts",
+            )
         oid = parse_object_id(alert_id, "alert_id")
         alert = await TriageAlert.get(oid)
         if alert is None:
@@ -454,6 +538,35 @@ class TriageService:
         patient = await self.user_repo.get_by_id(circle.patient_id)
         return await self._to_alert_out(alert, patient.display_name if patient else "Patient")
 
+    @staticmethod
+    def _has_possible_fever_text(lower: str) -> bool:
+        """Detect fever numbers safely: ignore explicit 'room 101' etc., alert on everything uncertain."""
+        import re
+
+        if any(k in lower for k in ("100.4", "38.0", "38.2", "38.5", "39.", "40.", "high fever")):
+            return True
+        if re.search(r"\b(?:3[89]\.\d|4[0-2]\.\d|10[0-5]\.\d)\b", lower):
+            return True
+        non_temp_prefix_re = re.compile(
+            r"(?:\b(?:room|rm|apt|apartment|suite|ste|ward|bus|flat|bed|floor|flr|hwy|highway|route|rte|ext|extension|call|dial|page|chapter|ch|unit|block|gate|pin|class|course|oncology|chemo|no|number)\.?|#)\s*$"
+        )
+        temp_suffix_re = re.compile(r"^\s*(?:°|º|deg(?:ree|rees)?\b|f\b|fahrenheit\b)")
+        for m in re.finditer(r"(?<!\d)(10[1-5])(?!\d)", lower):
+            after = lower[m.end():m.end() + 14]
+            if temp_suffix_re.match(after):
+                return True
+            if after and after[0].isalpha():
+                # e.g. "101f", "101c" already caught above; reject non-temp alphanumeric codes like "101a" after "room"
+                before = lower[max(0, m.start() - 28):m.start()]
+                if non_temp_prefix_re.search(before):
+                    continue
+                return True
+            before = lower[max(0, m.start() - 28):m.start()]
+            if non_temp_prefix_re.search(before):
+                continue
+            return True
+        return False
+
     async def inspect_chat_red_flags(
         self, care_circle_id: PydanticObjectId, sender: User, conversation_id: PydanticObjectId, text: str
     ) -> Optional[TriageAlertOut]:
@@ -464,7 +577,7 @@ class TriageService:
             hits.append("Breathing / Chest pain emergency symptom")
         if any(k in lower for k in ("heavy bleeding", "vomiting blood", "fainted", "passed out")):
             hits.append("Bleeding / Fainting red-flag symptom")
-        if any(k in lower for k in ("100.4", "101", "102", "103", "38.0", "38.2", "38.5", "39.", "high fever")):
+        if self._has_possible_fever_text(lower):
             hits.append("Possible fever >= 38.0°C / 100.4°F")
         if not hits:
             return None

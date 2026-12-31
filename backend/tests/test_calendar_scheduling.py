@@ -4,15 +4,17 @@ from datetime import datetime, timedelta, timezone
 
 
 def _reg(client, username: str, role: str = "patient") -> tuple[str, dict]:
-    res = client.post(
-        "/api/auth/register",
-        json={
-            "username": username,
-            "password": "Password123!",
-            "display_name": username.replace("_", " ").title(),
-            "role": role,
-        },
-    )
+    from backend.tests.helpers import issue_staff_invite
+
+    payload = {
+        "username": username,
+        "password": "Password123!",
+        "display_name": username.replace("_", " ").title(),
+        "role": role,
+    }
+    if role in ("clinician", "hospital_admin"):
+        payload["invite_code"] = issue_staff_invite(client, role)
+    res = client.post("/api/auth/register", json=payload)
     assert res.status_code == 201, res.text
     return res.json()["access_token"], res.json()["user"]
 

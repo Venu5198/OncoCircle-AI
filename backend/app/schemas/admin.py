@@ -103,3 +103,30 @@ class AdminOverviewOut(BaseModel):
     unreviewed_reports: int
     patients: list[AdminPatientRowOut] = Field(default_factory=list)
     directory: AdminStaffDirectoryOut
+
+
+class StaffInvitationCreateRequest(BaseModel):
+    role: Literal["clinician", "hospital_admin"]
+    ttl_hours: int = Field(default=48, ge=1, le=168)
+    intended_username: Optional[str] = Field(default=None, max_length=32)
+    note: Optional[str] = Field(default=None, max_length=160)
+
+
+class StaffInvitationOut(BaseModel):
+    id: str
+    role: str
+    intended_username: Optional[str] = None
+    note: Optional[str] = None
+    expires_at: datetime
+    used_at: Optional[datetime] = None
+    used_by_user_id: Optional[str] = None
+    revoked_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class StaffInvitationCreatedOut(StaffInvitationOut):
+    invite_code: str
+
+
+class ClinicianVerifyRegRequest(BaseModel):
+    medical_reg_number: str = Field(..., min_length=3, max_length=60)

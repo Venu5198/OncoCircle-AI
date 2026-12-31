@@ -132,21 +132,30 @@ class CareCircleService:
     async def create_or_update_circle(
         self, current_user: User, payload: CareCircleCreateRequest
     ) -> CareCircleOut:
-        target_patient = current_user
         if payload.patient_id and payload.patient_id != str(current_user.id):
-            if current_user.role not in ("clinician", "caregiver"):
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not permitted to create circle for another patient")
             pid = parse_object_id(payload.patient_id, "patient_id")
-            found = await self.user_repo.get_by_id(pid)
-            if found is None or not found.is_active:
+            circle = await CareCircle.find_one(CareCircle.patient_id == pid)
+            if circle is None:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Not permitted to create or join another patient's Care Circle",
+                )
+            if current_user.role != "clinician" or current_user.id not in circle.clinician_ids:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You are not assigned to this patient's Care Circle",
+                )
+            target_patient = await self.user_repo.get_by_id(circle.patient_id)
+            if target_patient is None or not target_patient.is_active:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient user not found")
-            target_patient = found
-
-        circle = await self.ensure_patient_circle(target_patient)
-        if current_user.role == "clinician" and current_user.id not in circle.clinician_ids:
-            circle.clinician_ids.append(current_user.id)
-        elif current_user.role == "caregiver" and current_user.id not in circle.caregiver_ids and target_patient.id != current_user.id:
-            circle.caregiver_ids.append(current_user.id)
+        else:
+            if current_user.role != "patient":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only patient accounts own a personal Care Circle",
+                )
+            target_patient = current_user
+            circle = await self.ensure_patient_circle(target_patient)
 
         if payload.cancer_type is not None:
             circle.cancer_type = payload.cancer_type.strip() or None
@@ -196,8 +205,14 @@ class CareCircleService:
         is_clinician = user.id in circle.clinician_ids
         is_family = user.id in (getattr(circle, "family_ids", []) or [])
         is_admin = getattr(user, "role", "patient") == "hospital_admin"
+        is_assigned_admin = is_admin and user.id in (getattr(circle, "assigned_admin_ids", []) or [])
 
         if is_admin and not (is_patient or is_caregiver or is_clinician):
+            if not is_assigned_admin:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Hospital Admin is not assigned to this patient's Care Circle",
+                )
             if scope not in ("reports", "admin_intake", "hospital_ops"):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -249,14 +264,15 @@ class CareCircleService:
         return circle
 
     async def list_accessible_circles(self, user: User) -> list[CareCircle]:
-        circles = await CareCircle.find(
-            Or(
-                CareCircle.patient_id == user.id,
-                CareCircle.caregiver_ids == user.id,
-                CareCircle.clinician_ids == user.id,
-                CareCircle.family_ids == user.id,
-            )
-        ).sort("-updated_at").to_list()
+        conditions = [
+            CareCircle.patient_id == user.id,
+            CareCircle.caregiver_ids == user.id,
+            CareCircle.clinician_ids == user.id,
+            CareCircle.family_ids == user.id,
+        ]
+        if getattr(user, "role", "patient") == "hospital_admin":
+            conditions.append(CareCircle.assigned_admin_ids == user.id)
+        circles = await CareCircle.find(Or(*conditions)).sort("-updated_at").to_list()
         if not circles and user.role == "patient":
             circles = [await self.ensure_patient_circle(user)]
         return circles
@@ -322,8 +338,11 @@ class CareCircleService:
         self, user: User, circle_id: str, payload: CareCircleMemberRequest
     ) -> CareCircleOut:
         circle = await self.require_access(user, circle_id)
-        if user.id != circle.patient_id and user.id not in circle.clinician_ids:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only patient or assigned clinician can add care team members")
+        if user.id != circle.patient_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Patient approval or an assigned Hospital Admin action is required to add Care Circle members",
+            )
         target_oid = parse_object_id(payload.user_id, "user_id")
         target_user = await self.user_repo.get_by_id(target_oid)
         if target_user is None or not target_user.is_active:
@@ -376,6 +395,19 @@ class CareCircleService:
         patient = await self.user_repo.get_by_id(circle.patient_id)
         if patient:
             await self._sync_circle_conversation(circle, patient)
+        from backend.app.api.share import revoke_share_links_by_creator_for_circle
+        from backend.app.database.redis_store import redis_store
+
+        await redis_store.delete(f"oncocircle:roster:{target_oid}")
+        await revoke_share_links_by_creator_for_circle(str(target_oid), str(circle.id))
+        room_ids = {
+            str(rid)
+            for rid in (circle.clinical_conversation_id, circle.family_conversation_id, circle.primary_conversation_id)
+            if rid is not None
+        }
+        await ws_manager.clear_active_conversation_for_user(str(target_oid), room_ids)
+        for rid in room_ids:
+            await ws_manager.send_to_user(str(target_oid), WSEventType.CONVERSATION_REMOVED, {"conversation_id": rid})
         return await self.to_out(circle)
 
     async def update_consent(

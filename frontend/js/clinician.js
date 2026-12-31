@@ -484,7 +484,13 @@ window.LanApp = window.LanApp || {};
                       .map((r) => {
                         const bioStr = (r.biomarkers || [])
                           .slice(0, 5)
-                          .map((b) => `${b.name}: ${b.value}${b.ctcae_grade ? ` (G${b.ctcae_grade})` : ""}`)
+                          .map((b) => {
+                            const needsRev = b.needs_review || b.flag === "needs_review";
+                            const orig = b.raw_text && (needsRev || b.converted_from_unit) ? ` [orig: ${b.raw_text}]` : "";
+                            return needsRev
+                              ? `${b.name}: ${b.value} ${b.unit}${orig} (Needs human review)`
+                              : `${b.name}: ${b.value} ${b.unit}${orig}${b.ctcae_grade ? ` (G${b.ctcae_grade})` : ""}`;
+                          })
                           .join(" · ");
                         return `
                         <div class="clin-order-card">
@@ -511,7 +517,8 @@ window.LanApp = window.LanApp || {};
                               }
                             </div>
                           </div>
-                          ${bioStr ? `<div style="font-size:0.75rem;color:var(--text-secondary);">${esc(bioStr)}</div>` : ""}
+                          ${r.needs_parsing_review ? `<div class="nadir-banner" style="background:#fffbeb;border-color:#fde68a;color:#92400e;margin-top:4px;"><strong>Needs human review:</strong> ${esc(r.parsing_review_note || "Parsing/unit review required — values excluded from clearance and trends.")}</div>` : ""}
+                          ${!r.needs_parsing_review && bioStr ? `<div style="font-size:0.75rem;color:var(--text-secondary);">${esc(bioStr)}</div>` : ""}
                         </div>`;
                       })
                       .join("")}

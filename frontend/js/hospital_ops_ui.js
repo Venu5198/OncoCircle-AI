@@ -487,7 +487,7 @@ window.LanApp = window.LanApp || {};
         </div>
         <button type="button" id="ops-rx-add-row" class="btn btn-secondary" style="min-height:30px;align-self:flex-start;font-size:0.76rem;">+ Add Another Drug</button>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <input id="ops-rx-reg" class="input" placeholder="Doctor Reg No" title="e.g. KMC-55210" />
+          <input id="ops-rx-reg" class="input" placeholder="Verified Reg No (admin-verified required)" title="Must match your hospital-admin-verified medical registration number" />
           <label class="toggle-row" style="justify-content:flex-start;gap:8px;font-size:0.78rem;cursor:pointer;"><input id="ops-rx-sync" class="craft-switch" type="checkbox" checked /> Sync to Patient Daily Meds</label>
         </div>
         <textarea id="ops-rx-notes" class="input" rows="2" placeholder="Pharmacy / dietary instructions..."></textarea>

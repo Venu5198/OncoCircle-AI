@@ -2,20 +2,20 @@
 
 from fastapi.testclient import TestClient
 
-from backend.tests.helpers import auth_headers
+from backend.tests.helpers import auth_headers, issue_staff_invite
 
 
 def _reg(client: TestClient, username: str, display_name: str, role: str, specialty: str | None = None) -> dict:
-    res = client.post(
-        "/api/auth/register",
-        json={
-            "username": username,
-            "display_name": display_name,
-            "password": "Password123!",
-            "role": role,
-            "specialty": specialty,
-        },
-    )
+    payload = {
+        "username": username,
+        "display_name": display_name,
+        "password": "Password123!",
+        "role": role,
+        "specialty": specialty,
+    }
+    if role in ("clinician", "hospital_admin"):
+        payload["invite_code"] = issue_staff_invite(client, role)
+    res = client.post("/api/auth/register", json=payload)
     assert res.status_code == 201, res.text
     return res.json()
 
@@ -117,6 +117,17 @@ def test_lab_upload_advances_pending_booking_and_flags_pre_chemo(client: TestCli
     assert pat.status_code == 200, pat.text
     p_hdr = auth_headers(pat.json()["access_token"])
 
+    # Upload clean baseline labs so initial pre-chemo clearance succeeds legitimately
+    assert (
+        client.post(
+            f"/api/admin/patients/{cid}/reports",
+            data={"title": "Baseline Pre-Chemo CBC & RFT", "category": "cbc"},
+            files={"file": ("base_cbc.txt", b"WBC: 5.4 x10^9/L\nANC: 2.5 x10^9/L\nCreatinine: 0.9 mg/dL\nPlatelets: 220 x10^9/L", "text/plain")},
+            headers=a_hdr,
+        ).status_code
+        == 201
+    )
+
     # Clear active cycle initially and queue a home blood draw booking
     ws0 = client.get(f"/api/clinician/patients/{cid}/workspace", headers=d_hdr).json()
     cyc_id = ws0["clearance"]["cycle_id"]
@@ -139,7 +150,7 @@ def test_lab_upload_advances_pending_booking_and_flags_pre_chemo(client: TestCli
     up = client.post(
         f"/api/admin/patients/{cid}/reports",
         data={"title": "Cycle 2 Pre-Chemo CBC & RFT", "category": "cbc"},
-        files={"file": ("cbc.txt", b"WBC: 1.9\nANC: 0.9\nCreatinine: 1.48\nPlatelets: 112", "text/plain")},
+        files={"file": ("cbc.txt", b"WBC: 1.9 x10^9/L\nANC: 0.9 x10^9/L\nCreatinine: 1.48 mg/dL\nPlatelets: 112 x10^9/L", "text/plain")},
         headers=a_hdr,
     )
     assert up.status_code == 201, up.text

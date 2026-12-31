@@ -51,26 +51,92 @@ ALLOWED_REPORT_MIMES = {
 }
 
 # Deterministic biomarker patterns & adult oncology screening reference bands
+# (name, label_regex, canonical_unit, ref_range, low, high, crit, unit_family)
+_NUM_PAT = r"((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?)"
+_UNIT_TAIL_PAT = r"(?:[ \t]*([^\r\n,;|()\[\]]{1,28}))?"
+
 BIOMARKER_RULES = [
-    ("WBC", r"\b(?:wbc|white blood cell(?:s)?)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "x10^9/L", "4.0 - 11.0", 4.0, 11.0, 1.5),
-    ("ANC", r"\b(?:anc|absolute neutrophil(?:s)?)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "x10^9/L", "1.5 - 8.0", 1.5, 8.0, 0.5),
-    ("Hemoglobin", r"\b(?:hemoglobin|hgb|hb)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "g/dL", "12.0 - 16.5", 12.0, 16.5, 7.5),
-    ("Platelets", r"\b(?:platelets|plt)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "x10^9/L", "150 - 450", 150.0, 450.0, 30.0),
-    ("Creatinine", r"\b(?:creatinine|cr)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "mg/dL", "0.6 - 1.3", 0.6, 1.3, 3.0),
-    ("AST", r"\b(?:ast|sgot)(?:\s*/\s*alt)?\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "U/L", "10 - 40", 10.0, 40.0, 200.0),
-    ("ALT", r"\b(?:alt|sgpt)\s*[:=\-]?\s*(?:\d+(?:\.\d+)?\s*/\s*)?(\d+(?:\.\d+)?)", "U/L", "7 - 56", 7.0, 56.0, 200.0),
-    ("SpO2", r"\b(?:spo2|o2\s*sat|oxygen\s*saturation)[^0-9\n]{0,20}(\d{2,3})\s*%?", "%", "95 - 100", 95.0, 100.0, 90.0),
-    ("Bilirubin", r"\b(?:bilirubin|total bilirubin|tbil)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "mg/dL", "0.1 - 1.2", 0.1, 1.2, 3.0),
-    ("CEA", r"\b(?:cea)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "ng/mL", "0.0 - 3.0", 0.0, 3.0, 20.0),
-    ("CA-125", r"\b(?:ca[\s\-]?125)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "U/mL", "0 - 35", 0.0, 35.0, 200.0),
-    ("PSA", r"\b(?:psa)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "ng/mL", "0.0 - 4.0", 0.0, 4.0, 20.0),
+    ("WBC", rf"\b(?:wbc|white blood cell(?:s)?)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "x10^9/L", "4.0 - 11.0", 4.0, 11.0, 1.5, "cell_count"),
+    ("ANC", rf"\b(?:anc|absolute neutrophil(?:s)?(?:\s+count)?)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "x10^9/L", "1.5 - 8.0", 1.5, 8.0, 0.5, "cell_count"),
+    ("Hemoglobin", rf"\b(?:hemoglobin|hgb|hb)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "g/dL", "12.0 - 16.5", 12.0, 16.5, 7.5, "hgb"),
+    ("Platelets", rf"\b(?:platelets|plt)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "x10^9/L", "150 - 450", 150.0, 450.0, 30.0, "cell_count"),
+    ("Creatinine", rf"\b(?:creatinine|cr)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "mg/dL", "0.6 - 1.3", 0.6, 1.3, 3.0, "creatinine"),
+    ("AST", rf"\b(?:ast|sgot)(?:\s*/\s*alt)?\s*[:=\-]?\s*{_NUM_PAT}(?:[ \t]*/[ \t]*(?:(?:\d{{1,3}}(?:,\d{{2,3}})+|\d+)(?:\.\d+)?))?{_UNIT_TAIL_PAT}", "U/L", "10 - 40", 10.0, 40.0, 200.0, "enzyme"),
+    ("ALT", rf"\b(?:alt|sgpt)\s*[:=\-]?\s*(?:(?:\d{{1,3}}(?:,\d{{2,3}})+|\d+)(?:\.\d+)?\s*/\s*)?{_NUM_PAT}{_UNIT_TAIL_PAT}", "U/L", "7 - 56", 7.0, 56.0, 200.0, "enzyme"),
+    ("SpO2", rf"\b(?:spo2|o2\s*sat|oxygen\s*saturation)[^0-9\n]{{0,20}}(\d{{2,3}}(?:\.\d+)?)[ \t]*(%|percent)?", "%", "95 - 100", 95.0, 100.0, 90.0, "percent"),
+    ("Bilirubin", rf"\b(?:total\s+bilirubin|bilirubin|tbil)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "mg/dL", "0.1 - 1.2", 0.1, 1.2, 3.0, "bilirubin"),
+    ("CEA", rf"\b(?:cea)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "ng/mL", "0.0 - 3.0", 0.0, 3.0, 20.0, "ng_ml"),
+    ("CA-125", rf"\b(?:ca[\s\-]?125)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "U/mL", "0 - 35", 0.0, 35.0, 200.0, "u_ml"),
+    ("PSA", rf"\b(?:psa)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "ng/mL", "0.0 - 4.0", 0.0, 4.0, 20.0, "ng_ml"),
 ]
+
+# Known unit patterns mapped to (canonical_multiplier, normalized_label) ordered longest/most-specific first
+_UNIT_CONVERSIONS: dict[str, list[tuple[re.Pattern[str], float]]] = {
+    "cell_count": [
+        (re.compile(r"^(?:lakhs?|lacs?)\s*(?:/\s*(?:cu\.?\s*mm|cumm|mm\^?3|[µμu]l))?\b", re.I), 100.0),
+        (re.compile(r"^(?:thousand|k)\s*/\s*(?:cu\.?\s*mm|cumm|mm\^?3|[µμu]l|nl)\b", re.I), 1.0),
+        (re.compile(r"^(?:x\s*)?10\^?3\s*/\s*(?:[µμu]l|cu\.?\s*mm|cumm|mm\^?3)\b", re.I), 1.0),
+        (re.compile(r"^(?:x\s*)?1000\s*/\s*(?:cu\.?\s*mm|cumm|mm\^?3|[µμu]l)\b", re.I), 1.0),
+        (re.compile(r"^(?:x\s*)?10\^?9\s*/\s*l\b", re.I), 1.0),
+        (re.compile(r"^(?:×\s*)?10⁹\s*/\s*l\b", re.I), 1.0),
+        (re.compile(r"^(?:x\s*)?10\^?6\s*/\s*l\b", re.I), 0.001),
+        (re.compile(r"^cells?\s*/\s*(?:cu\.?\s*mm|cumm|mm\^?3|[µμu]l)\b", re.I), 0.001),
+        (re.compile(r"^(?:per\s+)?(?:/\s*)?(?:cu\.?\s*mm|cumm|mm\^?3|[µμu]l)\b", re.I), 0.001),
+        (re.compile(r"^/\s*nl\b", re.I), 1.0),
+    ],
+    "hgb": [
+        (re.compile(r"^(?:gm?|grams?)\s*/\s*dl\b|^gm?\s*%", re.I), 1.0),
+        (re.compile(r"^g\s*/\s*l\b", re.I), 0.1),
+    ],
+    "creatinine": [
+        (re.compile(r"^mg\s*/\s*dl\b|^mg\s*%", re.I), 1.0),
+        (re.compile(r"^(?:[µμu]|mc)mol\s*/\s*l\b", re.I), 1.0 / 88.4),
+    ],
+    "bilirubin": [
+        (re.compile(r"^mg\s*/\s*dl\b|^mg\s*%", re.I), 1.0),
+        (re.compile(r"^(?:[µμu]|mc)mol\s*/\s*l\b", re.I), 1.0 / 17.1),
+    ],
+    "enzyme": [
+        (re.compile(r"^(?:i?u)\s*/\s*l\b", re.I), 1.0),
+    ],
+    "percent": [
+        (re.compile(r"^(?:%|percent\b)", re.I), 1.0),
+    ],
+    "ng_ml": [
+        (re.compile(r"^(?:ng\s*/\s*ml|[µμu]g\s*/\s*l)\b", re.I), 1.0),
+    ],
+    "u_ml": [
+        (re.compile(r"^(?:i?u\s*/\s*ml|ku\s*/\s*l)\b", re.I), 1.0),
+    ],
+}
+
+_NON_UNIT_WORDS = {
+    "low", "high", "normal", "critical", "severe", "mild", "moderate", "borderline",
+    "elevated", "decreased", "increased", "stable", "ref", "range", "nadir", "watch",
+    "is", "was", "are", "at", "on", "in", "for", "and", "or", "the", "to", "from",
+    "of", "with", "baseline", "pending", "held", "check", "flagged", "mildly",
+}
 
 HIGH_IS_ABNORMAL_BIOMARKERS = {"Creatinine", "AST", "ALT", "Bilirubin", "CEA", "CA-125", "PSA"}
 
 NON_DIAGNOSTIC_DISCLAIMER = (
     "Informational support only — not a medical diagnosis. Always review lab results and treatment changes with your oncology team."
 )
+
+
+_UNREADABLE_LAB_RE = re.compile(
+    r"\b(anc|absolute neutrophil(?:s)?(?:\s+count)?|platelets|plt|creatinine|cr)\s*[:=]\s*"
+    r"(n/?a|pending|unreadable|invalid|err(?:or)?|qns|hemolyz\w*|clotted|\-{2,}|\?+)\b",
+    re.I,
+)
+_UNREADABLE_CANON = {
+    "anc": ("ANC", "x10^9/L", "1.5 - 8.0"),
+    "absolute neutrophil": ("ANC", "x10^9/L", "1.5 - 8.0"),
+    "platelets": ("Platelets", "x10^9/L", "150 - 450"),
+    "plt": ("Platelets", "x10^9/L", "150 - 450"),
+    "creatinine": ("Creatinine", "mg/dL", "0.6 - 1.3"),
+    "cr": ("Creatinine", "mg/dL", "0.6 - 1.3"),
+}
 
 
 class ReportService:
@@ -104,18 +170,71 @@ class ReportService:
         return ""
 
     @staticmethod
+    def _match_unit_conversion(family: str, tail: str) -> tuple[Optional[float], Optional[str], bool]:
+        """Return (multiplier, raw_unit_str, is_unknown_unit) for the text immediately following a lab number."""
+        cleaned = (tail or "").strip()
+        if not cleaned:
+            return None, None, False
+        for pat, factor in _UNIT_CONVERSIONS.get(family, []):
+            um = pat.match(cleaned)
+            if um:
+                return factor, um.group(0).strip(), False
+        # Inspect first token to differentiate prose words ("low", "normal") from unrecognized units ("mystery_units")
+        tok_m = re.match(r"^([A-Za-zµμ0-9^/%.\-_]+)", cleaned)
+        if not tok_m:
+            return None, None, False
+        first_tok = tok_m.group(1)
+        if first_tok.lower().strip(".:") in _NON_UNIT_WORDS:
+            return None, None, False
+        return None, first_tok, True
+
+    @staticmethod
     def parse_biomarkers(text: str) -> list[BiomarkerItem]:
         if not text:
             return []
         found: list[BiomarkerItem] = []
-        for name, pattern, unit, ref_range, low, high, crit in BIOMARKER_RULES:
+        for name, pattern, canonical_unit, ref_range, low, high, crit, family in BIOMARKER_RULES:
             m = re.search(pattern, text, flags=re.IGNORECASE)
             if not m:
                 continue
+            raw_num = (m.group(1) or "").replace(",", "")
             try:
-                val = float(m.group(1))
+                raw_val = float(raw_num)
             except ValueError:
                 continue
+            tail = m.group(2) if m.lastindex and m.lastindex >= 2 else ""
+            factor, raw_unit, is_unknown = ReportService._match_unit_conversion(family, tail or "")
+            # Build concise raw_text spanning label, raw number, and matched unit only
+            num_end = m.end(1)
+            if raw_unit:
+                tail_start = m.start(2) if m.lastindex and m.lastindex >= 2 else num_end
+                unit_pos = text.find(raw_unit, tail_start)
+                raw_end = (unit_pos + len(raw_unit)) if unit_pos >= 0 else num_end
+            else:
+                raw_end = num_end
+            raw_text = re.sub(r"\s+", " ", text[m.start():raw_end]).strip()
+
+            if factor is None:
+                found.append(
+                    BiomarkerItem(
+                        name=name,
+                        value=raw_val,
+                        unit=raw_unit or "unit missing",
+                        ref_range=ref_range,
+                        flag="needs_review",
+                        raw_text=raw_text,
+                        raw_unit=raw_unit,
+                        converted_from_unit=None,
+                        needs_review=True,
+                    )
+                )
+                continue
+
+            val = round(raw_val * factor, 3) if abs(factor - 1.0) > 1e-9 else raw_val
+            # Clean trailing tiny float artifacts (e.g. 4.500 -> 4.5, 132.6/88.4 -> 1.5)
+            val = round(val, 2) if val >= 1.0 else round(val, 3)
+            converted_from = raw_unit if (raw_unit and abs(factor - 1.0) > 1e-9) else None
+
             flag = "normal"
             if name in HIGH_IS_ABNORMAL_BIOMARKERS:
                 if val >= crit:
@@ -132,7 +251,41 @@ class ReportService:
                 elif val > high:
                     flag = "high"
             found.append(
-                BiomarkerItem(name=name, value=val, unit=unit, ref_range=ref_range, flag=flag)
+                BiomarkerItem(
+                    name=name,
+                    value=val,
+                    unit=canonical_unit,
+                    ref_range=ref_range,
+                    flag=flag,
+                    raw_text=raw_text,
+                    raw_unit=raw_unit,
+                    converted_from_unit=converted_from,
+                    needs_review=False,
+                )
+            )
+        seen_names = {b.name for b in found}
+        for um in _UNREADABLE_LAB_RE.finditer(text):
+            raw_key = re.sub(r"\s+", " ", um.group(1).strip().lower())
+            canon_key = "absolute neutrophil" if raw_key.startswith("absolute neutrophil") else raw_key
+            info = _UNREADABLE_CANON.get(canon_key)
+            if not info:
+                continue
+            cname, _cunit, cref = info
+            if cname in seen_names:
+                continue
+            seen_names.add(cname)
+            found.append(
+                BiomarkerItem(
+                    name=cname,
+                    value=0.0,
+                    unit="unreadable",
+                    ref_range=cref,
+                    flag="needs_review",
+                    raw_text=re.sub(r"\s+", " ", um.group(0)).strip(),
+                    raw_unit=None,
+                    converted_from_unit=None,
+                    needs_review=True,
+                )
             )
         return found
 
@@ -215,17 +368,20 @@ class ReportService:
 
     @staticmethod
     def compute_lab_deltas(reports_desc: list[MedicalReport]) -> list[dict]:
-        """Detect significant organ-safety upward trends or marrow drops across consecutive reports."""
-        if len(reports_desc) < 2:
+        """Detect significant organ-safety upward trends or marrow drops across consecutive trusted reports."""
+        trusted = [r for r in reports_desc if not getattr(r, "needs_parsing_review", False)]
+        if len(trusted) < 2:
             return []
-        ordered = sorted(reports_desc, key=lambda r: ensure_utc(r.report_date) or utc_now())
+        ordered = sorted(trusted, key=lambda r: ensure_utc(r.report_date) or utc_now())
         latest = ordered[-1]
         prev = ordered[-2]
         prev_map = {b.name: b for b in prev.biomarkers}
         warnings: list[dict] = []
         for cur in latest.biomarkers:
+            if getattr(cur, "needs_review", False) or cur.flag == "needs_review":
+                continue
             p = prev_map.get(cur.name)
-            if p is None or p.value <= 0:
+            if p is None or p.value <= 0 or getattr(p, "needs_review", False) or p.flag == "needs_review":
                 continue
             pct = round(((cur.value - p.value) / p.value) * 100.0, 1)
             if cur.name in HIGH_IS_ABNORMAL_BIOMARKERS and pct >= 25.0:
@@ -334,8 +490,17 @@ class ReportService:
         if rad_patient_notes:
             summary_sections.extend(rad_patient_notes)
         if biomarkers:
-            parts = [f"{b.name} is {b.value} {b.unit} ({b.flag}, ref {b.ref_range})" for b in biomarkers]
-            summary_sections.append("Lab values: " + "; ".join(parts) + ".")
+            trusted_bm = [b for b in biomarkers if not (getattr(b, "needs_review", False) or b.flag == "needs_review")]
+            review_bm = [b for b in biomarkers if (getattr(b, "needs_review", False) or b.flag == "needs_review")]
+            if trusted_bm:
+                parts = [f"{b.name} is {b.value} {b.unit} ({b.flag}, ref {b.ref_range})" for b in trusted_bm]
+                summary_sections.append("Lab values: " + "; ".join(parts) + ".")
+            if review_bm:
+                summary_sections.append(
+                    "Needs human review (missing/unknown unit or unreadable): "
+                    + ", ".join(b.raw_text or b.name for b in review_bm)
+                    + "."
+                )
         if summary_sections:
             summary = " ".join(summary_sections) + " Informational support only — confirm all findings with your oncology team."
         else:
@@ -346,7 +511,50 @@ class ReportService:
     @staticmethod
     def to_out(rep: MedicalReport, *, redact_for_patient: bool = False) -> MedicalReportOut:
         is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
+        needs_parse_rev = bool(getattr(rep, "needs_parsing_review", False))
         should_redact = redact_for_patient and is_held
+        if should_redact:
+            out_biomarkers = []
+            out_summary = "Held for Oncologist Review — Your oncology team has received this sensitive report and will walk through it with you directly before full details unlock."
+            out_questions = []
+            out_loc = None
+        elif needs_parse_rev:
+            out_biomarkers = [
+                BiomarkerOut(
+                    name=b.name,
+                    value=b.value,
+                    unit=b.unit,
+                    ref_range=b.ref_range,
+                    flag="needs_review",
+                    ctcae_grade=None,
+                    raw_text=getattr(b, "raw_text", None),
+                    raw_unit=getattr(b, "raw_unit", None),
+                    converted_from_unit=getattr(b, "converted_from_unit", None),
+                    needs_review=True,
+                )
+                for b in rep.biomarkers
+            ]
+            out_summary = (
+                "Parsing review required — verify units and values against the original report before acting. "
+                "Automated flags and summaries are withheld."
+            )
+            out_questions = []
+            out_loc = None
+        else:
+            out_biomarkers = [
+                BiomarkerOut(
+                    **b.model_dump(),
+                    ctcae_grade=(
+                        None
+                        if (getattr(b, "needs_review", False) or b.flag == "needs_review")
+                        else ReportService.grade_biomarker_ctcae(b.name, b.value)
+                    ),
+                )
+                for b in rep.biomarkers
+            ]
+            out_summary = rep.ai_plain_summary
+            out_questions = rep.doctor_questions
+            out_loc = localization_to_out(getattr(rep, "cancer_localization", None))
         return MedicalReportOut(
             id=str(rep.id),
             care_circle_id=str(rep.care_circle_id),
@@ -359,20 +567,10 @@ class ReportService:
             mime_type=rep.mime_type,
             size=rep.size,
             extracted_text_preview="" if should_redact else rep.extracted_text[:400],
-            biomarkers=[] if should_redact else [
-                BiomarkerOut(
-                    **b.model_dump(),
-                    ctcae_grade=ReportService.grade_biomarker_ctcae(b.name, b.value),
-                )
-                for b in rep.biomarkers
-            ],
-            ai_plain_summary=(
-                "Held for Oncologist Review — Your oncology team has received this sensitive report and will walk through it with you directly before full details unlock."
-                if should_redact
-                else rep.ai_plain_summary
-            ),
-            doctor_questions=[] if should_redact else rep.doctor_questions,
-            cancer_localization=None if should_redact else localization_to_out(getattr(rep, "cancer_localization", None)),
+            biomarkers=out_biomarkers,
+            ai_plain_summary=out_summary,
+            doctor_questions=out_questions,
+            cancer_localization=out_loc,
             auto_filled_fields={} if should_redact else dict(getattr(rep, "auto_filled_fields", None) or {}),
             suggested_medications=[] if should_redact else [
                 SuggestedMedicationOut(**m.model_dump())
@@ -387,6 +585,8 @@ class ReportService:
             hold_for_clinician_review=is_held,
             released_to_patient_at=ensure_utc(getattr(rep, "released_to_patient_at", None)),
             released_by_name=getattr(rep, "released_by_name", None),
+            needs_parsing_review=needs_parse_rev,
+            parsing_review_note=None if should_redact else getattr(rep, "parsing_review_note", None),
             disclaimer=rep.disclaimer,
             created_at=ensure_utc(rep.created_at) or utc_now(),
         )
@@ -558,7 +758,11 @@ class ReportService:
     ) -> list[str]:
         """Flag Creatinine > 1.3 or ANC < 1.5 / Platelets < 75 on pre-chemo clearance and alert clinicians."""
         flagged_labels: list[str] = []
+        review_labels: list[str] = []
         for b in biomarkers:
+            if getattr(b, "needs_review", False) or b.flag == "needs_review":
+                review_labels.append(f"{b.name} ({b.raw_text or b.value})")
+                continue
             if b.name == "ANC" and b.value < 1.5:
                 flagged_labels.append(f"Low ANC {b.value} {b.unit}".strip())
             elif b.name == "Creatinine" and b.value > 1.3:
@@ -568,7 +772,7 @@ class ReportService:
             elif b.name == "WBC" and b.value < 2.0:
                 flagged_labels.append(f"Low WBC {b.value} {b.unit}".strip())
         if not flagged_labels:
-            return []
+            return [f"Needs human review (missing/unknown unit): {lbl}" for lbl in review_labels]
 
         now = utc_now()
         actions = [f"Pre-Chemo Safety Flag ({rep.title}): {lbl}" for lbl in flagged_labels]
@@ -601,7 +805,11 @@ class ReportService:
                 severity="amber",
                 title=title,
                 details=f"Automated lab check on '{rep.title}': {'; '.join(flagged_labels)}.",
-                snapshot={"report_id": str(rep.id), "flags": flagged_labels},
+                snapshot={
+                    "report_id": str(rep.id),
+                    "flags": flagged_labels,
+                    "held_for_clinician_review": bool(hold_for_clinician_review),
+                },
                 created_at=now,
             )
             await alert.insert()
@@ -772,6 +980,16 @@ class ReportService:
         if extracted_chart.suggested_discharge:
             auto_actions.append("Extracted discharge summary highlights")
 
+        review_items = [b for b in biomarkers if getattr(b, "needs_review", False) or b.flag == "needs_review"]
+        needs_parsing_review = bool(review_items)
+        parsing_review_note = (
+            "Unit missing or unrecognized for: " + ", ".join(f"{b.name} ('{b.raw_text or b.value}')" for b in review_items) + ". Verify original PDF before acting."
+            if review_items
+            else None
+        )
+        if needs_parsing_review:
+            auto_actions.append("Needs human review: one or more lab values had missing/unknown units")
+
         rep = MedicalReport(
             care_circle_id=circle.id,
             patient_id=circle.patient_id,
@@ -794,6 +1012,8 @@ class ReportService:
             suggested_discharge=extracted_chart.suggested_discharge,
             auto_actions=auto_actions,
             hold_for_clinician_review=bool(hold_for_clinician_review),
+            needs_parsing_review=needs_parsing_review,
+            parsing_review_note=parsing_review_note,
             disclaimer=NON_DIAGNOSTIC_DISCLAIMER,
             created_at=now,
         )

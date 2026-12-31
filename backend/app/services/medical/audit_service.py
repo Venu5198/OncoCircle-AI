@@ -20,16 +20,20 @@ class AuditService:
     async def record(
         self,
         *,
-        actor_id: PydanticObjectId,
+        actor_id: Optional[PydanticObjectId],
         patient_id: PydanticObjectId,
         care_circle_id: PydanticObjectId,
         action: str,
         resource_type: str,
         resource_id: Optional[str] = None,
         ip_address: Optional[str] = None,
+        actor_label: Optional[str] = None,
+        actor_role: Optional[str] = None,
     ) -> PhiAuditLog:
         entry = PhiAuditLog(
             actor_id=actor_id,
+            actor_label=actor_label[:80] if actor_label else None,
+            actor_role_override=actor_role[:40] if actor_role else None,
             patient_id=patient_id,
             care_circle_id=care_circle_id,
             action=action[:60],
@@ -50,18 +54,33 @@ class AuditService:
             .limit(min(max(limit, 1), 200))
             .to_list()
         )
-        actor_ids = list({r.actor_id for r in rows})
-        actors = await self.user_repo.get_by_ids(actor_ids)
+        actor_ids = list({r.actor_id for r in rows if r.actor_id is not None})
+        actors = await self.user_repo.get_by_ids(actor_ids) if actor_ids else []
         actor_map: dict[PydanticObjectId, User] = {u.id: u for u in actors}
         out: list[PhiAuditLogOut] = []
         for row in rows:
+            if row.actor_id is None:
+                out.append(
+                    PhiAuditLogOut(
+                        id=str(row.id),
+                        actor_id="anonymous",
+                        actor_name=row.actor_label or "Anonymous Visitor",
+                        actor_role=row.actor_role_override or "anonymous",
+                        action=row.action,
+                        resource_type=row.resource_type,
+                        resource_id=row.resource_id,
+                        ip_address=row.ip_address,
+                        created_at=ensure_utc(row.created_at) or utc_now(),
+                    )
+                )
+                continue
             actor = actor_map.get(row.actor_id)
             out.append(
                 PhiAuditLogOut(
                     id=str(row.id),
                     actor_id=str(row.actor_id),
-                    actor_name=actor.display_name if actor else "User",
-                    actor_role=actor.role if actor else "patient",
+                    actor_name=actor.display_name if actor else (row.actor_label or "User"),
+                    actor_role=actor.role if actor else (row.actor_role_override or "patient"),
                     action=row.action,
                     resource_type=row.resource_type,
                     resource_id=row.resource_id,

@@ -164,9 +164,14 @@ class CarePackService:
             ClinicalOrder.status != "cancelled",
         ).sort("-created_at").limit(12).to_list()
 
+        held_report_ids = await TriageService.get_held_report_ids([circle.id])
+        parse_rev_ids = await TriageService.get_parsing_review_report_ids([circle.id])
+        excluded_alert_report_ids = held_report_ids | parse_rev_ids
         seen_alerts = set()
         extra_notes = []
         for a in open_alerts:
+            if TriageService.is_alert_from_excluded_report(a, excluded_alert_report_ids):
+                continue
             key = ((a.severity or "").lower(), (a.title or "").strip().lower())
             if key in seen_alerts:
                 continue
@@ -318,7 +323,12 @@ class CarePackService:
             if is_held and current_user.role in ("patient", "caregiver"):
                 flagged_labs.append(f"{r.title}: Held for Oncologist walkthrough")
                 continue
+            if getattr(r, "needs_parsing_review", False):
+                flagged_labs.append(f"{r.title}: Flagged for parsing/unit review (excluded)")
+                continue
             for b in r.biomarkers:
+                if getattr(b, "needs_review", False) or b.flag == "needs_review":
+                    continue
                 if b.flag != "normal":
                     flagged_labs.append(f"{r.title}: {b.name} {b.value} {b.unit} ({b.flag})")
 

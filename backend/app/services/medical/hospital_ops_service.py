@@ -257,6 +257,19 @@ class HospitalOpsService:
                 )
             )
 
+        verified_reg = (getattr(clinician, "medical_reg_number", None) or "").strip()
+        verified_at = getattr(clinician, "medical_reg_verified_at", None)
+        if not verified_reg or verified_at is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Clinician medical registration number must be verified by a hospital administrator before issuing e-Prescriptions.",
+            )
+        if payload.doctor_reg_no and payload.doctor_reg_no.strip().upper() != verified_reg.upper():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Provided registration number does not match the clinician's admin-verified registration number.",
+            )
+
         rx_number = f"RX-{now.strftime('%Y%m%d')}-{secrets.token_hex(2).upper()}"
         diag = f"{circle.cancer_type or 'Oncology Care'}{f' ({circle.stage})' if circle.stage else ''}"
         rx = EPrescription(
@@ -266,7 +279,7 @@ class HospitalOpsService:
             prescribed_by_id=clinician.id,
             doctor_name=clinician.display_name,
             doctor_specialty=clinician.specialty or "Medical Oncology",
-            doctor_reg_no=payload.doctor_reg_no.strip() if payload.doctor_reg_no else f"NMC-KMC-{str(clinician.id)[-5:].upper()}",
+            doctor_reg_no=verified_reg,
             diagnosis_snapshot=diag,
             items=items,
             allergy_warnings=warnings,
@@ -336,12 +349,20 @@ class HospitalOpsService:
     async def list_all_refill_requests(self, user: User) -> list[EPrescriptionOut]:
         if user.role not in ("hospital_admin", "clinician"):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Staff role required")
-        query = EPrescription.refill_status != "none"
-        rows = await EPrescription.find(query).sort("-refill_requested_at").to_list()
         if user.role == "clinician":
             circles = await CareCircle.find(CareCircle.clinician_ids == user.id).to_list()
-            allowed_cids = {c.id for c in circles}
-            rows = [r for r in rows if r.care_circle_id in allowed_cids]
+        else:
+            circles = await CareCircle.find(CareCircle.assigned_admin_ids == user.id).to_list()
+        allowed_cids = [c.id for c in circles]
+        if not allowed_cids:
+            return []
+        rows = (
+            await EPrescription.find(
+                {"refill_status": {"$ne": "none"}, "care_circle_id": {"$in": allowed_cids}}
+            )
+            .sort("-refill_requested_at")
+            .to_list()
+        )
         patient_ids = list({r.patient_id for r in rows})
         users = await self.user_repo.get_by_ids(patient_ids)
         umap = {u.id: u.display_name for u in users}
@@ -425,8 +446,17 @@ class HospitalOpsService:
             if rx.allergy_warnings
             else ""
         )
+        from backend.app.config import get_settings
+
+        facility_reg = get_settings().facility_reg_number.strip()
+        facility_reg_html = (
+            f"Facility Reg: <strong>{e(facility_reg)}</strong>"
+            if facility_reg
+            else "Facility Reg: <em>Not configured</em>"
+        )
+        reg_display = (rx.doctor_reg_no or "").strip() or "Unverified"
         qr_svg = _build_rx_qr_svg(
-            f"ONCOCIRCLE|RX:{rx.rx_number}|REG:{rx.doctor_reg_no or 'NMC'}|ITEMS:{len(rx.items)}"
+            f"ONCOCIRCLE|RX:{rx.rx_number}|REG:{reg_display}|ITEMS:{len(rx.items)}"
         )
         barcode_svg = _build_rx_barcode_svg(rx.rx_number)
         return f"""<!DOCTYPE html>
@@ -453,8 +483,8 @@ class HospitalOpsService:
 <body>
   <div class="no-print" style="margin-bottom:12px;"><button onclick="window.print()">Print / Save PDF</button></div>
   <div class="hdr">
-    <div><div class="brand">OncoCircle AI Hospital Portal · e-Prescription</div><div class="meta">Facility Reg: <strong>CEA-KA-BLR-2026-0419</strong> · Rx No: <strong>{e(rx.rx_number)}</strong> · Issued: {e(rx.issued_at.strftime('%Y-%m-%d %H:%M UTC'))}</div></div>
-    <div style="text-align:right;font-size:13px;"><strong>{e(rx.doctor_name if rx.doctor_name.lower().startswith('dr.') else f'Dr. {rx.doctor_name}')}</strong><br/>{e(rx.doctor_specialty or 'Oncology')}<br/>NMC Reg: <strong>{e(rx.doctor_reg_no or 'N/A')}</strong></div>
+    <div><div class="brand">OncoCircle AI Hospital Portal · e-Prescription</div><div class="meta">{facility_reg_html} · Rx No: <strong>{e(rx.rx_number)}</strong> · Issued: {e(rx.issued_at.strftime('%Y-%m-%d %H:%M UTC'))}</div></div>
+    <div style="text-align:right;font-size:13px;"><strong>{e(rx.doctor_name if rx.doctor_name.lower().startswith('dr.') else f'Dr. {rx.doctor_name}')}</strong><br/>{e(rx.doctor_specialty or 'Oncology')}<br/>Reg No (Admin-Verified): <strong>{e(reg_display)}</strong></div>
   </div>
   <div class="grid">
     <div><strong>Patient:</strong> {e(patient.display_name if patient else 'Patient')}<br/><strong>Diagnosis:</strong> {e(rx.diagnosis_snapshot or '-')}</div>
@@ -469,7 +499,7 @@ class HospitalOpsService:
   <div class="rx-verify-strip">
     <div style="display:flex;align-items:center;gap:12px;">
       {qr_svg}
-      <div style="font-size:12px;color:#334155;"><strong>Pharmacy Verification QR</strong><br/>Scan to validate Rx No <code>{e(rx.rx_number)}</code><br/>Prescriber NMC: <code>{e(rx.doctor_reg_no or 'NMC-VERIFIED')}</code></div>
+      <div style="font-size:12px;color:#334155;"><strong>Pharmacy Verification QR</strong><br/>Scan to validate Rx No <code>{e(rx.rx_number)}</code><br/>Prescriber Reg: <code>{e(reg_display)}</code></div>
     </div>
     <div style="text-align:right;">{barcode_svg}</div>
   </div>
@@ -565,10 +595,10 @@ class HospitalOpsService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Staff role required")
         if user.role == "clinician":
             circles = await CareCircle.find(CareCircle.clinician_ids == user.id).to_list()
-            cids = [c.id for c in circles]
-            appts = await CareAppointment.find({"care_circle_id": {"$in": cids}}).sort("+scheduled_at").to_list() if cids else []
         else:
-            appts = await CareAppointment.find().sort("+scheduled_at").to_list()
+            circles = await CareCircle.find(CareCircle.assigned_admin_ids == user.id).to_list()
+        cids = [c.id for c in circles]
+        appts = await CareAppointment.find({"care_circle_id": {"$in": cids}}).sort("+scheduled_at").to_list() if cids else []
         pids = list({a.patient_id for a in appts})
         users = await self.user_repo.get_by_ids(pids)
         umap = {u.id: u.display_name for u in users}
@@ -624,11 +654,19 @@ class HospitalOpsService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hospital Admin or Clinician required")
         from backend.app.database.redis_store import redis_store
 
-        query_filter: dict = {"status": {"$nin": ["completed", "cancelled"]}}
+        if user.role == "clinician":
+            circles = await CareCircle.find(CareCircle.clinician_ids == user.id).to_list()
+        else:
+            circles = await CareCircle.find(CareCircle.assigned_admin_ids == user.id).to_list()
+        allowed_cids = [c.id for c in circles]
+        query_filter: dict = {
+            "status": {"$nin": ["completed", "cancelled"]},
+            "care_circle_id": {"$in": allowed_cids},
+        }
         if appointment_type and appointment_type != "all":
             query_filter["appointment_type"] = appointment_type
 
-        appts = await CareAppointment.find(query_filter).sort("+scheduled_at").to_list()
+        appts = await CareAppointment.find(query_filter).sort("+scheduled_at").to_list() if allowed_cids else []
         touched_circles: set = set()
 
         # 1. Complete currently serving appointment(s)
@@ -1275,10 +1313,14 @@ class HospitalOpsService:
         reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").to_list()
         latest_anc = None
         for rep in reports:
+            if getattr(rep, "needs_parsing_review", False):
+                continue
             is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
             if is_held and user.role in ("patient", "caregiver"):
                 continue
             for b in rep.biomarkers:
+                if getattr(b, "needs_review", False) or b.flag == "needs_review":
+                    continue
                 if b.name == "ANC":
                     latest_anc = b.value
                     break
@@ -1355,10 +1397,29 @@ class HospitalOpsService:
         circle = await self.circle_service.require_access(
             user, circle_id, scope=scope, audit_action="export_fhir_mcode", ip_address=ip_address
         )
+        if user.role == "hospital_admin" and getattr(circle.consent_settings, "hospital_admin_dropbox_only", False):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Patient enabled Hospital Upload-Only Drop-Box mode for reports",
+            )
         patient = await self.user_repo.get_by_id(circle.patient_id)
         now_iso = utc_now().isoformat()
         pid = str(circle.patient_id)
         cid = str(circle.id)
+        loc = getattr(circle, "cancer_localization", None)
+        hide_loc = False
+        if loc and loc.source_report_title:
+            loc_or_conds: list[dict] = [{"needs_parsing_review": True}]
+            if user.role in ("patient", "caregiver"):
+                loc_or_conds.append({"hold_for_clinician_review": True, "released_to_patient_at": None})
+            bad_loc_rep = await MedicalReport.find_one(
+                {
+                    "care_circle_id": circle.id,
+                    "title": loc.source_report_title,
+                    "$or": loc_or_conds,
+                }
+            )
+            hide_loc = bad_loc_rep is not None
 
         entries: list[dict] = [
             {
@@ -1381,8 +1442,8 @@ class HospitalOpsService:
                     "code": {"text": circle.cancer_type or "Oncology Condition"},
                     "stage": [{"summary": {"text": circle.stage}}] if circle.stage else [],
                     "bodySite": (
-                        [{"text": f"{circle.cancer_localization.target_organ} / {circle.cancer_localization.cancer_subsite}"}]
-                        if getattr(circle, "cancer_localization", None)
+                        [{"text": f"{loc.target_organ} / {loc.cancer_subsite}"}]
+                        if loc and not hide_loc
                         else []
                     ),
                     "subject": {"reference": f"Patient/{pid}"},
@@ -1420,10 +1481,14 @@ class HospitalOpsService:
 
         reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(10).to_list()
         for r in reports:
+            if getattr(r, "needs_parsing_review", False):
+                continue
             is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
             if is_held and user.role in ("patient", "caregiver"):
                 continue
             for idx, b in enumerate(r.biomarkers):
+                if getattr(b, "needs_review", False) or b.flag == "needs_review":
+                    continue
                 entries.append(
                     {
                         "fullUrl": f"urn:uuid:obs-lab-{r.id}-{idx}",

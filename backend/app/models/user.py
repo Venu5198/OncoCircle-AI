@@ -27,6 +27,9 @@ class User(Document):
     bio: Optional[str] = Field(default=None, max_length=200)
     role: Literal["patient", "caregiver", "family", "clinician", "hospital_admin"] = "patient"
     specialty: Optional[str] = Field(default=None, max_length=80)
+    medical_reg_number: Optional[str] = Field(default=None, max_length=60)
+    medical_reg_verified_at: Optional[datetime] = None
+    medical_reg_verified_by_id: Optional[PydanticObjectId] = None
     biological_sex: Optional[Literal["male", "female"]] = None
     easy_read_mode: bool = False
     neuropathy_mode: bool = False

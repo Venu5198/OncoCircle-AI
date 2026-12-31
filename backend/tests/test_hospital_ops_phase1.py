@@ -4,13 +4,15 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
-from backend.tests.helpers import auth_headers
+from backend.tests.helpers import assign_admin_to_circle, auth_headers, issue_staff_invite
 
 
 def _reg_role(client: TestClient, username: str, display_name: str, role: str, specialty: str | None = None) -> dict:
     payload = {"username": username, "display_name": display_name, "password": "pass1234", "role": role}
     if specialty:
         payload["specialty"] = specialty
+    if role in ("clinician", "hospital_admin"):
+        payload["invite_code"] = issue_staff_invite(client, role)
     res = client.post("/api/auth/register", json=payload)
     assert res.status_code == 201, res.text
     return res.json()
@@ -34,6 +36,7 @@ def _setup_circle_team(client: TestClient):
     )
     assert circle_res.status_code == 201, circle_res.text
     cid = circle_res.json()["id"]
+    assign_admin_to_circle(client, cid, adm["user"]["id"])
 
     # Link clinician & family
     assert (
@@ -57,6 +60,14 @@ def _setup_circle_team(client: TestClient):
 
 def test_eprescription_allergy_check_printable_and_refill_lifecycle(client: TestClient) -> None:
     adm, doc, fam, pat, cid = _setup_circle_team(client)
+    assert (
+        client.patch(
+            f"/api/admin/clinicians/{doc['user']['id']}/verify-registration",
+            headers=auth_headers(adm["access_token"]),
+            json={"medical_reg_number": "KMC-98765"},
+        ).status_code
+        == 200
+    )
 
     # Non-clinician cannot issue e-Rx
     forbad = client.post(
@@ -116,7 +127,9 @@ def test_eprescription_allergy_check_printable_and_refill_lifecycle(client: Test
     assert "Allergy Safety Notices" in html_res.text
     assert "Pharmacy Verification QR" in html_res.text
     assert f"Pharmacy barcode {rx['rx_number']}" in html_res.text
-    assert "CEA-KA-BLR-2026-0419" in html_res.text
+    assert "CEA-KA-BLR-2026-0419" not in html_res.text
+    assert "NMC-VERIFIED" not in html_res.text
+    assert "Facility Reg:" in html_res.text
 
     # Patient requests refill -> Hospital Admin sees pending -> fulfills as dispensed
     req_refill = client.post(

@@ -656,7 +656,7 @@ class CalendarService:
         if current_user.role == "clinician":
             circles = await CareCircle.find(CareCircle.clinician_ids == current_user.id).to_list()
         else:
-            circles = await CareCircle.find_all().limit(80).to_list()
+            circles = await CareCircle.find(CareCircle.assigned_admin_ids == current_user.id).limit(80).to_list()
         if not circles:
             return []
         circle_map = {c.id: c for c in circles}

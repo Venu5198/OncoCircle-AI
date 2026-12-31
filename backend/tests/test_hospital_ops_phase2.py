@@ -4,14 +4,14 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
-from backend.tests.helpers import auth_headers
+from backend.tests.helpers import assign_admin_to_circle, auth_headers, issue_staff_invite, verify_clinician_registration
 
 
 def _reg_role(client: TestClient, username: str, display_name: str, role: str) -> dict:
-    res = client.post(
-        "/api/auth/register",
-        json={"username": username, "display_name": display_name, "password": "pass1234", "role": role},
-    )
+    payload = {"username": username, "display_name": display_name, "password": "pass1234", "role": role}
+    if role in ("clinician", "hospital_admin"):
+        payload["invite_code"] = issue_staff_invite(client, role)
+    res = client.post("/api/auth/register", json=payload)
     assert res.status_code == 201, res.text
     return res.json()
 
@@ -28,6 +28,7 @@ def test_billing_smart_card_insurance_preauth_and_isolation(client: TestClient) 
     )
     assert c_res.status_code == 201
     cid = c_res.json()["id"]
+    assign_admin_to_circle(client, cid, adm["user"]["id"])
 
     assert (
         client.post(
@@ -118,6 +119,7 @@ def test_discharge_summary_timeline_vitals_bsa_flow_and_language(client: TestCli
     )
     assert c_res.status_code == 201
     cid = c_res.json()["id"]
+    assign_admin_to_circle(client, cid, adm["user"]["id"])
 
     assert (
         client.post(
@@ -202,6 +204,7 @@ def test_discharge_summary_timeline_vitals_bsa_flow_and_language(client: TestCli
     assert "Right Chest Port" in print_ds.text
 
     # Add e-Rx and verify unified chronological Treatment Timeline
+    verify_clinician_registration(client, doc["user"]["id"], "KMC-20201")
     assert (
         client.post(
             f"/api/care-circles/{cid}/prescriptions",

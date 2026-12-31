@@ -41,15 +41,15 @@ async def upload_my_avatar(
 @router.get("/{user_id}/avatar")
 async def get_user_avatar(
     user_id: str,
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> FileResponse:
-    disk_path, mime = await UserService().get_avatar_file(user_id)
+    disk_path, mime = await UserService().get_avatar_file(current_user, user_id)
     return FileResponse(path=str(disk_path), media_type=mime, headers={"X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/{user_id}", response_model=UserSummary)
 async def get_user(
     user_id: str,
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> UserSummary:
-    return await UserService().get_user(user_id)
+    return await UserService().get_user(current_user, user_id)
