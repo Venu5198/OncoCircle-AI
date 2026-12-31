@@ -44,8 +44,9 @@ async def handle_websocket_connection(websocket: WebSocket) -> None:
         await websocket.close(code=4003, reason=f"Portal restricted to {portal_role}")
         return
 
+    token_hash = auth_service.hash_token(token)
     user_id_str = str(user.id)
-    entry, became_online = await ws_manager.connect(user_id_str, websocket)
+    entry, became_online = await ws_manager.connect(user_id_str, websocket, token_hash=token_hash)
     now = utc_now()
     await user_repo.update_last_seen(user.id, now)
     if became_online:
@@ -67,6 +68,22 @@ async def handle_websocket_connection(websocket: WebSocket) -> None:
                     {"detail": "Invalid WebSocket payload", "errors": exc.errors()},
                 )
                 continue
+
+            fresh_user = await user_repo.get_by_id(user.id)
+            valid_sess = (
+                await user_repo.get_valid_session_by_hash(entry.token_hash)
+                if entry.token_hash
+                else None
+            )
+            if fresh_user is None or not fresh_user.is_active or (entry.token_hash and valid_sess is None):
+                await ws_manager.send_to_connection(
+                    entry, WSEventType.ERROR, {"detail": "Session revoked or account deactivated"}
+                )
+                try:
+                    await websocket.close(code=4001, reason="Session revoked")
+                except Exception:
+                    pass
+                break
 
             await _dispatch_client_event(entry, msg, receipt_service)
 

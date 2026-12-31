@@ -23,6 +23,82 @@ router = APIRouter(prefix="/api", tags=["qr-share"])
 
 SHARE_KEY_PREFIX = "oncocircle:share:token:"
 CIRCLE_INDEX_PREFIX = "oncocircle:share:circle:"
+CREATOR_INDEX_PREFIX = "oncocircle:share:creator:"
+MAX_SHARE_TTL_SECONDS = 168 * 3600
+
+
+async def _register_creator_share(user_id: str, token: str, circle_id: str) -> None:
+    key = f"{CREATOR_INDEX_PREFIX}{user_id}"
+    items = await redis_store.get_json(key)
+    entries = [e for e in (items if isinstance(items, list) else []) if isinstance(e, dict) and e.get("token") != token]
+    entries.append({"token": token, "care_circle_id": circle_id})
+    await redis_store.set_json(key, entries[-50:], ttl_seconds=MAX_SHARE_TTL_SECONDS)
+
+
+async def revoke_share_links_for_user(user_id: str) -> None:
+    """Revoke every active QR share link created by or belonging to a deactivated user."""
+    key = f"{CREATOR_INDEX_PREFIX}{user_id}"
+    items = await redis_store.get_json(key)
+    if isinstance(items, list):
+        del_keys: list[str] = [key]
+        for entry in items:
+            if not isinstance(entry, dict):
+                continue
+            tok = entry.get("token")
+            cid = entry.get("care_circle_id")
+            if tok:
+                del_keys.append(f"{SHARE_KEY_PREFIX}{tok}")
+            if cid:
+                cur = await redis_store.get_json(f"{CIRCLE_INDEX_PREFIX}{cid}")
+                if isinstance(cur, dict) and cur.get("token") == tok:
+                    del_keys.append(f"{CIRCLE_INDEX_PREFIX}{cid}")
+        await redis_store.delete(*del_keys)
+    # Also revoke any share link on circles owned by this user (patient deactivation)
+    try:
+        uid_oid = parse_object_id(user_id, "user_id")
+    except Exception:
+        return
+    circles = await CareCircle.find(CareCircle.patient_id == uid_oid).to_list()
+    for c in circles:
+        meta = await redis_store.get_json(f"{CIRCLE_INDEX_PREFIX}{c.id}")
+        keys = [f"{CIRCLE_INDEX_PREFIX}{c.id}"]
+        if isinstance(meta, dict) and meta.get("token"):
+            keys.append(f"{SHARE_KEY_PREFIX}{meta['token']}")
+        await redis_store.delete(*keys)
+
+
+async def revoke_share_links_by_creator_for_circle(user_id: str, circle_id: str) -> None:
+    """Revoke any active QR share link for circle_id that was created by a removed member."""
+    key = f"{CREATOR_INDEX_PREFIX}{user_id}"
+    items = await redis_store.get_json(key)
+    keep: list[dict] = []
+    del_keys: list[str] = []
+    if isinstance(items, list):
+        for entry in items:
+            if not isinstance(entry, dict):
+                continue
+            if entry.get("care_circle_id") == circle_id:
+                if entry.get("token"):
+                    del_keys.append(f"{SHARE_KEY_PREFIX}{entry['token']}")
+                cur = await redis_store.get_json(f"{CIRCLE_INDEX_PREFIX}{circle_id}")
+                if isinstance(cur, dict) and cur.get("token") == entry.get("token"):
+                    del_keys.append(f"{CIRCLE_INDEX_PREFIX}{circle_id}")
+            else:
+                keep.append(entry)
+    if del_keys:
+        await redis_store.delete(*del_keys)
+    if isinstance(items, list):
+        if keep:
+            await redis_store.set_json(key, keep, ttl_seconds=MAX_SHARE_TTL_SECONDS)
+        else:
+            await redis_store.delete(key)
+    # Fallback check directly on circle index in case creator index expired earlier
+    cur = await redis_store.get_json(f"{CIRCLE_INDEX_PREFIX}{circle_id}")
+    if isinstance(cur, dict) and cur.get("created_by_id") == user_id:
+        keys = [f"{CIRCLE_INDEX_PREFIX}{circle_id}"]
+        if cur.get("token"):
+            keys.append(f"{SHARE_KEY_PREFIX}{cur['token']}")
+        await redis_store.delete(*keys)
 
 SHARE_LANG_LABELS: dict[str, dict[str, str]] = {
     "en": {
@@ -120,11 +196,13 @@ async def create_qr_share_link(
         "patient_id": str(circle.patient_id),
         "purpose": payload.purpose.strip(),
         "created_by": current_user.display_name,
+        "created_by_id": str(current_user.id),
         "created_at": now.isoformat(),
         "expires_at": expires_at,
     }
     await redis_store.set_json(f"{SHARE_KEY_PREFIX}{token}", record, ttl_seconds=ttl_seconds)
     await redis_store.set_json(f"{CIRCLE_INDEX_PREFIX}{circle.id}", record, ttl_seconds=ttl_seconds)
+    await _register_creator_share(str(current_user.id), token, str(circle.id))
 
     return ShareLinkOut(
         active=True,
@@ -200,6 +278,24 @@ async def resolve_qr_share_link(
     circle = await CareCircle.get(coid)
     if circle is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Care circle not found")
+    patient = await User.get(circle.patient_id)
+    if patient is None or not patient.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link revoked (account inactive)")
+    creator_id_str = meta.get("created_by_id")
+    if creator_id_str:
+        try:
+            creator_oid = parse_object_id(creator_id_str, "created_by_id")
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link revoked")
+        creator = await User.get(creator_oid)
+        allowed_members = {
+            circle.patient_id,
+            *(circle.caregiver_ids or []),
+            *(circle.clinician_ids or []),
+            *(getattr(circle, "assigned_admin_ids", []) or []),
+        }
+        if creator is None or not creator.is_active or creator_oid not in allowed_members:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link revoked (creator no longer authorized)")
 
     await AuditService().record(
         actor_id=None,

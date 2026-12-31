@@ -263,7 +263,24 @@ class AuthService:
         session = await self.user_repo.get_valid_session_by_hash(token_hash)
         if session is None:
             return None
-        return await self.user_repo.get_by_id(session.user_id)
+        user = await self.user_repo.get_by_id(session.user_id)
+        if user is None or not user.is_active:
+            return None
+        return user
+
+    async def deactivate_user(self, user_id: PydanticObjectId) -> Optional[User]:
+        """Deactivate account, revoke all sessions, close active WebSockets, and revoke QR share links."""
+        user = await self.user_repo.get_by_id(user_id)
+        if user is None:
+            return None
+        user.is_active = False
+        await user.save()
+        await self.user_repo.revoke_all_user_sessions(user.id)
+        await ws_manager.disconnect_user(str(user.id), code=4001, reason="Account deactivated")
+        from backend.app.api.share import revoke_share_links_for_user
+
+        await revoke_share_links_for_user(str(user.id))
+        return user
 
     async def logout(self, raw_token: str) -> None:
         token_hash = self.hash_token(raw_token)

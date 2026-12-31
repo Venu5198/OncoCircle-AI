@@ -28,6 +28,7 @@ class ConnectionEntry:
     connection_id: str
     user_id: str
     websocket: WebSocket
+    token_hash: Optional[str] = None
     active_conversation_id: Optional[str] = None
     connected_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -39,13 +40,20 @@ class WebSocketManager:
         self._connections: dict[str, dict[str, ConnectionEntry]] = {}
         self._lock = asyncio.Lock()
 
-    async def connect(self, user_id: str, websocket: WebSocket) -> tuple[ConnectionEntry, bool]:
+    async def connect(
+        self, user_id: str, websocket: WebSocket, *, token_hash: Optional[str] = None
+    ) -> tuple[ConnectionEntry, bool]:
         """Accept and register a connection. Returns (entry, became_online)."""
         from backend.app.database.redis_store import redis_store
 
         await websocket.accept()
         connection_id = uuid.uuid4().hex
-        entry = ConnectionEntry(connection_id=connection_id, user_id=user_id, websocket=websocket)
+        entry = ConnectionEntry(
+            connection_id=connection_id,
+            user_id=user_id,
+            websocket=websocket,
+            token_hash=token_hash,
+        )
         async with self._lock:
             user_map = self._connections.setdefault(user_id, {})
             local_became_online = len(user_map) == 0
@@ -198,10 +206,51 @@ class WebSocketManager:
             return
         await asyncio.gather(*(self.send_to_user(uid, event, data, _skip_remote_bridge=True) for uid in targets))
 
+    async def clear_active_conversation_for_user(self, user_id: str, conversation_ids: set[str]) -> None:
+        """Clear active_conversation_id on any socket where a removed user was viewing those rooms."""
+        if not conversation_ids:
+            return
+        async with self._lock:
+            for entry in self._connections.get(user_id, {}).values():
+                if entry.active_conversation_id in conversation_ids:
+                    entry.active_conversation_id = None
+
+    async def _disconnect_local_user(self, user_id: str, code: int = 4001, reason: str = "Session revoked") -> None:
+        from backend.app.database.redis_store import redis_store
+
+        async with self._lock:
+            user_map = self._connections.pop(user_id, None)
+        if not user_map:
+            return
+        became_offline = False
+        for cid, entry in user_map.items():
+            try:
+                await entry.websocket.close(code=code, reason=reason)
+            except Exception:
+                pass
+            remote_off = await redis_store.unregister_ws_connection(user_id, cid)
+            if remote_off is True:
+                became_offline = True
+        if became_offline or not redis_store.is_connected:
+            await self.broadcast_presence(user_id, False, datetime.now(timezone.utc))
+
+    async def disconnect_user(self, user_id: str, code: int = 4001, reason: str = "Session revoked") -> None:
+        """Force-close all active WebSockets for a user locally and across workers via Redis Pub/Sub."""
+        from backend.app.database.redis_store import redis_store
+
+        await self._disconnect_local_user(user_id, code=code, reason=reason)
+        if redis_store.is_connected:
+            await redis_store.publish_ws_event([user_id], "__ws.disconnect__", {"code": code, "reason": reason})
+
     async def deliver_local_batch(self, user_ids: Iterable[str], event: str, data: dict[str, Any]) -> None:
         """Deliver an incoming Redis Pub/Sub event batch strictly to sockets held by this worker."""
         raw_targets = {str(uid) for uid in user_ids if uid}
         if not raw_targets:
+            return
+        if event == "__ws.disconnect__":
+            code = int(data.get("code", 4001))
+            reason = str(data.get("reason", "Session revoked"))
+            await asyncio.gather(*(self._disconnect_local_user(uid, code=code, reason=reason) for uid in raw_targets))
             return
         if "*" in raw_targets:
             async with self._lock:

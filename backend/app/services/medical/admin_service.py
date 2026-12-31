@@ -455,6 +455,19 @@ class AdminService:
         patient = await self.user_repo.get_by_id(circle.patient_id)
         if patient:
             await self.circle_service._sync_circle_conversation(circle, patient)
+        from backend.app.api.share import revoke_share_links_by_creator_for_circle
+        from backend.app.database.redis_store import redis_store
+
+        await redis_store.delete(f"oncocircle:roster:{target_oid}")
+        await revoke_share_links_by_creator_for_circle(str(target_oid), str(circle.id))
+        room_ids = {
+            str(rid)
+            for rid in (circle.clinical_conversation_id, circle.family_conversation_id, circle.primary_conversation_id)
+            if rid is not None
+        }
+        await ws_manager.clear_active_conversation_for_user(str(target_oid), room_ids)
+        for rid in room_ids:
+            await ws_manager.send_to_user(str(target_oid), WSEventType.CONVERSATION_REMOVED, {"conversation_id": rid})
         return {"status": "removed", "care_circle_id": str(circle.id), "member_id": member_id}
 
     async def upload_patient_report(

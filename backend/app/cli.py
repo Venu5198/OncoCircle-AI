@@ -129,6 +129,20 @@ async def _run_create_invite(args: argparse.Namespace) -> None:
         await db_manager.disconnect()
 
 
+async def _run_deactivate_user(args: argparse.Namespace) -> None:
+    settings = get_settings()
+    await db_manager.connect(settings)
+    try:
+        auth = AuthService()
+        user = await auth.user_repo.get_by_username(args.username)
+        if user is None:
+            raise SystemExit(f"User '{args.username}' not found")
+        await auth.deactivate_user(user.id)
+        print(f"Deactivated '{user.username}' (id={user.id}) and revoked active sessions/links")
+    finally:
+        await db_manager.disconnect()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="OncoCircle AI server administration CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -145,11 +159,16 @@ def main() -> None:
     p_inv.add_argument("--intended-username", default=None)
     p_inv.add_argument("--note", default=None)
 
+    p_deact = sub.add_parser("deactivate-user", help="Deactivate a user and revoke sessions, WS & share links")
+    p_deact.add_argument("--username", required=True)
+
     args = parser.parse_args()
     if args.command == "create-admin":
         asyncio.run(_run_create_admin(args))
     elif args.command == "create-invite":
         asyncio.run(_run_create_invite(args))
+    elif args.command == "deactivate-user":
+        asyncio.run(_run_deactivate_user(args))
 
 
 if __name__ == "__main__":
