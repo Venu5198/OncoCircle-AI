@@ -336,12 +336,20 @@ class HospitalOpsService:
     async def list_all_refill_requests(self, user: User) -> list[EPrescriptionOut]:
         if user.role not in ("hospital_admin", "clinician"):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Staff role required")
-        query = EPrescription.refill_status != "none"
-        rows = await EPrescription.find(query).sort("-refill_requested_at").to_list()
         if user.role == "clinician":
             circles = await CareCircle.find(CareCircle.clinician_ids == user.id).to_list()
-            allowed_cids = {c.id for c in circles}
-            rows = [r for r in rows if r.care_circle_id in allowed_cids]
+        else:
+            circles = await CareCircle.find(CareCircle.assigned_admin_ids == user.id).to_list()
+        allowed_cids = [c.id for c in circles]
+        if not allowed_cids:
+            return []
+        rows = (
+            await EPrescription.find(
+                {"refill_status": {"$ne": "none"}, "care_circle_id": {"$in": allowed_cids}}
+            )
+            .sort("-refill_requested_at")
+            .to_list()
+        )
         patient_ids = list({r.patient_id for r in rows})
         users = await self.user_repo.get_by_ids(patient_ids)
         umap = {u.id: u.display_name for u in users}
@@ -565,10 +573,10 @@ class HospitalOpsService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Staff role required")
         if user.role == "clinician":
             circles = await CareCircle.find(CareCircle.clinician_ids == user.id).to_list()
-            cids = [c.id for c in circles]
-            appts = await CareAppointment.find({"care_circle_id": {"$in": cids}}).sort("+scheduled_at").to_list() if cids else []
         else:
-            appts = await CareAppointment.find().sort("+scheduled_at").to_list()
+            circles = await CareCircle.find(CareCircle.assigned_admin_ids == user.id).to_list()
+        cids = [c.id for c in circles]
+        appts = await CareAppointment.find({"care_circle_id": {"$in": cids}}).sort("+scheduled_at").to_list() if cids else []
         pids = list({a.patient_id for a in appts})
         users = await self.user_repo.get_by_ids(pids)
         umap = {u.id: u.display_name for u in users}
@@ -624,11 +632,19 @@ class HospitalOpsService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hospital Admin or Clinician required")
         from backend.app.database.redis_store import redis_store
 
-        query_filter: dict = {"status": {"$nin": ["completed", "cancelled"]}}
+        if user.role == "clinician":
+            circles = await CareCircle.find(CareCircle.clinician_ids == user.id).to_list()
+        else:
+            circles = await CareCircle.find(CareCircle.assigned_admin_ids == user.id).to_list()
+        allowed_cids = [c.id for c in circles]
+        query_filter: dict = {
+            "status": {"$nin": ["completed", "cancelled"]},
+            "care_circle_id": {"$in": allowed_cids},
+        }
         if appointment_type and appointment_type != "all":
             query_filter["appointment_type"] = appointment_type
 
-        appts = await CareAppointment.find(query_filter).sort("+scheduled_at").to_list()
+        appts = await CareAppointment.find(query_filter).sort("+scheduled_at").to_list() if allowed_cids else []
         touched_circles: set = set()
 
         # 1. Complete currently serving appointment(s)

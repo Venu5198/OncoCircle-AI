@@ -40,6 +40,7 @@ class CareCircle(Document):
     caregiver_ids: list[PydanticObjectId] = Field(default_factory=list)
     family_ids: list[PydanticObjectId] = Field(default_factory=list)
     clinician_ids: list[PydanticObjectId] = Field(default_factory=list)
+    assigned_admin_ids: list[PydanticObjectId] = Field(default_factory=list)
     primary_conversation_id: Optional[PydanticObjectId] = None
     clinical_conversation_id: Optional[PydanticObjectId] = None
     family_conversation_id: Optional[PydanticObjectId] = None
@@ -69,6 +70,7 @@ class CareCircle(Document):
             IndexModel([("caregiver_ids", pymongo.ASCENDING)], name="idx_cc_caregivers"),
             IndexModel([("clinician_ids", pymongo.ASCENDING)], name="idx_cc_clinicians"),
             IndexModel([("family_ids", pymongo.ASCENDING)], name="idx_cc_family"),
+            IndexModel([("assigned_admin_ids", pymongo.ASCENDING)], name="idx_cc_assigned_admins"),
             IndexModel([("updated_at", pymongo.DESCENDING)], name="idx_cc_updated_at"),
             IndexModel([("share_for_peer_buddy", pymongo.ASCENDING)], name="idx_cc_peer_buddy"),
         ]

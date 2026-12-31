@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from backend.app.config import PORT_BY_ROLE, ROLE_PORT_MAP
-from backend.tests.helpers import auth_headers
+from backend.tests.helpers import auth_headers, issue_staff_invite
 
 
 def test_portal_info_shared_and_locked_ports(client: TestClient) -> None:
@@ -92,15 +92,18 @@ def test_strict_role_lock_on_register_login_claim_and_me(client: TestClient) -> 
         ("hospital_admin", "adm_8005"),
     ]:
         port = PORT_BY_ROLE[role]
+        payload = {
+            "username": username,
+            "display_name": f"User {role}",
+            "password": "password123",
+            "role": role,
+        }
+        if role in ("clinician", "hospital_admin"):
+            payload["invite_code"] = issue_staff_invite(client, role)
         res = client.post(
             "/api/auth/register",
             headers={"Host": f"localhost:{port}"},
-            json={
-                "username": username,
-                "display_name": f"User {role}",
-                "password": "password123",
-                "role": role,
-            },
+            json=payload,
         )
         assert res.status_code == 201, res.text
         assert res.json()["user"]["role"] == role
@@ -129,6 +132,7 @@ def test_cookie_isolation_across_ports(client: TestClient) -> None:
             "display_name": "Iso Clinician",
             "password": "password123",
             "role": "clinician",
+            "invite_code": issue_staff_invite(client, "clinician"),
         },
     )
     assert doc_reg.status_code == 201

@@ -107,8 +107,18 @@
             <button type="button" class="role-opt active" data-role="patient">Patient</button>
             <button type="button" class="role-opt" data-role="caregiver">Caregiver</button>
             <button type="button" class="role-opt" data-role="family">Family</button>
-            <button type="button" class="role-opt" data-role="clinician">Clinician</button>
-            <button type="button" class="role-opt" data-role="hospital_admin">Hospital Admin</button>
+          </div>
+          <div style="margin-top:8px;">
+            <button type="button" id="reg-staff-toggle" style="background:none;border:0;padding:0;color:var(--accent);font-size:0.78rem;font-weight:600;cursor:pointer;text-decoration:underline;">Have a hospital staff invitation code?</button>
+          </div>
+          <div id="reg-staff-wrap" class="aurai-subpanel hidden" style="margin-top:8px;">
+            <div style="font-size:0.76rem;color:var(--text-secondary);margin-bottom:6px;">Clinician &amp; Hospital Admin accounts require a single-use invitation issued by your hospital administrator.</div>
+            <div class="role-selector" id="reg-staff-role-selector" style="margin-bottom:8px;">
+              <button type="button" class="role-opt" data-role="clinician">Clinician</button>
+              <button type="button" class="role-opt" data-role="hospital_admin">Hospital Admin</button>
+            </div>
+            <label for="reg-invite-code" style="font-size:0.74rem;display:block;margin-bottom:4px;">Staff Invitation Code</label>
+            <input id="reg-invite-code" class="input" type="text" maxlength="64" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" />
           </div>
           <input id="reg-role" type="hidden" value="patient" />
         </div>
@@ -211,6 +221,6 @@
 
   <script defer src="/js/api.js?v=20261230_112"></script>
   <script defer src="/js/craft.js?v=20261229_107"></script>
-  <script defer src="/js/auth.js?v=20261229_108"></script>
+  <script defer src="/js/auth.js?v=20261231_113"></script>
 </body>
 </html>

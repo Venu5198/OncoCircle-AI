@@ -6,15 +6,33 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
+PUBLIC_REGISTRATION_ROLES = ("patient", "caregiver", "family")
+STAFF_ROLES = ("clinician", "hospital_admin")
+
+
 class RegisterRequest(BaseModel):
-    """User registration payload."""
+    """User registration payload.
+
+    Public registration is limited to patient, caregiver, and family accounts.
+    Staff roles (clinician, hospital_admin) require a valid single-use invite_code
+    and are rejected with 403 Forbidden otherwise.
+    """
 
     username: str = Field(..., min_length=3, max_length=32)
     display_name: str = Field(..., min_length=1, max_length=64)
     password: str = Field(..., min_length=6, max_length=128)
     role: Literal["patient", "caregiver", "family", "clinician", "hospital_admin"] = "patient"
+    invite_code: Optional[str] = Field(default=None, max_length=64)
     specialty: Optional[str] = Field(default=None, max_length=80)
     biological_sex: Optional[Literal["male", "female"]] = None
+
+    @field_validator("invite_code")
+    @classmethod
+    def normalize_invite_code(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip().upper()
+        return cleaned or None
 
     @field_validator("username")
     @classmethod

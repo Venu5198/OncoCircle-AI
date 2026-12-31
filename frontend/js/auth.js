@@ -234,15 +234,31 @@
     }
   });
 
-  const roleBtns = document.querySelectorAll("#reg-role-selector .role-opt");
+  const roleBtns = document.querySelectorAll("#reg-role-selector .role-opt, #reg-staff-role-selector .role-opt");
+  const staffWrap = document.getElementById("reg-staff-wrap");
+  const staffToggle = document.getElementById("reg-staff-toggle");
+  const inviteInput = document.getElementById("reg-invite-code");
   const roleInput = document.getElementById("reg-role");
   const specWrap = document.getElementById("reg-specialty-wrap");
   const patientWrap = document.getElementById("reg-patient-wrap");
   function selectRegistrationRole(role) {
+    const isStaff = role === "clinician" || role === "hospital_admin";
     roleBtns.forEach((x) => x.classList.toggle("active", x.dataset.role === role));
     if (roleInput) roleInput.value = role;
+    if (staffWrap) staffWrap.classList.toggle("hidden", !isStaff);
     if (specWrap) specWrap.classList.toggle("hidden", role === "patient");
     if (patientWrap) patientWrap.classList.toggle("hidden", role !== "patient");
+    if (inviteInput && !isStaff) inviteInput.value = "";
+  }
+  if (staffToggle && staffWrap) {
+    staffToggle.addEventListener("click", () => {
+      const opening = staffWrap.classList.contains("hidden");
+      if (opening) {
+        selectRegistrationRole("clinician");
+      } else {
+        selectRegistrationRole("patient");
+      }
+    });
   }
   roleBtns.forEach((b) => {
     b.addEventListener("click", () => {
@@ -337,6 +353,10 @@
           display_name: document.getElementById("reg-display-name").value,
           password: document.getElementById("reg-password").value,
           role: selectedRole,
+          invite_code:
+            (selectedRole === "clinician" || selectedRole === "hospital_admin") && inviteInput && inviteInput.value.trim()
+              ? inviteInput.value.trim()
+              : null,
           specialty: specEl && specEl.value.trim() ? specEl.value.trim() : null,
           biological_sex: biologicalSex,
         },

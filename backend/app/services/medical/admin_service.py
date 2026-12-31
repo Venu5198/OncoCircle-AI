@@ -20,6 +20,9 @@ from backend.app.schemas.admin import (
     AdminPatientPatchRequest,
     AdminPatientRowOut,
     AdminStaffDirectoryOut,
+    StaffInvitationCreatedOut,
+    StaffInvitationCreateRequest,
+    StaffInvitationOut,
 )
 from backend.app.schemas.medical import MedicalReportOut, PhiAuditLogOut
 from backend.app.services.agent.agent_manager import AgentManager
@@ -63,17 +66,46 @@ class AdminService:
 
     async def get_overview(self, admin: User) -> AdminOverviewOut:
         self._require_admin(admin)
-        circles = await CareCircle.find_all().sort("-updated_at").limit(200).to_list()
-        all_users = await User.find(User.is_active == True).sort("display_name").limit(500).to_list()  # noqa: E712
+        circles = (
+            await CareCircle.find(CareCircle.assigned_admin_ids == admin.id)
+            .sort("-updated_at")
+            .limit(200)
+            .to_list()
+        )
+        circle_ids = [c.id for c in circles]
+        member_ids: set = set()
+        for c in circles:
+            member_ids.add(c.patient_id)
+            member_ids.update(c.clinician_ids)
+            member_ids.update(c.caregiver_ids)
+            member_ids.update(getattr(c, "family_ids", []) or [])
+
+        clinicians_all = await User.find(User.role == "clinician", User.is_active == True).sort("display_name").limit(200).to_list()  # noqa: E712
+        linked_users = await self.user_repo.get_by_ids(member_ids) if member_ids else []
+        user_by_id = {u.id: u for u in clinicians_all if u.is_active}
+        for u in linked_users:
+            if u.is_active:
+                user_by_id[u.id] = u
+        all_users = sorted(user_by_id.values(), key=lambda x: x.display_name.lower())
         umap = {u.id: u for u in all_users}
         smap = {u.id: self.auth_service.to_user_summary(u) for u in all_users}
 
-        all_reports = await MedicalReport.find_all().to_list()
+        all_reports = (
+            await MedicalReport.find({"care_circle_id": {"$in": circle_ids}}).to_list()
+            if circle_ids
+            else []
+        )
         rep_by_circle: dict = {}
         for r in all_reports:
             rep_by_circle.setdefault(r.care_circle_id, []).append(r)
 
-        all_cycles = await TreatmentCycle.find(TreatmentCycle.status == "active").to_list()
+        all_cycles = (
+            await TreatmentCycle.find(
+                {"care_circle_id": {"$in": circle_ids}, "status": "active"}
+            ).to_list()
+            if circle_ids
+            else []
+        )
         cyc_by_circle: dict = {}
         for cy in all_cycles:
             cyc_by_circle.setdefault(cy.care_circle_id, []).append(cy)
@@ -194,6 +226,7 @@ class AdminService:
         )
         circle = CareCircle(
             patient_id=patient.id,
+            assigned_admin_ids=[admin.id],
             clinician_ids=clinician_ids,
             caregiver_ids=caregiver_ids,
             family_ids=family_ids,
@@ -458,3 +491,62 @@ class AdminService:
         self._require_admin(admin)
         circle = await self.circle_service.require_access(admin, circle_id, scope="admin_intake")
         return await self.audit.list_for_circle(circle.id, limit=60)
+
+    async def create_invitation(
+        self, admin: User, payload: StaffInvitationCreateRequest
+    ) -> StaffInvitationCreatedOut:
+        self._require_admin(admin)
+        from backend.app.cli import create_staff_invitation
+
+        inv, code = await create_staff_invitation(
+            payload.role,
+            ttl_hours=payload.ttl_hours,
+            intended_username=payload.intended_username,
+            created_by_admin_id=admin.id,
+            note=payload.note,
+        )
+        return StaffInvitationCreatedOut(
+            id=str(inv.id),
+            role=inv.role,
+            intended_username=inv.intended_username,
+            note=inv.note,
+            expires_at=ensure_utc(inv.expires_at) or utc_now(),
+            used_at=ensure_utc(inv.used_at),
+            used_by_user_id=str(inv.used_by_user_id) if inv.used_by_user_id else None,
+            revoked_at=ensure_utc(inv.revoked_at),
+            created_at=ensure_utc(inv.created_at) or utc_now(),
+            invite_code=code,
+        )
+
+    async def list_invitations(self, admin: User) -> list[StaffInvitationOut]:
+        self._require_admin(admin)
+        from backend.app.models.staff_invitation import StaffInvitation
+
+        rows = await StaffInvitation.find_all().sort("-created_at").limit(100).to_list()
+        return [
+            StaffInvitationOut(
+                id=str(r.id),
+                role=r.role,
+                intended_username=r.intended_username,
+                note=r.note,
+                expires_at=ensure_utc(r.expires_at) or utc_now(),
+                used_at=ensure_utc(r.used_at),
+                used_by_user_id=str(r.used_by_user_id) if r.used_by_user_id else None,
+                revoked_at=ensure_utc(r.revoked_at),
+                created_at=ensure_utc(r.created_at) or utc_now(),
+            )
+            for r in rows
+        ]
+
+    async def revoke_invitation(self, admin: User, invite_id: str) -> dict[str, str]:
+        self._require_admin(admin)
+        from backend.app.models.staff_invitation import StaffInvitation
+
+        oid = parse_object_id(invite_id, "invite_id")
+        inv = await StaffInvitation.get(oid)
+        if inv is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff invitation not found")
+        if inv.revoked_at is None:
+            inv.revoked_at = utc_now()
+            await inv.save()
+        return {"status": "revoked", "id": str(inv.id)}

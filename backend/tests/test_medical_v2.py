@@ -9,20 +9,20 @@ from datetime import timedelta
 from fastapi.testclient import TestClient
 
 from backend.app.utils import utc_now
-from backend.tests.helpers import auth_headers
+from backend.tests.helpers import auth_headers, issue_staff_invite
 
 
 def _reg(client: TestClient, username: str, display_name: str, role: str, specialty: str | None = None) -> dict:
-    res = client.post(
-        "/api/auth/register",
-        json={
-            "username": username,
-            "display_name": display_name,
-            "password": "Password123!",
-            "role": role,
-            "specialty": specialty,
-        },
-    )
+    payload = {
+        "username": username,
+        "display_name": display_name,
+        "password": "Password123!",
+        "role": role,
+        "specialty": specialty,
+    }
+    if role in ("clinician", "hospital_admin"):
+        payload["invite_code"] = issue_staff_invite(client, role)
+    res = client.post("/api/auth/register", json=payload)
     assert res.status_code == 201, res.text
     return res.json()
 

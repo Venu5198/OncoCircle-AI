@@ -35,16 +35,74 @@ class UserService:
         self.auth_service = AuthService()
         self.settings = get_settings()
 
+    async def _visible_user_ids(self, current_user: User) -> set:
+        """Return user IDs visible to current_user — never exposes unassigned patient accounts."""
+        from backend.app.models.conversation import Conversation
+        from backend.app.models.medical.care_circle import CareCircle
+        from beanie.operators import Or
+
+        visible: set = {current_user.id}
+
+        convs = await Conversation.find(Conversation.member_ids == current_user.id).to_list()
+        for c in convs:
+            visible.update(c.member_ids)
+
+        circles = await CareCircle.find(
+            Or(
+                CareCircle.patient_id == current_user.id,
+                CareCircle.caregiver_ids == current_user.id,
+                CareCircle.clinician_ids == current_user.id,
+                CareCircle.family_ids == current_user.id,
+                CareCircle.assigned_admin_ids == current_user.id,
+            )
+        ).to_list()
+        for cc in circles:
+            if current_user.id == cc.patient_id or current_user.id in cc.clinician_ids or current_user.id in cc.caregiver_ids or current_user.id in (getattr(cc, "assigned_admin_ids", []) or []):
+                visible.add(cc.patient_id)
+                visible.update(cc.caregiver_ids)
+                visible.update(cc.clinician_ids)
+                visible.update(getattr(cc, "family_ids", []) or [])
+            elif current_user.id in (getattr(cc, "family_ids", []) or []):
+                visible.add(cc.patient_id)
+                visible.update(cc.caregiver_ids)
+                visible.update(getattr(cc, "family_ids", []) or [])
+
+        return visible
+
     async def list_users(self, current_user: User, query: Optional[str] = None) -> list[UserSummary]:
         users = await self.user_repo.list_users(query=query)
-        online_ids = await ws_manager.get_all_online_user_ids()
-        return [self.auth_service.to_user_summary(u, online_ids=online_ids) for u in users if u.id != current_user.id]
+        visible_ids = await self._visible_user_ids(current_user)
+        role = current_user.role or "patient"
 
-    async def get_user(self, user_id_str: str) -> UserSummary:
+        def _can_see(target: User) -> bool:
+            if target.id == current_user.id:
+                return False
+            if target.id in visible_ids:
+                return True
+            if role == "patient" and target.role in ("clinician", "caregiver", "family"):
+                return True
+            if role in ("clinician", "hospital_admin") and target.role == "clinician":
+                return True
+            return False
+
+        online_ids = await ws_manager.get_all_online_user_ids()
+        return [self.auth_service.to_user_summary(u, online_ids=online_ids) for u in users if _can_see(u)]
+
+    async def get_user(self, current_user: User, user_id_str: str) -> UserSummary:
         oid = parse_object_id(user_id_str, "user_id")
         user = await self.user_repo.get_by_id(oid)
         if user is None or not user.is_active:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        if user.id != current_user.id:
+            visible_ids = await self._visible_user_ids(current_user)
+            role = current_user.role or "patient"
+            allowed = (
+                user.id in visible_ids
+                or (role == "patient" and user.role in ("clinician", "caregiver", "family"))
+                or (role in ("clinician", "hospital_admin") and user.role == "clinician")
+            )
+            if not allowed:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not permitted to view this user profile")
         online_ids = await ws_manager.get_all_online_user_ids()
         return self.auth_service.to_user_summary(user, online_ids=online_ids)
 
@@ -142,11 +200,21 @@ class UserService:
         online_ids = await ws_manager.get_all_online_user_ids()
         return self.auth_service.to_user_summary(current_user, online_ids=online_ids)
 
-    async def get_avatar_file(self, user_id_str: str) -> tuple[Path, str]:
+    async def get_avatar_file(self, current_user: User, user_id_str: str) -> tuple[Path, str]:
         oid = parse_object_id(user_id_str, "user_id")
         user = await self.user_repo.get_by_id(oid)
         if user is None or not user.is_active or not user.avatar_storage_path:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Avatar not found")
+        if user.id != current_user.id:
+            visible_ids = await self._visible_user_ids(current_user)
+            role = current_user.role or "patient"
+            allowed = (
+                user.id in visible_ids
+                or (role == "patient" and user.role in ("clinician", "caregiver", "family"))
+                or (role in ("clinician", "hospital_admin") and user.role == "clinician")
+            )
+            if not allowed:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not permitted to access this avatar")
         root = self.settings.resolved_storage_path.resolve()
         disk_path = (root / user.avatar_storage_path).resolve()
         if not disk_path.is_relative_to(root) or not disk_path.is_file():

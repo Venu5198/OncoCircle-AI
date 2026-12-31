@@ -46,12 +46,14 @@ from backend.app.models.message_state import MessageState
 from backend.app.models.reaction import MessageReaction
 from backend.app.models.receipt import MessageReceipt
 from backend.app.models.scheduled_message import ScheduledMessage
+from backend.app.models.staff_invitation import StaffInvitation
 from backend.app.models.user import User
 from backend.app.models.user_session import UserSession
 
 DOCUMENT_MODELS = [
     User,
     UserSession,
+    StaffInvitation,
     Conversation,
     Message,
     MessageState,
