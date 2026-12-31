@@ -164,9 +164,12 @@ class CarePackService:
             ClinicalOrder.status != "cancelled",
         ).sort("-created_at").limit(12).to_list()
 
+        held_report_ids = await TriageService.get_held_report_ids([circle.id])
         seen_alerts = set()
         extra_notes = []
         for a in open_alerts:
+            if TriageService.is_alert_from_held_report(a, held_report_ids):
+                continue
             key = ((a.severity or "").lower(), (a.title or "").strip().lower())
             if key in seen_alerts:
                 continue

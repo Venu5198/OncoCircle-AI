@@ -601,7 +601,11 @@ class ReportService:
                 severity="amber",
                 title=title,
                 details=f"Automated lab check on '{rep.title}': {'; '.join(flagged_labels)}.",
-                snapshot={"report_id": str(rep.id), "flags": flagged_labels},
+                snapshot={
+                    "report_id": str(rep.id),
+                    "flags": flagged_labels,
+                    "held_for_clinician_review": bool(hold_for_clinician_review),
+                },
                 created_at=now,
             )
             await alert.insert()

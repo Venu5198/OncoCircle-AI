@@ -1371,10 +1371,25 @@ class HospitalOpsService:
         circle = await self.circle_service.require_access(
             user, circle_id, scope=scope, audit_action="export_fhir_mcode", ip_address=ip_address
         )
+        if user.role == "hospital_admin" and getattr(circle.consent_settings, "hospital_admin_dropbox_only", False):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Patient enabled Hospital Upload-Only Drop-Box mode for reports",
+            )
         patient = await self.user_repo.get_by_id(circle.patient_id)
         now_iso = utc_now().isoformat()
         pid = str(circle.patient_id)
         cid = str(circle.id)
+        loc = getattr(circle, "cancer_localization", None)
+        hide_loc = False
+        if loc and loc.source_report_title and user.role in ("patient", "caregiver"):
+            held_loc_rep = await MedicalReport.find_one(
+                MedicalReport.care_circle_id == circle.id,
+                MedicalReport.title == loc.source_report_title,
+                MedicalReport.hold_for_clinician_review == True,  # noqa: E712
+                MedicalReport.released_to_patient_at == None,  # noqa: E711
+            )
+            hide_loc = held_loc_rep is not None
 
         entries: list[dict] = [
             {
@@ -1397,8 +1412,8 @@ class HospitalOpsService:
                     "code": {"text": circle.cancer_type or "Oncology Condition"},
                     "stage": [{"summary": {"text": circle.stage}}] if circle.stage else [],
                     "bodySite": (
-                        [{"text": f"{circle.cancer_localization.target_organ} / {circle.cancer_localization.cancer_subsite}"}]
-                        if getattr(circle, "cancer_localization", None)
+                        [{"text": f"{loc.target_organ} / {loc.cancer_subsite}"}]
+                        if loc and not hide_loc
                         else []
                     ),
                     "subject": {"reference": f"Patient/{pid}"},

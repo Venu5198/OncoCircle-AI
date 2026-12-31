@@ -385,6 +385,35 @@ class TriageService:
         await ws_manager.broadcast_to_users(recipient_ids, WSEventType.SOS_TRIGGERED, out.model_dump(mode="json"))
         return out
 
+    @staticmethod
+    async def get_held_report_ids(circle_ids: list[PydanticObjectId]) -> set[str]:
+        """Return string IDs of reports currently held for clinician review."""
+        if not circle_ids:
+            return set()
+        from backend.app.models.medical.medical_report import MedicalReport
+
+        rows = await MedicalReport.get_pymongo_collection().find(
+            {
+                "care_circle_id": {"$in": circle_ids},
+                "hold_for_clinician_review": True,
+                "released_to_patient_at": None,
+            },
+            {"_id": 1},
+        ).to_list(length=200)
+        return {str(r["_id"]) for r in rows if r.get("_id") is not None}
+
+    @staticmethod
+    def is_alert_from_held_report(alert: TriageAlert, held_report_ids: set[str]) -> bool:
+        snap = getattr(alert, "snapshot", None) or {}
+        if not isinstance(snap, dict):
+            return False
+        rid = str(snap.get("report_id") or "")
+        if rid and rid in held_report_ids:
+            return True
+        if snap.get("held_for_clinician_review") and not rid:
+            return True
+        return False
+
     async def list_alerts_for_user(self, current_user: User, *, only_open: bool = False) -> list[TriageAlertOut]:
         if (current_user.role or "patient") == "family":
             return []
@@ -403,6 +432,11 @@ class TriageService:
             return []
         circle_map = {c.id: c for c in clinical_circles}
         circle_ids = list(circle_map.keys())
+        held_report_ids = (
+            await self.get_held_report_ids(circle_ids)
+            if (current_user.role or "patient") in ("patient", "caregiver")
+            else set()
+        )
         query = TriageAlert.find({"care_circle_id": {"$in": circle_ids}})
         if only_open:
             query = TriageAlert.find({"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["open", "acknowledged"]}})
@@ -415,6 +449,8 @@ class TriageService:
                     continue
                 if r.source_type == "missed_med" and not circle.consent_settings.caregiver_meds:
                     continue
+            if (current_user.role or "patient") in ("patient", "caregiver") and self.is_alert_from_held_report(r, held_report_ids):
+                continue
             visible_rows.append(r)
         pids = list({r.patient_id for r in visible_rows})
         users = await self.user_repo.get_by_ids(pids)

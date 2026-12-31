@@ -893,9 +893,13 @@ class ClinicianService:
             obj_parts.append(f"Regimen {p.active_regimen} Day {p.cycle_day or 1}/{p.cycle_length_days or 21}")
         if detail.recent_reports:
             latest_rep = detail.recent_reports[0]
+            rep_is_held = bool(getattr(latest_rep, "hold_for_clinician_review", False)) and not getattr(latest_rep, "released_to_patient_at", None)
+            held_tag = " [HELD / UNRELEASED — verify before sharing with patient]" if rep_is_held else ""
             lab_parts = [f"{b.name} {b.value} {b.unit}" for b in latest_rep.biomarkers[:5]]
             if lab_parts:
-                obj_parts.append(f"Latest Labs ({latest_rep.title}): {', '.join(lab_parts)}")
+                obj_parts.append(f"Latest Labs ({latest_rep.title}{held_tag}): {', '.join(lab_parts)}")
+            elif rep_is_held:
+                obj_parts.append(f"Latest Report ({latest_rep.title}{held_tag})")
             from backend.app.services.medical.report_service import ReportService
 
             rep_text = getattr(latest_rep, "extracted_text", None) or getattr(latest_rep, "extracted_text_preview", "") or ""
