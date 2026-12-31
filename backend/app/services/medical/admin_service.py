@@ -496,6 +496,11 @@ class AdminService:
         self, admin: User, payload: StaffInvitationCreateRequest
     ) -> StaffInvitationCreatedOut:
         self._require_admin(admin)
+        if payload.role != "clinician":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="New hospital_admin accounts can only be invited via server CLI (python -m backend.app.cli create-invite --role hospital_admin).",
+            )
         from backend.app.cli import create_staff_invitation
 
         inv, code = await create_staff_invitation(
@@ -522,7 +527,12 @@ class AdminService:
         self._require_admin(admin)
         from backend.app.models.staff_invitation import StaffInvitation
 
-        rows = await StaffInvitation.find_all().sort("-created_at").limit(100).to_list()
+        rows = (
+            await StaffInvitation.find(StaffInvitation.created_by_admin_id == admin.id)
+            .sort("-created_at")
+            .limit(100)
+            .to_list()
+        )
         return [
             StaffInvitationOut(
                 id=str(r.id),
@@ -546,6 +556,11 @@ class AdminService:
         inv = await StaffInvitation.get(oid)
         if inv is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff invitation not found")
+        if inv.created_by_admin_id != admin.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the inviting administrator can revoke this invitation",
+            )
         if inv.revoked_at is None:
             inv.revoked_at = utc_now()
             await inv.save()

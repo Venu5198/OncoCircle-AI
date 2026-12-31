@@ -133,10 +133,16 @@ def test_staff_invitation_single_use_role_bound_expiry_and_revoke(client: TestCl
     )
     assert expired_try.status_code == 403
 
-    # Revoked invitation is blocked
-    rev_res = client.post(
+    # Revoked clinician invitation is blocked (hospital_admin invites cannot be created via HTTP)
+    blocked_adm_inv = client.post(
         "/api/admin/staff-invitations",
         json={"role": "hospital_admin", "ttl_hours": 24},
+        headers=adm_hdr,
+    )
+    assert blocked_adm_inv.status_code == 403
+    rev_res = client.post(
+        "/api/admin/staff-invitations",
+        json={"role": "clinician", "ttl_hours": 24},
         headers=adm_hdr,
     )
     assert rev_res.status_code == 201
@@ -146,10 +152,10 @@ def test_staff_invitation_single_use_role_bound_expiry_and_revoke(client: TestCl
     revoked_try = client.post(
         "/api/auth/register",
         json={
-            "username": "revoked_adm_f1",
-            "display_name": "Revoked Admin",
+            "username": "revoked_doc_f1",
+            "display_name": "Revoked Doc",
             "password": "password123",
-            "role": "hospital_admin",
+            "role": "clinician",
             "invite_code": rev_code,
         },
     )
@@ -161,12 +167,8 @@ def test_circle_takeover_member_approval_admin_scope_and_user_search(client: Tes
     admin1 = _bootstrap_admin_direct(client, "adm1_f1", "Admin One")
     a1_hdr = auth_headers(admin1["access_token"])
 
-    # Admin 1 creates second admin and a clinician via invitations
-    adm2_inv = client.post("/api/admin/staff-invitations", json={"role": "hospital_admin"}, headers=a1_hdr).json()["invite_code"]
-    admin2 = client.post(
-        "/api/auth/register",
-        json={"username": "adm2_f1", "display_name": "Admin Two", "password": "password123", "role": "hospital_admin", "invite_code": adm2_inv},
-    ).json()
+    # Second admin created via server CLI bootstrap; clinician created via Admin 1 HTTP invite
+    admin2 = _bootstrap_admin_direct(client, "adm2_f1", "Admin Two")
     a2_hdr = auth_headers(admin2["access_token"])
 
     doc1_inv = client.post("/api/admin/staff-invitations", json={"role": "clinician"}, headers=a1_hdr).json()["invite_code"]
