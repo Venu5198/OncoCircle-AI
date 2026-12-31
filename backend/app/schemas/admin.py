@@ -126,3 +126,7 @@ class StaffInvitationOut(BaseModel):
 
 class StaffInvitationCreatedOut(StaffInvitationOut):
     invite_code: str
+
+
+class ClinicianVerifyRegRequest(BaseModel):
+    medical_reg_number: str = Field(..., min_length=3, max_length=60)

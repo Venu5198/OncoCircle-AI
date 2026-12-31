@@ -2,7 +2,7 @@
 
 from fastapi.testclient import TestClient
 
-from backend.tests.helpers import assign_admin_to_circle, auth_headers, issue_staff_invite
+from backend.tests.helpers import assign_admin_to_circle, auth_headers, issue_staff_invite, verify_clinician_registration
 
 
 def _reg_role(client: TestClient, username: str, display_name: str, role: str) -> dict:
@@ -126,6 +126,7 @@ def test_release_hold_distress_tumor_board_digital_twin_and_fhir_mcode(client: T
     assert tdata["chemo_readiness_score"] < 60
 
     # 5. Global HL7 FHIR R4 mCODE Bundle Export (family blocked 403)
+    verify_clinician_registration(client, doc["user"]["id"], "KMC-30301")
     assert (
         client.post(
             f"/api/care-circles/{cid}/prescriptions",

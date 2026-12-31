@@ -20,6 +20,7 @@ from backend.app.schemas.admin import (
     AdminPatientPatchRequest,
     AdminPatientRowOut,
     AdminStaffDirectoryOut,
+    ClinicianVerifyRegRequest,
     StaffInvitationCreatedOut,
     StaffInvitationCreateRequest,
     StaffInvitationOut,
@@ -578,3 +579,26 @@ class AdminService:
             inv.revoked_at = utc_now()
             await inv.save()
         return {"status": "revoked", "id": str(inv.id)}
+
+    async def verify_clinician_registration(
+        self, admin: User, clinician_id: str, payload: ClinicianVerifyRegRequest
+    ) -> dict[str, str]:
+        self._require_admin(admin)
+        oid = parse_object_id(clinician_id, "user_id")
+        clin = await self.user_repo.get_by_id(oid)
+        if clin is None or not clin.is_active or clin.role != "clinician":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Active clinician account not found",
+            )
+        reg_no = payload.medical_reg_number.strip().upper()
+        clin.medical_reg_number = reg_no
+        clin.medical_reg_verified_at = utc_now()
+        clin.medical_reg_verified_by_id = admin.id
+        await clin.save()
+        return {
+            "status": "verified",
+            "clinician_id": str(clin.id),
+            "medical_reg_number": reg_no,
+            "verified_at": clin.medical_reg_verified_at.isoformat(),
+        }

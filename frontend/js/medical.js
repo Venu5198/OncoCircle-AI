@@ -1220,29 +1220,6 @@ window.LanApp = window.LanApp || {};
               checkinMode === "guided"
                 ? renderGuidedCheckin(cancerQuestions)
                 : `
-            <div class="ble-oximeter-bar" id="ble-oximeter-bar">
-              <div class="ble-top-row">
-                <span class="ble-status-lbl"><span class="ble-dot" id="ble-dot"></span>Smart BLE Pulse Oximeter · Live Stream</span>
-                <div class="ble-metrics">
-                  <span class="ble-metric" id="ble-hr-val" title="Heart Rate">79 bpm</span>
-                  <span class="ble-metric" id="ble-spo2-val" title="Blood Oxygen SpO2">98%</span>
-                  <span class="ble-metric" id="ble-temp-val" title="Skin Temp">36.8°C</span>
-                </div>
-              </div>
-              <div class="ble-ppg-wrap" aria-hidden="true">
-                <svg class="ble-ppg-svg" viewBox="0 0 360 32" preserveAspectRatio="none">
-                  <path class="ble-ppg-bg" d="M0,25 C10,25 14,24 19,12 C22,5 26,6 29,14 C31,18 33,15 36,16 C42,18 52,25 72,25 C82,25 86,24 91,12 C94,5 98,6 101,14 C103,18 105,15 108,16 C114,18 124,25 144,25 C154,25 158,24 163,12 C166,5 170,6 173,14 C175,18 177,15 180,16 C186,18 196,25 216,25 C226,25 230,24 235,12 C238,5 242,6 245,14 C247,18 249,15 252,16 C258,18 268,25 288,25 C298,25 302,24 307,12 C310,5 314,6 317,14 C319,18 321,15 324,16 C330,18 340,25 360,25" />
-                  <path class="ble-ppg-tail" d="M0,25 C10,25 14,24 19,12 C22,5 26,6 29,14 C31,18 33,15 36,16 C42,18 52,25 72,25 C82,25 86,24 91,12 C94,5 98,6 101,14 C103,18 105,15 108,16 C114,18 124,25 144,25 C154,25 158,24 163,12 C166,5 170,6 173,14 C175,18 177,15 180,16 C186,18 196,25 216,25 C226,25 230,24 235,12 C238,5 242,6 245,14 C247,18 249,15 252,16 C258,18 268,25 288,25 C298,25 302,24 307,12 C310,5 314,6 317,14 C319,18 321,15 324,16 C330,18 340,25 360,25" />
-                  <path class="ble-ppg-line" d="M0,25 C10,25 14,24 19,12 C22,5 26,6 29,14 C31,18 33,15 36,16 C42,18 52,25 72,25 C82,25 86,24 91,12 C94,5 98,6 101,14 C103,18 105,15 108,16 C114,18 124,25 144,25 C154,25 158,24 163,12 C166,5 170,6 173,14 C175,18 177,15 180,16 C186,18 196,25 216,25 C226,25 230,24 235,12 C238,5 242,6 245,14 C247,18 249,15 252,16 C258,18 268,25 288,25 C298,25 302,24 307,12 C310,5 314,6 317,14 C319,18 321,15 324,16 C330,18 340,25 360,25" />
-                </svg>
-              </div>
-              <div class="ble-actions-row">
-                <button type="button" id="ble-toggle-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Pause BLE</button>
-                <button type="button" id="ble-sync-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Sync Vitals</button>
-                <button type="button" id="ble-reset-btn" class="btn btn-secondary hidden" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">Reset Normal</button>
-                <button type="button" id="ble-spike-btn" class="btn btn-secondary ble-demo-trigger" style="min-height:28px;padding:3px 9px;font-size:0.72rem;">⚡ Test Fever Spike</button>
-              </div>
-            </div>
             <form id="daily-checkin-form" style="display:flex;flex-direction:column;gap:7px;">
               <div class="vitals-grid">
                 <div>
@@ -2416,108 +2393,6 @@ window.LanApp = window.LanApp || {};
             setTimeout(() => refreshHud(), 250);
           }
         },
-      });
-    }
-
-    if (ns._bleOximeterTimer) {
-      clearInterval(ns._bleOximeterTimer);
-      ns._bleOximeterTimer = null;
-    }
-    const bleBar = document.getElementById("ble-oximeter-bar");
-    if (bleBar) {
-      if (!ns._bleState) {
-        ns._bleState = { streaming: true, spike: false, hr: 79, spo2: 98, temp: 36.8 };
-      }
-      const hrEl = document.getElementById("ble-hr-val");
-      const spo2El = document.getElementById("ble-spo2-val");
-      const tempEl = document.getElementById("ble-temp-val");
-      const dotEl = document.getElementById("ble-dot");
-      const toggleBtn = document.getElementById("ble-toggle-btn");
-      const syncBtn = document.getElementById("ble-sync-btn");
-      const spikeBtn = document.getElementById("ble-spike-btn");
-      const resetBtn = document.getElementById("ble-reset-btn");
-
-      const paintBle = () => {
-        const st = ns._bleState;
-        if (hrEl) hrEl.textContent = `${st.hr} bpm`;
-        if (spo2El) spo2El.textContent = `${st.spo2}%`;
-        if (tempEl) tempEl.textContent = `${st.temp.toFixed(1)}°C`;
-        bleBar.style.setProperty("--hr-dur", `${(60 / Math.max(40, st.hr || 78)).toFixed(2)}s`);
-        bleBar.classList.toggle("ble-danger", !!st.spike);
-        bleBar.classList.toggle("ble-paused", !st.streaming);
-        if (dotEl) dotEl.classList.toggle("paused", !st.streaming);
-        if (toggleBtn) toggleBtn.textContent = st.streaming ? "Pause BLE" : "Resume BLE";
-        if (resetBtn) resetBtn.classList.toggle("hidden", !st.spike);
-      };
-      paintBle();
-
-      ns._bleOximeterTimer = setInterval(() => {
-        const st = ns._bleState;
-        if (!st?.streaming || !document.getElementById("ble-oximeter-bar")) return;
-        if (st.spike) {
-          st.hr = 126 + Math.floor(Math.random() * 6);
-          st.spo2 = 88 + Math.floor(Math.random() * 3);
-          st.temp = Number((38.5 + Math.random() * 0.3).toFixed(1));
-        } else {
-          st.hr = 76 + Math.floor(Math.random() * 9);
-          st.spo2 = 97 + Math.floor(Math.random() * 3);
-          st.temp = Number((36.6 + Math.random() * 0.4).toFixed(1));
-        }
-        paintBle();
-      }, 2500);
-
-      toggleBtn?.addEventListener("click", () => {
-        ns._bleState.streaming = !ns._bleState.streaming;
-        paintBle();
-      });
-
-      syncBtn?.addEventListener("click", () => {
-        const st = ns._bleState;
-        const tInp = document.getElementById("dc-temp");
-        const sInp = document.getElementById("dc-spo2");
-        if (tInp) {
-          tInp.value = st.temp.toFixed(1);
-          tInp.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        if (sInp) {
-          sInp.value = String(st.spo2);
-          sInp.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        ns.notify.toast(`Synced BLE vitals: ${st.temp.toFixed(1)}°C, SpO2 ${st.spo2}%, HR ${st.hr} bpm`, "info");
-      });
-
-      spikeBtn?.addEventListener("click", async () => {
-        const st = ns._bleState;
-        st.spike = true;
-        st.streaming = true;
-        st.hr = 128;
-        st.spo2 = 89;
-        st.temp = 38.6;
-        paintBle();
-        const tInp = document.getElementById("dc-temp");
-        const sInp = document.getElementById("dc-spo2");
-        if (tInp) tInp.value = "38.6";
-        if (sInp) sInp.value = "89";
-        await submitCheckinPayload(circle, {
-          energy_score: 3,
-          fever_or_chills: true,
-          temperature_c: 38.6,
-          heart_rate: 128,
-          spo2: 89,
-          pain_score: parseInt(document.getElementById("dc-pain")?.value || "2", 10),
-          nausea_score: parseInt(document.getElementById("dc-nausea")?.value || "1", 10),
-          neuropathy_score: parseInt(document.getElementById("dc-neuro")?.value || "0", 10),
-          nutrition_status: document.getElementById("dc-nutrition")?.value || "fluids_only",
-          water_ml: parseInt(document.getElementById("dc-water")?.value || "250", 10),
-          red_flags: ["fever", "shortness_of_breath"],
-          notes: "Automated Smart BLE Oximeter Spike (Temp 38.6°C, SpO2 89%, HR 128 bpm)",
-        });
-      });
-
-      resetBtn?.addEventListener("click", () => {
-        ns._bleState = { streaming: true, spike: false, hr: 78, spo2: 98, temp: 36.8 };
-        paintBle();
-        ns.notify.toast("BLE Oximeter stream reset to baseline", "info");
       });
     }
 

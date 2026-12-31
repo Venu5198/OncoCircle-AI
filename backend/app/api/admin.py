@@ -12,6 +12,7 @@ from backend.app.schemas.admin import (
     AdminOverviewOut,
     AdminPatientCreateRequest,
     AdminPatientPatchRequest,
+    ClinicianVerifyRegRequest,
     StaffInvitationCreatedOut,
     StaffInvitationCreateRequest,
     StaffInvitationOut,
@@ -154,3 +155,12 @@ async def revoke_staff_invitation(
     current_user: User = Depends(get_current_user),
 ) -> dict[str, str]:
     return await AdminService().revoke_invitation(current_user, invite_id)
+
+
+@router.patch("/clinicians/{user_id}/verify-registration")
+async def verify_clinician_registration(
+    user_id: str,
+    payload: ClinicianVerifyRegRequest,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    return await AdminService().verify_clinician_registration(current_user, user_id, payload)

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
-from backend.tests.helpers import assign_admin_to_circle, auth_headers, issue_staff_invite
+from backend.tests.helpers import assign_admin_to_circle, auth_headers, issue_staff_invite, verify_clinician_registration
 
 
 def _reg_role(client: TestClient, username: str, display_name: str, role: str) -> dict:
@@ -204,6 +204,7 @@ def test_discharge_summary_timeline_vitals_bsa_flow_and_language(client: TestCli
     assert "Right Chest Port" in print_ds.text
 
     # Add e-Rx and verify unified chronological Treatment Timeline
+    verify_clinician_registration(client, doc["user"]["id"], "KMC-20201")
     assert (
         client.post(
             f"/api/care-circles/{cid}/prescriptions",

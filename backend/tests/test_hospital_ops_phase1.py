@@ -60,6 +60,14 @@ def _setup_circle_team(client: TestClient):
 
 def test_eprescription_allergy_check_printable_and_refill_lifecycle(client: TestClient) -> None:
     adm, doc, fam, pat, cid = _setup_circle_team(client)
+    assert (
+        client.patch(
+            f"/api/admin/clinicians/{doc['user']['id']}/verify-registration",
+            headers=auth_headers(adm["access_token"]),
+            json={"medical_reg_number": "KMC-98765"},
+        ).status_code
+        == 200
+    )
 
     # Non-clinician cannot issue e-Rx
     forbad = client.post(
@@ -119,7 +127,9 @@ def test_eprescription_allergy_check_printable_and_refill_lifecycle(client: Test
     assert "Allergy Safety Notices" in html_res.text
     assert "Pharmacy Verification QR" in html_res.text
     assert f"Pharmacy barcode {rx['rx_number']}" in html_res.text
-    assert "CEA-KA-BLR-2026-0419" in html_res.text
+    assert "CEA-KA-BLR-2026-0419" not in html_res.text
+    assert "NMC-VERIFIED" not in html_res.text
+    assert "Facility Reg:" in html_res.text
 
     # Patient requests refill -> Hospital Admin sees pending -> fulfills as dispensed
     req_refill = client.post(
