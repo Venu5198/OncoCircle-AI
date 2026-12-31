@@ -940,12 +940,18 @@ class ClinicianService:
         detail = await self.get_patient_workspace(clinician, circle_id, ip_address=ip_address)
         p = detail.roster_item
         latest = detail.vitals_series[-1] if detail.vitals_series else None
-        subj = (
-            f"{p.patient_name} reports recent check-in ({p.latest_triage_level or 'green'}). "
-            f"Open alerts: {len(detail.open_alerts)}."
-            if not detail.open_alerts
-            else f"{p.patient_name} flagged {len(detail.open_alerts)} open alert(s): {detail.open_alerts[0].title}."
-        )
+        if latest is None:
+            subj = (
+                f"{p.patient_name}: No recent symptom check-in recorded. "
+                f"Open alerts: {len(detail.open_alerts)}."
+                if not detail.open_alerts
+                else f"{p.patient_name}: No recent symptom check-in recorded. Flagged {len(detail.open_alerts)} open alert(s): {detail.open_alerts[0].title}."
+            )
+        elif not detail.open_alerts:
+            triage_txt = p.latest_triage_level or "ungraded"
+            subj = f"{p.patient_name} reports recent check-in ({triage_txt}). Open alerts: 0."
+        else:
+            subj = f"{p.patient_name} flagged {len(detail.open_alerts)} open alert(s): {detail.open_alerts[0].title}."
         obj_parts = []
         if latest:
             t_str = f"{latest.temperature_c:.1f}" if latest.temperature_c is not None else "--"
