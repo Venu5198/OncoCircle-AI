@@ -538,6 +538,35 @@ class TriageService:
         patient = await self.user_repo.get_by_id(circle.patient_id)
         return await self._to_alert_out(alert, patient.display_name if patient else "Patient")
 
+    @staticmethod
+    def _has_possible_fever_text(lower: str) -> bool:
+        """Detect fever numbers safely: ignore explicit 'room 101' etc., alert on everything uncertain."""
+        import re
+
+        if any(k in lower for k in ("100.4", "38.0", "38.2", "38.5", "39.", "40.", "high fever")):
+            return True
+        if re.search(r"\b(?:3[89]\.\d|4[0-2]\.\d|10[0-5]\.\d)\b", lower):
+            return True
+        non_temp_prefix_re = re.compile(
+            r"(?:\b(?:room|rm|apt|apartment|suite|ste|ward|bus|flat|bed|floor|flr|hwy|highway|route|rte|ext|extension|call|dial|page|chapter|ch|unit|block|gate|pin|class|course|oncology|chemo|no|number)\.?|#)\s*$"
+        )
+        temp_suffix_re = re.compile(r"^\s*(?:°|º|deg(?:ree|rees)?\b|f\b|fahrenheit\b)")
+        for m in re.finditer(r"(?<!\d)(10[1-5])(?!\d)", lower):
+            after = lower[m.end():m.end() + 14]
+            if temp_suffix_re.match(after):
+                return True
+            if after and after[0].isalpha():
+                # e.g. "101f", "101c" already caught above; reject non-temp alphanumeric codes like "101a" after "room"
+                before = lower[max(0, m.start() - 28):m.start()]
+                if non_temp_prefix_re.search(before):
+                    continue
+                return True
+            before = lower[max(0, m.start() - 28):m.start()]
+            if non_temp_prefix_re.search(before):
+                continue
+            return True
+        return False
+
     async def inspect_chat_red_flags(
         self, care_circle_id: PydanticObjectId, sender: User, conversation_id: PydanticObjectId, text: str
     ) -> Optional[TriageAlertOut]:
@@ -548,7 +577,7 @@ class TriageService:
             hits.append("Breathing / Chest pain emergency symptom")
         if any(k in lower for k in ("heavy bleeding", "vomiting blood", "fainted", "passed out")):
             hits.append("Bleeding / Fainting red-flag symptom")
-        if any(k in lower for k in ("100.4", "101", "102", "103", "38.0", "38.2", "38.5", "39.", "high fever")):
+        if self._has_possible_fever_text(lower):
             hits.append("Possible fever >= 38.0°C / 100.4°F")
         if not hits:
             return None
