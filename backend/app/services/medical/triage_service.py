@@ -386,10 +386,22 @@ class TriageService:
         return out
 
     async def list_alerts_for_user(self, current_user: User, *, only_open: bool = False) -> list[TriageAlertOut]:
+        if (current_user.role or "patient") == "family":
+            return []
         circles = await self.circle_service.list_accessible_circles(current_user)
         if not circles:
             return []
-        circle_map = {c.id: c for c in circles}
+        # Never expose clinical alerts to users whose sole link to a circle is family_ids
+        clinical_circles = [
+            c
+            for c in circles
+            if current_user.id == c.patient_id
+            or current_user.id in c.caregiver_ids
+            or current_user.id in c.clinician_ids
+        ]
+        if not clinical_circles:
+            return []
+        circle_map = {c.id: c for c in clinical_circles}
         circle_ids = list(circle_map.keys())
         query = TriageAlert.find({"care_circle_id": {"$in": circle_ids}})
         if only_open:
@@ -410,6 +422,11 @@ class TriageService:
         return [await self._to_alert_out(r, pmap.get(r.patient_id, "Patient")) for r in visible_rows]
 
     async def acknowledge_alert(self, current_user: User, alert_id: str) -> TriageAlertOut:
+        if (current_user.role or "patient") == "family":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Extended family cannot access or acknowledge clinical alerts",
+            )
         oid = parse_object_id(alert_id, "alert_id")
         alert = await TriageAlert.get(oid)
         if alert is None:
@@ -438,6 +455,11 @@ class TriageService:
         return out
 
     async def resolve_alert(self, current_user: User, alert_id: str, payload: AlertResolveRequest) -> TriageAlertOut:
+        if (current_user.role or "patient") == "family":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Extended family cannot access or resolve clinical alerts",
+            )
         oid = parse_object_id(alert_id, "alert_id")
         alert = await TriageAlert.get(oid)
         if alert is None:

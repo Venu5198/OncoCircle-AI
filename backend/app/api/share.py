@@ -202,7 +202,9 @@ async def resolve_qr_share_link(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Care circle not found")
 
     await AuditService().record(
-        actor_id=circle.patient_id,
+        actor_id=None,
+        actor_label="Anonymous QR Visitor",
+        actor_role="anonymous_visitor",
         patient_id=circle.patient_id,
         care_circle_id=circle.id,
         action="scan_qr_share_summary",
@@ -212,26 +214,55 @@ async def resolve_qr_share_link(
     )
 
     er = await CarePackService().compose_er_card(circle)
-    reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(4).to_list()
-    recent_reports = [
-        {
-            "title": r.title,
-            "category": r.category,
-            "report_date": r.report_date.isoformat(),
-            "summary": (
-                "Pending clinician verification"
-                if r.hold_for_clinician_review and not r.released_to_patient_at
-                else (r.ai_plain_summary or "Uploaded report in encrypted vault")
-            ),
-            "flagged_markers": [
-                f"{b.name}: {b.value} {b.unit} ({b.flag})"
-                for b in (r.biomarkers or [])
-                if b.flag != "normal"
-            ][:5],
-        }
+    allow_reports = bool(circle.consent_settings.caregiver_reports)
+    allow_meds = bool(circle.consent_settings.caregiver_meds)
+    reports = (
+        await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(4).to_list()
+        if allow_reports
+        else []
+    )
+    held_titles = {
+        r.title
         for r in reports
-    ]
+        if r.hold_for_clinician_review and not r.released_to_patient_at
+    }
+    recent_reports = []
+    for r in reports:
+        is_held = bool(r.hold_for_clinician_review and not r.released_to_patient_at)
+        recent_reports.append(
+            {
+                "title": r.title,
+                "category": r.category,
+                "report_date": r.report_date.isoformat(),
+                "summary": (
+                    "Pending clinician verification"
+                    if is_held
+                    else (r.ai_plain_summary or "Uploaded report in encrypted vault")
+                ),
+                "flagged_markers": (
+                    []
+                    if is_held
+                    else [
+                        f"{b.name}: {b.value} {b.unit} ({b.flag})"
+                        for b in (r.biomarkers or [])
+                        if b.flag != "normal"
+                    ][:5]
+                ),
+            }
+        )
     loc = getattr(circle, "cancer_localization", None)
+    loc_from_held = False
+    if loc and loc.source_report_title:
+        if loc.source_report_title in held_titles:
+            loc_from_held = True
+        else:
+            held_match = await MedicalReport.find_one(
+                MedicalReport.care_circle_id == circle.id,
+                MedicalReport.title == loc.source_report_title,
+                MedicalReport.hold_for_clinician_review == True,  # noqa: E712
+                MedicalReport.released_to_patient_at == None,  # noqa: E711
+            )
+            loc_from_held = held_match is not None
     ttl_rem = await redis_store.ttl(f"{SHARE_KEY_PREFIX}{token}")
     return {
         "labels": SHARE_LANG_LABELS.get(lang, SHARE_LANG_LABELS["en"]),
@@ -247,11 +278,13 @@ async def resolve_qr_share_link(
         "cycle_status": er.cycle_status,
         "is_nadir_window": er.is_nadir_window,
         "allergies": er.allergies,
-        "active_medications": er.active_medications,
+        "active_medications": er.active_medications if allow_meds else [],
         "oncologists": er.oncologists,
         "emergency_contact_name": er.emergency_contact_name,
         "emergency_contact_phone": er.emergency_contact_phone,
         "precaution_note": er.precaution_note,
+        "reports_withheld_by_consent": not allow_reports,
+        "medications_withheld_by_consent": not allow_meds,
         "localization": (
             {
                 "target_organ": loc.target_organ,
@@ -260,7 +293,7 @@ async def resolve_qr_share_link(
                 "baseline_cm": getattr(loc, "baseline_cm", None),
                 "current_cm": getattr(loc, "current_cm", None),
             }
-            if loc and loc.target_organ
+            if loc and loc.target_organ and not loc_from_held
             else None
         ),
         "recent_reports": recent_reports,
