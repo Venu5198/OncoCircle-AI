@@ -220,19 +220,62 @@ class ClinicianService:
         )
 
     @staticmethod
+    def _latest_trusted_biomarker_value(
+        reports_desc: list[MedicalReport], biomarker_name: str
+    ) -> Optional[float]:
+        """Return newest readable biomarker value; returns None if the newest mention is flagged for review (no older fallback)."""
+        for rep in reports_desc:
+            if getattr(rep, "record_status", "active") in ("dismissed", "superseded"):
+                continue
+            mention = next((b for b in rep.biomarkers if b.name == biomarker_name), None)
+            if mention is None:
+                continue
+            if getattr(rep, "needs_parsing_review", False):
+                return None
+            val = getattr(mention, "value", None)
+            if (
+                getattr(mention, "needs_review", False)
+                or mention.flag == "needs_review"
+                or val is None
+                or not math.isfinite(float(val))
+            ):
+                return None
+            return float(val)
+        return None
+
+    @staticmethod
     def _clearance_blocking_reasons(
         reports_desc: list[MedicalReport],
     ) -> tuple[list[str], Optional[float], Optional[float], Optional[float]]:
-        """Return (blocking_reasons, anc_val, plt_val, creat_val) enforcing ANC/Platelets/Creatinine readability."""
+        """Return (blocking_reasons, anc_val, plt_val, creat_val) enforcing ANC/Platelets/Creatinine readability with no fallback past unreadable reports."""
         blockers: list[str] = []
         anc_val: Optional[float] = None
         plt_val: Optional[float] = None
         creat_val: Optional[float] = None
+        blocked_markers: set[str] = set()
         for rep in reports_desc:
             if getattr(rep, "needs_parsing_review", False):
                 blockers.append(
                     f"Report '{rep.title}' is flagged for parsing/unit review — excluded until verified"
                 )
+                if rep.biomarkers:
+                    for b in rep.biomarkers:
+                        if b.name == "ANC" and anc_val is None:
+                            blocked_markers.add("ANC")
+                        elif b.name == "Platelets" and plt_val is None:
+                            blocked_markers.add("Platelets")
+                        elif b.name == "Creatinine" and creat_val is None:
+                            blocked_markers.add("Creatinine")
+                        else:
+                            blocked_markers.add(b.name)
+                else:
+                    if rep.category == "cbc":
+                        if anc_val is None:
+                            blocked_markers.add("ANC")
+                        if plt_val is None:
+                            blocked_markers.add("Platelets")
+                    elif rep.category == "cmp" and creat_val is None:
+                        blocked_markers.add("Creatinine")
                 continue
             for b in rep.biomarkers:
                 val = getattr(b, "value", None)
@@ -246,18 +289,24 @@ class ClinicianService:
                     blockers.append(
                         f"{b.name} is unreadable or missing/unknown unit ({getattr(b, 'raw_text', None) or val})"
                     )
+                    if b.name == "ANC" and anc_val is None:
+                        blocked_markers.add("ANC")
+                    elif b.name == "Platelets" and plt_val is None:
+                        blocked_markers.add("Platelets")
+                    elif b.name == "Creatinine" and creat_val is None:
+                        blocked_markers.add("Creatinine")
                     continue
-                if b.name == "ANC" and anc_val is None:
+                if b.name == "ANC" and anc_val is None and "ANC" not in blocked_markers:
                     anc_val = float(val)
-                elif b.name == "Platelets" and plt_val is None:
+                elif b.name == "Platelets" and plt_val is None and "Platelets" not in blocked_markers:
                     plt_val = float(val)
-                elif b.name == "Creatinine" and creat_val is None:
+                elif b.name == "Creatinine" and creat_val is None and "Creatinine" not in blocked_markers:
                     creat_val = float(val)
-        if anc_val is None:
+        if anc_val is None and "ANC" not in blocked_markers:
             blockers.append("Missing readable ANC value")
-        if plt_val is None:
+        if plt_val is None and "Platelets" not in blocked_markers:
             blockers.append("Missing readable Platelets value")
-        if creat_val is None:
+        if creat_val is None and "Creatinine" not in blocked_markers:
             blockers.append("Missing readable Creatinine value")
         return blockers, anc_val, plt_val, creat_val
 
@@ -707,16 +756,7 @@ class ClinicianService:
                 "height_cm": getattr(circle, "height_cm", None),
                 "age_years": getattr(circle, "age_years", None),
                 "biological_sex": getattr(circle, "biological_sex", None),
-                "creatinine_mg_dl": next(
-                    (
-                        b.value
-                        for r in rep_docs
-                        if not getattr(r, "needs_parsing_review", False)
-                        for b in r.biomarkers
-                        if b.name == "Creatinine" and not (getattr(b, "needs_review", False) or b.flag == "needs_review")
-                    ),
-                    None,
-                ),
+                "creatinine_mg_dl": ClinicianService._latest_trusted_biomarker_value(rep_docs, "Creatinine"),
             },
         )
 

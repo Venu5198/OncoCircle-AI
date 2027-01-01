@@ -54,20 +54,55 @@ ALLOWED_REPORT_MIMES = {
 # (name, label_regex, canonical_unit, ref_range, low, high, crit, unit_family)
 _NUM_PAT = r"((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?)"
 _UNIT_TAIL_PAT = r"(?:[ \t]*([^\r\n,;|()\[\]]{1,28}))?"
+_OPT_ALIAS_PAT = r"(?:\s*\([A-Za-z0-9\s/.\-]{1,16}\))?"
+
+BIOMARKER_SPECS = [
+    ("WBC", r"(?:total\s+leu[ck]ocytes?(?:\s+count)?|tlc|wbc(?:\s+count)?|white\s+blood\s+cells?(?:\s+count)?)", "x10^9/L", "4.0 - 11.0", 4.0, 11.0, 1.5, "cell_count"),
+    ("ANC", r"(?:anc|absolute\s+neutrophils?(?:\s+count)?)", "x10^9/L", "1.5 - 8.0", 1.5, 8.0, 0.5, "cell_count"),
+    ("Hemoglobin", r"(?:h(?:ae|e)moglobin|hgb|hb)", "g/dL", "12.0 - 16.5", 12.0, 16.5, 7.5, "hgb"),
+    ("Platelets", r"(?:platelets?(?:\s+count)?|plt(?:\s+count)?|thrombocytes?(?:\s+count)?)", "x10^9/L", "150 - 450", 150.0, 450.0, 30.0, "cell_count"),
+    ("Creatinine", r"(?:serum\s+creatinine|s\.?\s*creatinine|creatinine|cr)", "mg/dL", "0.6 - 1.3", 0.6, 1.3, 3.0, "creatinine"),
+    ("AST", r"(?:ast|sgot)(?:\s*/\s*alt)?", "U/L", "10 - 40", 10.0, 40.0, 200.0, "enzyme"),
+    ("ALT", r"(?:alt|sgpt)", "U/L", "7 - 56", 7.0, 56.0, 200.0, "enzyme"),
+    ("SpO2", r"(?:spo2|o2\s*sat|oxygen\s*saturation)", "%", "95 - 100", 95.0, 100.0, 90.0, "percent"),
+    ("Bilirubin", r"(?:total\s+bilirubin|bilirubin|tbil)", "mg/dL", "0.1 - 1.2", 0.1, 1.2, 3.0, "bilirubin"),
+    ("CEA", r"(?:cea)", "ng/mL", "0.0 - 3.0", 0.0, 3.0, 20.0, "ng_ml"),
+    ("CA-125", r"(?:ca[\s\-]?125)", "U/mL", "0 - 35", 0.0, 35.0, 200.0, "u_ml"),
+    ("PSA", r"(?:psa)", "ng/mL", "0.0 - 4.0", 0.0, 4.0, 20.0, "ng_ml"),
+]
+
+
+def _build_biomarker_pattern(name: str, label_re: str) -> str:
+    if name == "AST":
+        return rf"\b{label_re}{_OPT_ALIAS_PAT}\s*[:=\-]?\s*{_NUM_PAT}(?:[ \t]*/[ \t]*(?:(?:\d{{1,3}}(?:,\d{{2,3}})+|\d+)(?:\.\d+)?))?{_UNIT_TAIL_PAT}"
+    if name == "ALT":
+        return rf"\b{label_re}{_OPT_ALIAS_PAT}\s*[:=\-]?\s*(?:(?:\d{{1,3}}(?:,\d{{2,3}})+|\d+)(?:\.\d+)?\s*/\s*)?{_NUM_PAT}{_UNIT_TAIL_PAT}"
+    if name == "SpO2":
+        return rf"\b{label_re}{_OPT_ALIAS_PAT}[^0-9\n]{{0,20}}(\d{{2,3}}(?:\.\d+)?)[ \t]*(%|percent)?"
+    return rf"\b{label_re}{_OPT_ALIAS_PAT}\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}"
+
 
 BIOMARKER_RULES = [
-    ("WBC", rf"\b(?:wbc|white blood cell(?:s)?)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "x10^9/L", "4.0 - 11.0", 4.0, 11.0, 1.5, "cell_count"),
-    ("ANC", rf"\b(?:anc|absolute neutrophil(?:s)?(?:\s+count)?)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "x10^9/L", "1.5 - 8.0", 1.5, 8.0, 0.5, "cell_count"),
-    ("Hemoglobin", rf"\b(?:hemoglobin|hgb|hb)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "g/dL", "12.0 - 16.5", 12.0, 16.5, 7.5, "hgb"),
-    ("Platelets", rf"\b(?:platelets|plt)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "x10^9/L", "150 - 450", 150.0, 450.0, 30.0, "cell_count"),
-    ("Creatinine", rf"\b(?:creatinine|cr)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "mg/dL", "0.6 - 1.3", 0.6, 1.3, 3.0, "creatinine"),
-    ("AST", rf"\b(?:ast|sgot)(?:\s*/\s*alt)?\s*[:=\-]?\s*{_NUM_PAT}(?:[ \t]*/[ \t]*(?:(?:\d{{1,3}}(?:,\d{{2,3}})+|\d+)(?:\.\d+)?))?{_UNIT_TAIL_PAT}", "U/L", "10 - 40", 10.0, 40.0, 200.0, "enzyme"),
-    ("ALT", rf"\b(?:alt|sgpt)\s*[:=\-]?\s*(?:(?:\d{{1,3}}(?:,\d{{2,3}})+|\d+)(?:\.\d+)?\s*/\s*)?{_NUM_PAT}{_UNIT_TAIL_PAT}", "U/L", "7 - 56", 7.0, 56.0, 200.0, "enzyme"),
-    ("SpO2", rf"\b(?:spo2|o2\s*sat|oxygen\s*saturation)[^0-9\n]{{0,20}}(\d{{2,3}}(?:\.\d+)?)[ \t]*(%|percent)?", "%", "95 - 100", 95.0, 100.0, 90.0, "percent"),
-    ("Bilirubin", rf"\b(?:total\s+bilirubin|bilirubin|tbil)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "mg/dL", "0.1 - 1.2", 0.1, 1.2, 3.0, "bilirubin"),
-    ("CEA", rf"\b(?:cea)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "ng/mL", "0.0 - 3.0", 0.0, 3.0, 20.0, "ng_ml"),
-    ("CA-125", rf"\b(?:ca[\s\-]?125)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "U/mL", "0 - 35", 0.0, 35.0, 200.0, "u_ml"),
-    ("PSA", rf"\b(?:psa)\s*[:=\-]?\s*{_NUM_PAT}{_UNIT_TAIL_PAT}", "ng/mL", "0.0 - 4.0", 0.0, 4.0, 20.0, "ng_ml"),
+    (name, _build_biomarker_pattern(name, label_re), canonical_unit, ref_range, low, high, crit, family)
+    for name, label_re, canonical_unit, ref_range, low, high, crit, family in BIOMARKER_SPECS
+]
+
+_KNOWN_UNREADABLE_TOK = (
+    r"(?:n/?a|pending(?:\s+verification)?|unreadable|illegible|invalid|err(?:or)?|qns|"
+    r"hemolyz\w*|haemolyz\w*|clotted|sample\s+lysed|lysed|not\s+done|seen\s+in\s+clumps|"
+    r"blurred|rejected|\-{2,}|\?+|\*{2,})"
+)
+
+_BIOMARKER_FALLBACK_PATTERNS = [
+    (
+        name,
+        re.compile(
+            rf"\b{label_re}{_OPT_ALIAS_PAT}(?:[ \t]*[:=][ \t]*([^\r\n]{{0,48}})|[ \t]+-[ \t]+([^\r\n]{{0,48}})|[ \t]+({_KNOWN_UNREADABLE_TOK})\b)",
+            re.IGNORECASE,
+        ),
+        ref_range,
+    )
+    for name, label_re, _canonical_unit, ref_range, _low, _high, _crit, _family in BIOMARKER_SPECS
 ]
 
 # Known unit patterns mapped to (canonical_multiplier, normalized_label) ordered longest/most-specific first
@@ -122,21 +157,6 @@ HIGH_IS_ABNORMAL_BIOMARKERS = {"Creatinine", "AST", "ALT", "Bilirubin", "CEA", "
 NON_DIAGNOSTIC_DISCLAIMER = (
     "Informational support only — not a medical diagnosis. Always review lab results and treatment changes with your oncology team."
 )
-
-
-_UNREADABLE_LAB_RE = re.compile(
-    r"\b(anc|absolute neutrophil(?:s)?(?:\s+count)?|platelets|plt|creatinine|cr)\s*[:=]\s*"
-    r"(n/?a|pending|unreadable|invalid|err(?:or)?|qns|hemolyz\w*|clotted|\-{2,}|\?+)\b",
-    re.I,
-)
-_UNREADABLE_CANON = {
-    "anc": ("ANC", "x10^9/L", "1.5 - 8.0"),
-    "absolute neutrophil": ("ANC", "x10^9/L", "1.5 - 8.0"),
-    "platelets": ("Platelets", "x10^9/L", "150 - 450"),
-    "plt": ("Platelets", "x10^9/L", "150 - 450"),
-    "creatinine": ("Creatinine", "mg/dL", "0.6 - 1.3"),
-    "cr": ("Creatinine", "mg/dL", "0.6 - 1.3"),
-}
 
 
 class ReportService:
@@ -264,16 +284,14 @@ class ReportService:
                 )
             )
         seen_names = {b.name for b in found}
-        for um in _UNREADABLE_LAB_RE.finditer(text):
-            raw_key = re.sub(r"\s+", " ", um.group(1).strip().lower())
-            canon_key = "absolute neutrophil" if raw_key.startswith("absolute neutrophil") else raw_key
-            info = _UNREADABLE_CANON.get(canon_key)
-            if not info:
-                continue
-            cname, _cunit, cref = info
+        for cname, fb_pat, cref in _BIOMARKER_FALLBACK_PATTERNS:
             if cname in seen_names:
                 continue
+            um = fb_pat.search(text)
+            if not um:
+                continue
             seen_names.add(cname)
+            raw_snippet = re.sub(r"\s+", " ", um.group(0)).strip()
             found.append(
                 BiomarkerItem(
                     name=cname,
@@ -281,7 +299,7 @@ class ReportService:
                     unit="unreadable",
                     ref_range=cref,
                     flag="needs_review",
-                    raw_text=re.sub(r"\s+", " ", um.group(0)).strip(),
+                    raw_text=raw_snippet,
                     raw_unit=None,
                     converted_from_unit=None,
                     needs_review=True,
@@ -654,7 +672,14 @@ class ReportService:
             regimen_name=extracted.regimen_name,
             allergies=extracted.allergies,
             biomarkers=[
-                BiomarkerOut(**b.model_dump(), ctcae_grade=self.grade_biomarker_ctcae(b.name, b.value))
+                BiomarkerOut(
+                    **b.model_dump(),
+                    ctcae_grade=(
+                        None
+                        if (getattr(b, "needs_review", False) or b.flag == "needs_review")
+                        else self.grade_biomarker_ctcae(b.name, b.value)
+                    ),
+                )
                 for b in biomarkers
             ],
             cancer_localization=localization_to_out(localization),
