@@ -451,6 +451,23 @@ class AdminService:
         )
         target_oid = parse_object_id(member_id, "member_id")
         if target_oid in circle.clinician_ids:
+            remaining_clinicians = [uid for uid in circle.clinician_ids if uid != target_oid]
+            if not remaining_clinicians:
+                from backend.app.models.medical.triage_alert import TriageAlert
+
+                open_red = await TriageAlert.find_one(
+                    {
+                        "care_circle_id": circle.id,
+                        "severity": "red",
+                        "status": {"$in": ["open", "acknowledged"]},
+                    }
+                )
+                if open_red is not None:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Cannot remove the only assigned clinician while a RED alert is open. Submit a clinician change request so care can be transitioned safely.",
+                    )
+        if target_oid in circle.clinician_ids:
             circle.clinician_ids.remove(target_oid)
         if target_oid in circle.caregiver_ids:
             circle.caregiver_ids.remove(target_oid)

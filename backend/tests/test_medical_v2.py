@@ -135,10 +135,17 @@ def test_phase1_proxy_posting_status_broadcast_and_help_board(client: TestClient
 
 def test_phase2_activity_monitoring_nadir_watch_and_inline_quick_logs(client: TestClient) -> None:
     pat = _reg(client, "ravi_p", "Ravi", "patient")
+    doc = _reg(client, "ravi_doc", "Dr. Ravi", "clinician")
     p_hdr = auth_headers(pat["access_token"])
+    d_hdr = auth_headers(doc["access_token"])
     circle = client.get("/api/care-circles/me", headers=p_hdr).json()[0]
     cid = circle["id"]
     clin_conv_id = circle["clinical_conversation_id"]
+    assert client.post(
+        f"/api/care-circles/{cid}/members",
+        json={"user_id": doc["user"]["id"], "circle_role": "clinician"},
+        headers=p_hdr,
+    ).status_code == 200
 
     # Create cycle started 9 days ago -> Day 10 -> Nadir / Low-Immunity Watch (Days 7-14)
     start_9_days_ago = (utc_now() - timedelta(days=9)).isoformat()
@@ -152,7 +159,7 @@ def test_phase2_activity_monitoring_nadir_watch_and_inline_quick_logs(client: Te
             "cycle_length_days": 21,
             "start_date": start_9_days_ago,
         },
-        headers=p_hdr,
+        headers=d_hdr,
     )
     assert cy.status_code == 201
     assert cy.json()["cycle_day"] == 10
@@ -463,13 +470,20 @@ def test_accessibility_onboarding_reports_export_appointments_and_waveforms(clie
 
 def test_agent_missed_medication_guidance_and_reminder_priority(client: TestClient) -> None:
     pat = _reg(client, "lina_care", "Lina Care", "patient")
+    doc = _reg(client, "lina_doc", "Dr. Lina", "clinician")
     p_hdr = auth_headers(pat["access_token"])
+    d_hdr = auth_headers(doc["access_token"])
     circle = client.get("/api/care-circles/me", headers=p_hdr).json()[0]
     cid = circle["id"]
+    assert client.post(
+        f"/api/care-circles/{cid}/members",
+        json={"user_id": doc["user"]["id"], "circle_role": "clinician"},
+        headers=p_hdr,
+    ).status_code == 200
 
-    # Log hydration + add active cycle in Nadir window + add critical medication
+    # Log hydration + add active cycle in Nadir window (assigned clinician) + add critical medication
     client.post(f"/api/care-circles/{cid}/activities", json={"water_ml": 500, "steps": 900}, headers=p_hdr)
-    client.post(
+    assert client.post(
         f"/api/care-circles/{cid}/cycles",
         json={
             "modality": "chemotherapy",
@@ -479,8 +493,8 @@ def test_agent_missed_medication_guidance_and_reminder_priority(client: TestClie
             "cycle_length_days": 21,
             "start_date": (utc_now() - timedelta(days=9)).isoformat(),
         },
-        headers=p_hdr,
-    )
+        headers=d_hdr,
+    ).status_code == 201
     client.post(
         f"/api/care-circles/{cid}/medications",
         json={"name": "Ondansetron", "dosage": "8 mg", "schedule_times": ["08:00"], "is_critical": True},

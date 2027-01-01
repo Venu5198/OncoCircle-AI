@@ -143,14 +143,26 @@ def test_deterministic_symptom_triage_and_sos_realtime(client: TestClient) -> No
 
 def test_cycles_medications_reports_and_oncoguide_ai(client: TestClient) -> None:
     pat = _reg_with_role(client, "nina_p", "Nina", "patient")
+    doc = _reg_with_role(client, "nina_doc", "Dr. Nina", "clinician")
     p_hdr = auth_headers(pat["access_token"])
+    d_hdr = auth_headers(doc["access_token"])
     cid = client.get("/api/care-circles/me", headers=p_hdr).json()[0]["id"]
+    assert client.post(
+        f"/api/care-circles/{cid}/members",
+        json={"user_id": doc["user"]["id"], "circle_role": "clinician"},
+        headers=p_hdr,
+    ).status_code == 200
 
-    # Create treatment cycle & medication
-    cy = client.post(
+    # Create treatment cycle (assigned clinician only) & medication
+    assert client.post(
         f"/api/care-circles/{cid}/cycles",
         json={"modality": "chemotherapy", "regimen_name": "FOLFOX", "cycle_number": 2, "total_cycles": 6, "cycle_length_days": 14},
         headers=p_hdr,
+    ).status_code == 403
+    cy = client.post(
+        f"/api/care-circles/{cid}/cycles",
+        json={"modality": "chemotherapy", "regimen_name": "FOLFOX", "cycle_number": 2, "total_cycles": 6, "cycle_length_days": 14},
+        headers=d_hdr,
     )
     assert cy.status_code == 201
     assert cy.json()["cycle_day"] >= 1

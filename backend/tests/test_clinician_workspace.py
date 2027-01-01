@@ -63,7 +63,7 @@ def test_clinician_workspace_role_isolation_roster_orders_and_soap(client: TestC
             "cycle_length_days": 21,
             "start_date": (utc_now() - timedelta(days=9)).isoformat(),
         },
-        headers=a_hdr,
+        headers=d1_hdr,
     )
     client.post(
         "/api/symptoms",
@@ -189,11 +189,11 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
     clin_conv_id = circle["clinical_conversation_id"]
     client.post(f"/api/care-circles/{cid}/members", json={"user_id": doc["user"]["id"], "circle_role": "clinician"}, headers=p_hdr)
 
-    # Create active chemo cycle
+    # Create active chemo cycle (assigned clinician only)
     cyc = client.post(
         f"/api/care-circles/{cid}/cycles",
         json={"modality": "chemotherapy", "regimen_name": "AC-T", "cycle_number": 3, "total_cycles": 4},
-        headers=p_hdr,
+        headers=d_hdr,
     ).json()
     cyc_id = cyc["id"]
 
@@ -227,12 +227,13 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
     # 2. Lab deltas within normal reference range (Creatinine 0.8->1.1, ALT 30->48) + Tumor markers + low ANC
     r1_date = (utc_now() - timedelta(days=7)).isoformat()
     r2_date = utc_now().isoformat()
-    client.post(
+    rep1 = client.post(
         f"/api/care-circles/{cid}/reports",
         data={"title": "Baseline Pre-C3 Labs", "category": "cmp", "report_date": r1_date},
         files={"file": ("lab1.txt", b"WBC: 4.5 x10^9/L\nANC: 2.2 x10^9/L\nPlatelets: 180 x10^9/L\nCreatinine: 0.8 mg/dL\nAST: 22 U/L\nALT: 30 U/L\nBilirubin: 0.6 mg/dL", "text/plain")},
         headers=p_hdr,
-    )
+    ).json()
+    assert client.post(f"/api/reports/{rep1['id']}/review", json={"clinician_note": "Verified baseline labs"}, headers=d_hdr).status_code == 200
     rep2 = client.post(
         f"/api/care-circles/{cid}/reports",
         data={"title": "Current Pre-C3 Labs", "category": "cbc", "report_date": r2_date},
@@ -241,6 +242,7 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
     ).json()
     # Held by default for patient; clinician still sees full parsed biomarkers
     assert rep2["biomarkers"] == []
+    assert client.post(f"/api/reports/{rep2['id']}/review", json={"clinician_note": "Verified current labs"}, headers=d_hdr).status_code == 200
     doc_rep2 = next(r for r in client.get(f"/api/care-circles/{cid}/reports", headers=d_hdr).json() if r["id"] == rep2["id"])
     anc_bio = next(b for b in doc_rep2["biomarkers"] if b["name"] == "ANC")
     assert anc_bio["ctcae_grade"] == 3
@@ -269,12 +271,14 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
 
     # Simulate true clinical recovery: upload recovered labs, resolve open alerts, and age old G3 symptom past 48h
     r3_date = (utc_now() + timedelta(minutes=1)).isoformat()
-    assert client.post(
+    rep3 = client.post(
         f"/api/care-circles/{cid}/reports",
         data={"title": "Recovered Pre-C3 Labs", "category": "cbc", "report_date": r3_date},
         files={"file": ("lab3.txt", b"WBC: 4.8 x10^9/L\nANC: 2.1 x10^9/L\nPlatelets: 165 x10^9/L\nCreatinine: 0.9 mg/dL", "text/plain")},
         headers=p_hdr,
-    ).status_code == 201
+    )
+    assert rep3.status_code == 201
+    assert client.post(f"/api/reports/{rep3.json()['id']}/review", json={"clinician_note": "Verified recovery CBC"}, headers=d_hdr).status_code == 200
     for al in client.get("/api/triage-alerts?only_open=true", headers=d_hdr).json():
         assert client.post(f"/api/alerts/{al['id']}/resolve", json={"note": "Resolved"}, headers=d_hdr).status_code == 200
     async def _age_symptoms() -> None:
@@ -399,7 +403,7 @@ def test_3d_pain_pins_dual_output_and_red_flag_zones(client: TestClient) -> None
     client.post(
         f"/api/care-circles/{cid}/cycles",
         json={"modality": "chemotherapy", "regimen_name": "FOLFOX", "cycle_number": 2, "total_cycles": 6},
-        headers=p_hdr,
+        headers=d_hdr,
     )
 
     # 1. Moderate finger tingling -> calm Patient View + deep anatomical Doctor View
@@ -497,7 +501,7 @@ def test_thoracic_lung_scenario_end_to_end(client: TestClient) -> None:
     cyc_res = client.post(
         f"/api/care-circles/{cid}/cycles",
         json={"modality": "chemotherapy", "regimen_name": "Paclitaxel + Carboplatin", "cycle_number": 3, "total_cycles": 6},
-        headers=p_hdr,
+        headers=d_hdr,
     )
     assert cyc_res.status_code == 201, cyc_res.text
 
@@ -531,6 +535,7 @@ def test_thoracic_lung_scenario_end_to_end(client: TestClient) -> None:
     assert bnames["SpO2"]["value"] == 94.0 and bnames["SpO2"]["flag"] == "low"
     assert "shrunk" in doc_rj["ai_plain_summary"].lower() or "regression" in doc_rj["ai_plain_summary"].lower()
 
+    assert client.post(f"/api/reports/{rj['id']}/review", json={"clinician_note": "Verified CT & labs"}, headers=d_hdr).status_code == 200
     ws = client.get(f"/api/clinician/patients/{cid}/workspace", headers=d_hdr).json()
     assert ws["clearance"]["advisory_status"] == "Review Needed"
     joined_reasons = " | ".join(ws["clearance"]["advisory_reasons"]).lower()

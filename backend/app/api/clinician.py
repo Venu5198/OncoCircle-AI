@@ -24,6 +24,7 @@ from backend.app.schemas.clinician import (
     DeterministicCalcRequest,
     PainPinCreateRequest,
     PainPinOut,
+    PainPinRemovalRequest,
     PendingHeldReportOut,
     SoapDraftOut,
     SurveillanceCreateRequest,
@@ -268,6 +269,18 @@ async def create_circle_pain_pin(
 ) -> PainPinOut:
     ip = request.client.host if request.client else None
     return await PainPinService().create_pin(current_user, circle_id, payload, ip_address=ip)
+
+
+@extensions_router.post("/pain-pins/{pin_id}/request-removal", response_model=PainPinOut)
+async def request_pain_pin_removal(
+    pin_id: str,
+    request: Request,
+    payload: PainPinRemovalRequest | None = None,
+    current_user: User = Depends(get_current_user),
+) -> PainPinOut:
+    ip = request.client.host if request.client else None
+    reason = payload.reason if payload is not None else None
+    return await PainPinService().request_pin_removal(current_user, pin_id, reason=reason, ip_address=ip)
 
 
 @extensions_router.delete("/pain-pins/{pin_id}")

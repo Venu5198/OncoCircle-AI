@@ -361,6 +361,10 @@ class MedicalReportOut(BaseModel):
     reviewed_by_id: Optional[str] = None
     reviewed_by_name: Optional[str] = None
     reviewed_at: Optional[datetime] = None
+    verified_by_id: Optional[str] = None
+    verified_by_name: Optional[str] = None
+    verified_at: Optional[datetime] = None
+    is_verified_for_clearance: bool = False
     clinician_note: Optional[str] = None
     hold_for_clinician_review: bool = True
     is_own_upload: bool = False
@@ -413,6 +417,11 @@ class ReportDismissRequest(BaseModel):
 
 class ReportWithdrawRequest(BaseModel):
     reason: Optional[str] = Field(default=None, max_length=500)
+
+
+class ClinicianChangeRequest(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
+    current_clinician_id: Optional[str] = None
 
 
 class BiomarkerCorrectionItem(BaseModel):

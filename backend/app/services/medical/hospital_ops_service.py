@@ -1375,12 +1375,16 @@ class HospitalOpsService:
         allow_cg_reps = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_reports", False))
         latest_anc = None
         stale_anc_note: Optional[str] = None
+        unverified_low_anc_note: Optional[str] = None
         if allow_cg_reps:
+            from backend.app.services.medical.report_service import ReportService
+
+            clin_id_set = set(circle.clinician_ids or [])
             for rep in reports:
                 if getattr(rep, "record_status", "active") != "active":
                     continue
                 if getattr(rep, "needs_parsing_review", False):
-                    if any(b.name == "ANC" for b in rep.biomarkers):
+                    if ReportService.is_verified_by_clinician(rep, clin_id_set) and any(b.name == "ANC" for b in rep.biomarkers):
                         break
                     continue
                 is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
@@ -1390,7 +1394,13 @@ class HospitalOpsService:
                 if anc_bm is None:
                     continue
                 if getattr(anc_bm, "needs_review", False) or anc_bm.flag == "needs_review":
-                    break
+                    if ReportService.is_verified_by_clinician(rep, clin_id_set):
+                        break
+                    continue
+                if not ReportService.is_verified_by_clinician(rep, clin_id_set):
+                    if anc_bm.value < 1.5 and unverified_low_anc_note is None:
+                        unverified_low_anc_note = f"Unverified report '{rep.title}' flags low ANC {anc_bm.value} x10^9/L awaiting clinician verification"
+                    continue
                 rep_dt = ensure_utc(getattr(rep, "report_date", None)) or ensure_utc(getattr(rep, "created_at", None)) or now_dt
                 age_h = (now_dt - rep_dt).total_seconds() / 3600.0
                 if age_h > max_lab_age_h:
@@ -1403,6 +1413,9 @@ class HospitalOpsService:
         factors: list[str] = []
         if stale_anc_note:
             factors.append(stale_anc_note)
+        if unverified_low_anc_note:
+            score -= 20
+            factors.append(unverified_low_anc_note)
         if red_cnt:
             score -= min(50, red_cnt * 35)
             factors.append(f"{red_cnt} open RED alert(s)")

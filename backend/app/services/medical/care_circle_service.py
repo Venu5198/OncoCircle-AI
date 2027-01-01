@@ -384,6 +384,23 @@ class CareCircleService:
         target_oid = parse_object_id(member_user_id, "user_id")
         if user.id != circle.patient_id and user.id != target_oid:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the patient or member themselves can remove this link")
+        if target_oid in circle.clinician_ids:
+            remaining_clinicians = [uid for uid in circle.clinician_ids if uid != target_oid]
+            if not remaining_clinicians:
+                from backend.app.models.medical.triage_alert import TriageAlert
+
+                open_red = await TriageAlert.find_one(
+                    {
+                        "care_circle_id": circle.id,
+                        "severity": "red",
+                        "status": {"$in": ["open", "acknowledged"]},
+                    }
+                )
+                if open_red is not None:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Cannot remove the only assigned clinician while a RED alert is open. Submit a clinician change request so care can be transitioned safely.",
+                    )
         if target_oid in circle.caregiver_ids:
             circle.caregiver_ids.remove(target_oid)
         if target_oid in circle.family_ids:
@@ -409,6 +426,48 @@ class CareCircleService:
         for rid in room_ids:
             await ws_manager.send_to_user(str(target_oid), WSEventType.CONVERSATION_REMOVED, {"conversation_id": rid})
         return await self.to_out(circle, viewer=user)
+
+    async def request_clinician_change(
+        self,
+        user: User,
+        circle_id: str,
+        *,
+        reason: str,
+        current_clinician_id: Optional[str] = None,
+        ip_address: Optional[str] = None,
+    ) -> dict[str, str]:
+        circle = await self.require_access(user, circle_id, scope="general")
+        if user.id != circle.patient_id and user.id not in circle.caregiver_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the patient or assigned caregiver can submit a clinician change request.",
+            )
+        clean_reason = (reason or "").strip()[:500]
+        if len(clean_reason) < 3:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please provide a brief reason (at least 3 characters).")
+        await self.audit.record(
+            actor_id=user.id,
+            patient_id=circle.patient_id,
+            care_circle_id=circle.id,
+            action="request_clinician_change",
+            resource_type="care_circle",
+            resource_id=str(circle.id),
+            reason=clean_reason,
+            details={"current_clinician_id": current_clinician_id},
+            ip_address=ip_address,
+        )
+        notify_ids = [str(uid) for uid in {*circle.clinician_ids, *(getattr(circle, "assigned_admin_ids", []) or [])}]
+        if notify_ids:
+            await ws_manager.broadcast_to_users(
+                notify_ids,
+                WSEventType.CLINICAL_UPDATED,
+                {"care_circle_id": str(circle.id), "kind": "clinician_change_requested"},
+            )
+        return {
+            "status": "request_recorded",
+            "care_circle_id": circle_id,
+            "message": "Clinician change request recorded. Your current clinician remains assigned until care is transitioned safely.",
+        }
 
     async def update_consent(
         self, user: User, circle_id: str, payload: ConsentUpdateRequest

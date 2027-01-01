@@ -290,15 +290,15 @@ def test_audit_other_paths_to_remove_or_mask_hold_reasons(client: TestClient) ->
     assert client.patch(f"/api/symptoms/{sym_id}", json={"temperature_c": 36.5}, headers=p_hdr).status_code in (404, 405)
     assert client.delete(f"/api/symptoms/{sym_id}", headers=p_hdr).status_code in (404, 405)
 
-    # 2. Pain pins: patient CAN permanently delete pin, but symptom/alert hold stays active
+    # 2. Pain pins: alert-linked pin CANNOT be deleted by patient (409); symptom/alert hold stays active
     pin = client.post(
         f"/api/care-circles/{cid}/pain-pins",
         json={"mesh_zone": "chest", "mesh_label": "Chest", "coordinates": {"x": 0.0, "y": 1.2, "z": 0.1}, "severity": 9, "sensation": "sharp"},
         headers=p_hdr,
     )
     assert pin.status_code == 201, pin.text
-    assert client.delete(f"/api/pain-pins/{pin.json()['id']}", headers=p_hdr).status_code == 200
-    assert client.post(f"/api/clinician/cycles/{cyc_id}/clear", json={"note": "Check after pin delete"}, headers=d_hdr).status_code == 409
+    assert client.delete(f"/api/pain-pins/{pin.json()['id']}", headers=p_hdr).status_code == 409
+    assert client.post(f"/api/clinician/cycles/{cyc_id}/clear", json={"note": "Check after pin delete attempt"}, headers=d_hdr).status_code == 409
 
     # 3. Medications: DELETE soft-archives (active=False), does NOT clear symptom/alert hold
     med = client.post(
@@ -315,29 +315,19 @@ def test_audit_other_paths_to_remove_or_mask_hold_reasons(client: TestClient) ->
     assert saved_med is not None and saved_med.active is False
     assert client.post(f"/api/clinician/cycles/{cyc_id}/clear", json={"note": "Check after med archive"}, headers=d_hdr).status_code == 409
 
-    # 4. Defer cycle, then test changing cycle / creating new cycle as patient & caregiver
+    # 4. Defer cycle, then verify patients & caregivers get 403 changing/creating cycles
     assert client.post(
         f"/api/clinician/cycles/{cyc_id}/defer",
         json={"reason": "Neutropenic fever hold", "shift_days": 0},
         headers=d_hdr,
     ).status_code == 200
-    patch_cyc = client.patch(f"/api/cycles/{cyc_id}", json={"status": "active"}, headers=p_hdr)
-    assert patch_cyc.status_code == 200
-    assert patch_cyc.json()["status"] == "active"  # Gap observed: patient can un-pause status; clearance_status stays deferred
-    assert patch_cyc.json()["clearance_status"] == "deferred"
-
-    new_cyc = client.post(
+    assert client.patch(f"/api/cycles/{cyc_id}", json={"status": "active"}, headers=p_hdr).status_code == 403
+    assert client.post(
         f"/api/care-circles/{cid}/cycles",
         json={"modality": "chemotherapy", "regimen_name": "AC-T", "cycle_number": 2, "total_cycles": 4},
         headers=cg_hdr,
-    )
-    assert new_cyc.status_code == 201  # Gap observed: caregiver can create new cycle with clearance_status="pending"
-    new_cyc_id = new_cyc.json()["id"]
-    assert new_cyc.json()["clearance_status"] == "pending"
-    # Hold reasons STILL block clearing the new cycle
-    assert client.post(f"/api/clinician/cycles/{new_cyc_id}/clear", json={"note": "Try new cycle"}, headers=d_hdr).status_code == 409
+    ).status_code == 403
+    assert client.post(f"/api/clinician/cycles/{cyc_id}/clear", json={"note": "Still held"}, headers=d_hdr).status_code == 409
 
-    # 5. Removing the clinician: patient CAN unlink clinician mid-hold; blocks clinician access & clearing
-    rm = client.delete(f"/api/care-circles/{cid}/members/{ctx['doc']['user']['id']}", headers=p_hdr)
-    assert rm.status_code == 200
-    assert client.post(f"/api/clinician/cycles/{new_cyc_id}/clear", json={"note": "Removed doc"}, headers=d_hdr).status_code == 403
+    # 5. Removing the ONLY clinician while a RED alert is open -> 409 Conflict
+    assert client.delete(f"/api/care-circles/{cid}/members/{ctx['doc']['user']['id']}", headers=p_hdr).status_code == 409

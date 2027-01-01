@@ -11,6 +11,7 @@ from backend.app.schemas.medical import (
     CareCircleMemberRequest,
     CareCircleOut,
     CareCircleUpdateRequest,
+    ClinicianChangeRequest,
     ConsentUpdateRequest,
     HelpRequestCreate,
     HelpRequestOut,
@@ -95,6 +96,23 @@ async def remove_care_circle_member(
     current_user: User = Depends(get_current_user),
 ) -> CareCircleOut:
     return await CareCircleService().remove_member(current_user, circle_id, member_user_id)
+
+
+@router.post("/care-circles/{circle_id}/clinician-change-request")
+async def request_clinician_change(
+    circle_id: str,
+    payload: ClinicianChangeRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    ip = request.client.host if request.client else None
+    return await CareCircleService().request_clinician_change(
+        current_user,
+        circle_id,
+        reason=payload.reason,
+        current_clinician_id=payload.current_clinician_id,
+        ip_address=ip,
+    )
 
 
 @router.patch("/care-circles/{circle_id}/consent", response_model=CareCircleOut)

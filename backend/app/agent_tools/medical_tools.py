@@ -171,10 +171,13 @@ async def tool_get_medication_schedule(user: User, args: CircleToolArgs) -> tupl
 
 
 async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tuple[dict[str, Any], str]:
+    from backend.app.services.medical.report_service import ReportService
+    from backend.app.utils import ensure_utc, utc_now
+
     circle = await _resolve_circle(user, args.care_circle_id, scope="reports")
     if circle is None:
         return {"reports": []}, "No CareCircle found"
-    reps = (
+    all_reps = (
         await MedicalReport.find(
             {
                 "care_circle_id": circle.id,
@@ -182,14 +185,61 @@ async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tupl
             }
         )
         .sort("-report_date")
-        .limit(3)
+        .limit(20)
         .to_list()
     )
+    clin_ids = set(circle.clinician_ids or [])
+    latest_ver = next(
+        (
+            r
+            for r in all_reps
+            if not getattr(r, "needs_parsing_review", False)
+            and ReportService.is_verified_by_clinician(r, clin_ids)
+        ),
+        None,
+    )
+    # Keep top recent reports PLUS ensure latest clinician-verified report is never starved by newer unverified uploads
+    selected: list[MedicalReport] = list(all_reps[:3])
+    if latest_ver is not None and all(r.id != latest_ver.id for r in selected):
+        selected.append(latest_ver)
+
     redact = (user.role or "patient") in ("patient", "caregiver")
     serialized = []
-    for r in reps:
+    unverified_notices: list[str] = []
+    ver_dt = (ensure_utc(latest_ver.report_date) or utc_now()) if latest_ver is not None else None
+    ver_map = (
+        {
+            b.name: b
+            for b in latest_ver.biomarkers
+            if not (getattr(b, "needs_review", False) or b.flag == "needs_review")
+        }
+        if latest_ver is not None
+        else {}
+    )
+    if latest_ver is not None and ver_dt is not None:
+        for ur in all_reps:
+            if ReportService.is_verified_by_clinician(ur, clin_ids) or getattr(ur, "needs_parsing_review", False):
+                continue
+            udt = ensure_utc(ur.report_date) or utc_now()
+            if udt < ver_dt:
+                continue
+            is_ur_held = bool(getattr(ur, "hold_for_clinician_review", False)) and not getattr(ur, "released_to_patient_at", None)
+            if redact and is_ur_held:
+                continue
+            for ub in ur.biomarkers:
+                if getattr(ub, "needs_review", False) or ub.flag == "needs_review":
+                    continue
+                vb = ver_map.get(ub.name)
+                if vb is not None and vb.flag in ("low", "critical", "high") and ub.flag == "normal":
+                    unverified_notices.append(
+                        f"Unverified normal {ub.name} ({ub.value} {ub.unit or vb.unit}) from '{ur.title}' "
+                        f"does not replace verified {vb.flag} {vb.value} {vb.unit} ('{latest_ver.title}')."
+                    )
+
+    for r in selected:
         is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
         needs_parse = bool(getattr(r, "needs_parsing_review", False))
+        is_ver = ReportService.is_verified_by_clinician(r, clin_ids)
         if redact and is_held:
             serialized.append(
                 {
@@ -197,6 +247,7 @@ async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tupl
                     "category": "other",
                     "report_date": r.report_date.isoformat(),
                     "held_for_clinician_review": True,
+                    "verified_by_clinician": is_ver,
                     "biomarkers": [],
                     "ai_plain_summary": "Your doctor will explain this",
                     "doctor_questions": [],
@@ -209,6 +260,7 @@ async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tupl
                     "category": r.category,
                     "report_date": r.report_date.isoformat(),
                     "needs_parsing_review": True,
+                    "verified_by_clinician": is_ver,
                     "biomarkers": [],
                     "ai_plain_summary": "Flagged for parsing/unit review — values excluded until verified against the original report.",
                     "doctor_questions": [],
@@ -220,6 +272,9 @@ async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tupl
                     "title": r.title,
                     "category": r.category,
                     "report_date": r.report_date.isoformat(),
+                    "verified_by_clinician": is_ver,
+                    "verified_by_name": getattr(r, "verified_by_name", None),
+                    "verified_at": r.verified_at.isoformat() if getattr(r, "verified_at", None) else None,
                     "biomarkers": [
                         b.model_dump()
                         for b in r.biomarkers
@@ -229,12 +284,15 @@ async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tupl
                     "doctor_questions": r.doctor_questions,
                 }
             )
+    payload: dict[str, Any] = {
+        "reports": serialized,
+        "disclaimer": NON_DIAGNOSTIC_DISCLAIMER,
+    }
+    if unverified_notices:
+        payload["unverified_notice"] = "; ".join(unverified_notices[:4])
     return (
-        {
-            "reports": serialized,
-            "disclaimer": NON_DIAGNOSTIC_DISCLAIMER,
-        },
-        f"Loaded {len(reps)} recent report(s)",
+        payload,
+        f"Loaded {len(selected)} recent report(s)",
     )
 
 

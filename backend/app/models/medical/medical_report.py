@@ -62,6 +62,9 @@ class MedicalReport(Document):
     reviewed_by_id: Optional[PydanticObjectId] = None
     reviewed_by_name: Optional[str] = Field(default=None, max_length=100)
     reviewed_at: Optional[datetime] = None
+    verified_by_id: Optional[PydanticObjectId] = None
+    verified_by_name: Optional[str] = Field(default=None, max_length=100)
+    verified_at: Optional[datetime] = None
     clinician_note: Optional[str] = Field(default=None, max_length=1000)
     hold_for_clinician_review: bool = True
     uploaded_by_role: Optional[str] = Field(default=None, max_length=40)

@@ -64,6 +64,11 @@ class MedicationService:
         self, current_user: User, circle_id: str, payload: TreatmentCycleCreateRequest
     ) -> TreatmentCycleOut:
         circle = await self.circle_service.require_access(current_user, circle_id, scope="general")
+        if current_user.role != "clinician" or current_user.id not in circle.clinician_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician can create or modify treatment cycles.",
+            )
         now = utc_now()
         cycle = TreatmentCycle(
             care_circle_id=circle.id,
@@ -96,7 +101,12 @@ class MedicationService:
         cycle = await TreatmentCycle.get(oid)
         if cycle is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Treatment cycle not found")
-        await self.circle_service.require_access(current_user, str(cycle.care_circle_id))
+        circle = await self.circle_service.require_access(current_user, str(cycle.care_circle_id))
+        if current_user.role != "clinician" or current_user.id not in circle.clinician_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician can create or modify treatment cycles.",
+            )
         if payload.cycle_number is not None:
             cycle.cycle_number = payload.cycle_number
         if payload.total_cycles is not None:

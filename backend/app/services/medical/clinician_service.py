@@ -318,11 +318,18 @@ class ClinicianService:
         reports_desc: list[MedicalReport],
         *,
         max_age_hours: Optional[int] = None,
+        clinician_ids: Optional[set] = None,
     ) -> tuple[list[str], Optional[float], Optional[float], Optional[float], dict[str, object], int, list[LabFallbackWarningOut]]:
-        """Return (blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours, fallback_warnings) checking readability, no-fallback, per-lab age, and bypassed newer dismissed/superseded reports."""
+        """Return (blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours, fallback_warnings).
+        Only reports uploaded or verified by an assigned clinician can satisfy clearance.
+        Unverified patient/caregiver/admin reports may ADD holds/warnings, never remove or shadow one.
+        """
+        from backend.app.services.medical.report_service import ReportService
+
         limit_hours = int(max_age_hours if max_age_hours is not None else get_settings().lab_max_age_hours)
         now = utc_now()
         blockers: list[str] = []
+        unverified_holds: list[str] = []
         anc_val: Optional[float] = None
         plt_val: Optional[float] = None
         creat_val: Optional[float] = None
@@ -344,6 +351,35 @@ class ClinicianService:
                         skip_markers = {"Creatinine"}
                 sup_by = getattr(rep, "superseded_by_report_id", None)
                 skipped_reports.append((rep.title, rep_dt, rec_status, str(sup_by) if sup_by else None, skip_markers))
+                continue
+            is_verified = ReportService.is_verified_by_clinician(rep, clinician_ids)
+            if not is_verified:
+                # Unverified reports can NEVER satisfy clearance — they can only ADD holds/warnings
+                if getattr(rep, "needs_parsing_review", False):
+                    unverified_holds.append(
+                        f"Unverified report '{rep.title}' is flagged for parsing/unit review — verify original PDF"
+                    )
+                    continue
+                for b in rep.biomarkers:
+                    val = getattr(b, "value", None)
+                    unreadable = (
+                        getattr(b, "needs_review", False)
+                        or b.flag == "needs_review"
+                        or val is None
+                        or not math.isfinite(float(val))
+                    )
+                    if unreadable:
+                        unverified_holds.append(
+                            f"Unverified report '{rep.title}': {b.name} is unreadable or missing/unknown unit"
+                        )
+                    elif b.name == "ANC" and float(val) < 1.5:
+                        unverified_holds.append(
+                            f"Unverified report '{rep.title}' flags Low ANC {float(val)} x10^9/L (< 1.5 threshold) — awaiting clinician verification"
+                        )
+                    elif b.name == "Platelets" and float(val) < 75.0:
+                        unverified_holds.append(
+                            f"Unverified report '{rep.title}' flags Low Platelets {float(val)} x10^9/L (< 75 threshold) — awaiting clinician verification"
+                        )
                 continue
             if getattr(rep, "needs_parsing_review", False):
                 blockers.append(
@@ -399,12 +435,13 @@ class ClinicianService:
                     creat_val = float(val)
                     lab_dates["Creatinine"] = rep_dt
                     lab_sources["Creatinine"] = (rep.id, rep.title, rep_dt, float(val), b.unit or "mg/dL")
+        blockers.extend(unverified_holds)
         if anc_val is None and "ANC" not in blocked_markers:
-            blockers.append("Missing readable ANC value")
+            blockers.append("Missing clinician-verified readable ANC value")
         if plt_val is None and "Platelets" not in blocked_markers:
-            blockers.append("Missing readable Platelets value")
+            blockers.append("Missing clinician-verified readable Platelets value")
         if creat_val is None and "Creatinine" not in blocked_markers:
-            blockers.append("Missing readable Creatinine value")
+            blockers.append("Missing clinician-verified readable Creatinine value")
         for marker, m_val in (("ANC", anc_val), ("Platelets", plt_val), ("Creatinine", creat_val)):
             if m_val is None:
                 continue
@@ -497,12 +534,16 @@ class ClinicianService:
         reports_desc: list[MedicalReport],
         sym_docs: list[SymptomLog],
         open_alerts: list[TriageAlert],
+        *,
+        clinician_ids: Optional[set] = None,
     ) -> tuple[list[str], list[str], Optional[float], Optional[float], Optional[float], dict[str, object], int, bool, list[str], list[LabFallbackWarningOut]]:
         """Single source of truth computing hold_flags, review reasons, and fallback warnings (no thresholds altered)."""
+        from backend.app.services.medical.report_service import ReportService
+
         reasons: list[str] = []
         hold_flags: list[str] = []
         blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours, fallback_warnings = (
-            ClinicianService._collect_clearance_labs_detailed(reports_desc)
+            ClinicianService._collect_clearance_labs_detailed(reports_desc, clinician_ids=clinician_ids)
         )
         hold_flags.extend(blockers)
         for fw in fallback_warnings:
@@ -513,6 +554,7 @@ class ClinicianService:
             for r in reports_desc
             if getattr(r, "record_status", "active") == "active"
             and not getattr(r, "needs_parsing_review", False)
+            and ReportService.is_verified_by_clinician(r, clinician_ids)
         ]
         if trusted_reports:
             if anc_val is not None and anc_val < 1.5:
@@ -573,6 +615,8 @@ class ClinicianService:
         reports_desc: list[MedicalReport],
         sym_docs: list[SymptomLog],
         open_alerts: list[TriageAlert],
+        *,
+        clinician_ids: Optional[set] = None,
     ) -> Optional[ClearanceAssessmentOut]:
         if cycle is None:
             return None
@@ -587,7 +631,9 @@ class ClinicianService:
             recent_fever,
             g3_domains,
             fallback_warnings,
-        ) = ClinicianService._evaluate_clearance_holds(reports_desc, sym_docs, open_alerts)
+        ) = ClinicianService._evaluate_clearance_holds(
+            reports_desc, sym_docs, open_alerts, clinician_ids=clinician_ids
+        )
 
         if hold_flags:
             advisory = "Hold Recommended"
@@ -983,8 +1029,9 @@ class ClinicianService:
         actor_users = await self.user_repo.get_by_ids(actor_ids) if actor_ids else []
         umap = {u.id: u.display_name for u in actor_users}
 
-        clearance = self._build_clearance_assessment(active_cycle, rep_docs, sym_docs, open_alerts_docs)
-        lab_deltas = [LabDeltaWarningOut(**w) for w in self.report_service.compute_lab_deltas(rep_docs)]
+        clin_id_set = set(circle.clinician_ids or [])
+        clearance = self._build_clearance_assessment(active_cycle, rep_docs, sym_docs, open_alerts_docs, clinician_ids=clin_id_set)
+        lab_deltas = [LabDeltaWarningOut(**w) for w in self.report_service.compute_lab_deltas(rep_docs, clinician_ids=clin_id_set)]
 
         # Latest CTCAE v5 summary combining latest symptom grades + latest active trusted lab biomarker grades
         ctcae_summary: dict[str, int] = dict(getattr(sym_docs[0], "ctcae_grades", {}) or {}) if sym_docs else {}
@@ -1183,7 +1230,7 @@ class ClinicianService:
             open_alerts = [
                 a for a in open_alerts if not TriageService.is_alert_from_excluded_report(a, excluded_rep_ids)
             ]
-        res = self._build_clearance_assessment(cycle, rep_docs, sym_docs, open_alerts)
+        res = self._build_clearance_assessment(cycle, rep_docs, sym_docs, open_alerts, clinician_ids=set(circle.clinician_ids or []))
         assert res is not None
         return res
 
@@ -1203,7 +1250,10 @@ class ClinicianService:
             open_alerts_pre = [
                 a for a in open_alerts_pre if not TriageService.is_alert_from_excluded_report(a, excluded_rep_ids)
             ]
-        hold_flags, *_rest = self._evaluate_clearance_holds(rep_docs_pre, sym_docs_pre, open_alerts_pre)
+        clin_id_set = set(circle.clinician_ids or [])
+        hold_flags, *_rest = self._evaluate_clearance_holds(
+            rep_docs_pre, sym_docs_pre, open_alerts_pre, clinician_ids=clin_id_set
+        )
         if hold_flags:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -1252,7 +1302,7 @@ class ClinicianService:
             WSEventType.CALENDAR_UPDATED,
             {"care_circle_id": str(circle.id), "kind": "cycle_cleared"},
         )
-        res = self._build_clearance_assessment(cycle, rep_docs_pre, sym_docs_pre, open_alerts_pre)
+        res = self._build_clearance_assessment(cycle, rep_docs_pre, sym_docs_pre, open_alerts_pre, clinician_ids=clin_id_set)
         assert res is not None
         return res
 
@@ -1357,34 +1407,41 @@ class ClinicianService:
         if p.active_regimen:
             obj_parts.append(f"Regimen {p.active_regimen} Day {p.cycle_day or 1}/{p.cycle_length_days or 21}")
         if detail.recent_reports:
+            from backend.app.services.medical.report_service import ReportService
+
             active_reps = [r for r in detail.recent_reports if getattr(r, "record_status", "active") == "active"]
             trusted_reps = [r for r in active_reps if not getattr(r, "needs_parsing_review", False)]
             flagged_reps = [r for r in active_reps if getattr(r, "needs_parsing_review", False)]
+            verified_reps = [r for r in trusted_reps if getattr(r, "is_verified_for_clearance", False)]
+            unverified_reps = [r for r in trusted_reps if not getattr(r, "is_verified_for_clearance", False)]
             if flagged_reps:
                 obj_parts.append(
                     f"Parsing Review Required (values excluded): {', '.join(r.title for r in flagged_reps[:2])}"
                 )
-            if trusted_reps:
-                latest_rep = trusted_reps[0]
+            if verified_reps:
+                latest_rep = verified_reps[0]
                 rep_is_held = bool(getattr(latest_rep, "hold_for_clinician_review", False)) and not getattr(latest_rep, "released_to_patient_at", None)
                 held_tag = " [HELD / UNRELEASED — verify before sharing with patient]" if rep_is_held else ""
+                ver_tag = f" [verified by {latest_rep.verified_by_name}]" if getattr(latest_rep, "verified_by_name", None) else " [clinician-verified]"
                 lab_parts = [
                     f"{b.name} {b.value} {b.unit}"
                     for b in latest_rep.biomarkers[:5]
                     if not (getattr(b, "needs_review", False) or b.flag == "needs_review")
                 ]
                 if lab_parts:
-                    obj_parts.append(f"Latest Labs ({latest_rep.title}{held_tag}): {', '.join(lab_parts)}")
+                    obj_parts.append(f"Latest Verified Labs ({latest_rep.title}{ver_tag}{held_tag}): {', '.join(lab_parts)}")
                 elif rep_is_held:
                     obj_parts.append(f"Latest Report ({latest_rep.title}{held_tag})")
-                from backend.app.services.medical.report_service import ReportService
-
                 rep_text = getattr(latest_rep, "extracted_text", None) or getattr(latest_rep, "extracted_text_preview", "") or ""
                 _, img_flags, _ = ReportService.extract_radiology_insights(
                     f"{rep_text} {latest_rep.ai_plain_summary or ''}"
                 )
                 if img_flags:
                     obj_parts.append(f"Imaging: {'; '.join(img_flags)}")
+            if unverified_reps:
+                obj_parts.append(
+                    f"Unverified upload(s) awaiting clinician verification (do NOT replace verified labs): {', '.join(r.title for r in unverified_reps[:2])}"
+                )
         if detail.pain_pins:
             pin_bits = [f"{pp.mesh_label} ({pp.severity}/10, G{pp.ctcae_grade})" for pp in detail.pain_pins[:4]]
             subj += f" 3D Symptom Pins: {', '.join(pin_bits)}."

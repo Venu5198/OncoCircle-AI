@@ -100,7 +100,7 @@ def test_cycle_aware_calendar_slots_booking_ics_schedule_and_defer_shift(client)
             "cycle_length_days": 21,
             "next_infusion_at": next_inf.isoformat(),
         },
-        headers={"Authorization": f"Bearer {pat_tok}"},
+        headers={"Authorization": f"Bearer {doc_tok}"},
     )
     assert cyc_res.status_code == 201, cyc_res.text
     cycle_id = cyc_res.json()["id"]

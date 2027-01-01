@@ -162,6 +162,9 @@ class PainPin(Document):
     red_flag_reason: Optional[str] = Field(default=None, max_length=300)
     patient_summary: str = Field(..., max_length=1500)
     clinician_clinical_note: str = Field(..., max_length=1500)
+    removal_requested_at: Optional[datetime] = None
+    removal_requested_by_id: Optional[PydanticObjectId] = None
+    removal_request_reason: Optional[str] = Field(default=None, max_length=500)
     created_at: datetime = Field(default_factory=utc_now)
 
     class Settings:

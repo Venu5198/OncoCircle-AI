@@ -117,16 +117,19 @@ def test_lab_upload_advances_pending_booking_and_flags_pre_chemo(client: TestCli
     assert pat.status_code == 200, pat.text
     p_hdr = auth_headers(pat.json()["access_token"])
 
-    # Upload clean baseline labs so initial pre-chemo clearance succeeds legitimately
-    assert (
-        client.post(
-            f"/api/admin/patients/{cid}/reports",
-            data={"title": "Baseline Pre-Chemo CBC & RFT", "category": "cbc"},
-            files={"file": ("base_cbc.txt", b"WBC: 5.4 x10^9/L\nANC: 2.5 x10^9/L\nCreatinine: 0.9 mg/dL\nPlatelets: 220 x10^9/L", "text/plain")},
-            headers=a_hdr,
-        ).status_code
-        == 201
+    # Upload clean baseline labs and verify via assigned clinician so initial clearance succeeds legitimately
+    base_up = client.post(
+        f"/api/admin/patients/{cid}/reports",
+        data={"title": "Baseline Pre-Chemo CBC & RFT", "category": "cbc"},
+        files={"file": ("base_cbc.txt", b"WBC: 5.4 x10^9/L\nANC: 2.5 x10^9/L\nCreatinine: 0.9 mg/dL\nPlatelets: 220 x10^9/L", "text/plain")},
+        headers=a_hdr,
     )
+    assert base_up.status_code == 201, base_up.text
+    assert client.post(
+        f"/api/reports/{base_up.json()['id']}/review",
+        json={"clinician_note": "Verified baseline CBC & RFT"},
+        headers=d_hdr,
+    ).status_code == 200
 
     # Clear active cycle initially and queue a home blood draw booking
     ws0 = client.get(f"/api/clinician/patients/{cid}/workspace", headers=d_hdr).json()

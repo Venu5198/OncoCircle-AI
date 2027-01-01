@@ -317,6 +317,10 @@ class PainPinCreateRequest(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=400)
 
 
+class PainPinRemovalRequest(BaseModel):
+    reason: Optional[str] = Field(default=None, max_length=500)
+
+
 class PainPinOut(BaseModel):
     id: str
     care_circle_id: str
@@ -335,6 +339,8 @@ class PainPinOut(BaseModel):
     red_flag_reason: Optional[str] = None
     patient_summary: str
     clinician_clinical_note: str
+    removal_requested_at: Optional[datetime] = None
+    removal_request_reason: Optional[str] = None
     disclaimer: str = "Localization support only — not an independent medical diagnosis."
     created_at: datetime
 

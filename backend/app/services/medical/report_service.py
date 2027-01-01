@@ -444,48 +444,86 @@ class ReportService:
         return None
 
     @staticmethod
-    def compute_lab_deltas(reports_desc: list[MedicalReport]) -> list[dict]:
-        """Detect significant organ-safety upward trends or marrow drops across consecutive active trusted reports."""
+    def compute_lab_deltas(
+        reports_desc: list[MedicalReport],
+        clinician_ids: Optional[set] = None,
+    ) -> list[dict]:
+        """Detect organ-safety upward trends / marrow drops across verified active trusted reports.
+        Unverified patient/caregiver/admin uploads NEVER silently replace a verified low/abnormal value.
+        """
         trusted = [
             r
             for r in reports_desc
             if getattr(r, "record_status", "active") == "active"
             and not getattr(r, "needs_parsing_review", False)
         ]
-        if len(trusted) < 2:
-            return []
-        ordered = sorted(trusted, key=lambda r: ensure_utc(r.report_date) or utc_now())
-        latest = ordered[-1]
-        prev = ordered[-2]
-        prev_map = {b.name: b for b in prev.biomarkers}
+        verified = [r for r in trusted if ReportService.is_verified_by_clinician(r, clinician_ids)]
+        unverified = [r for r in trusted if not ReportService.is_verified_by_clinician(r, clinician_ids)]
         warnings: list[dict] = []
-        for cur in latest.biomarkers:
-            if getattr(cur, "needs_review", False) or cur.flag == "needs_review":
-                continue
-            p = prev_map.get(cur.name)
-            if p is None or p.value <= 0 or getattr(p, "needs_review", False) or p.flag == "needs_review":
-                continue
-            pct = round(((cur.value - p.value) / p.value) * 100.0, 1)
-            if cur.name in HIGH_IS_ABNORMAL_BIOMARKERS and pct >= 25.0:
-                warnings.append({
-                    "biomarker": cur.name,
-                    "previous_value": p.value,
-                    "current_value": cur.value,
-                    "unit": cur.unit,
-                    "pct_change": pct,
-                    "direction": "up",
-                    "message": f"{cur.name} rose +{pct}% ({p.value} → {cur.value} {cur.unit})",
-                })
-            elif cur.name in ("ANC", "Platelets", "WBC", "Hemoglobin") and pct <= -25.0:
-                warnings.append({
-                    "biomarker": cur.name,
-                    "previous_value": p.value,
-                    "current_value": cur.value,
-                    "unit": cur.unit,
-                    "pct_change": pct,
-                    "direction": "down",
-                    "message": f"{cur.name} dropped {pct}% ({p.value} → {cur.value} {cur.unit})",
-                })
+        if len(verified) >= 2:
+            ordered = sorted(verified, key=lambda r: ensure_utc(r.report_date) or utc_now())
+            latest = ordered[-1]
+            prev = ordered[-2]
+            prev_map = {b.name: b for b in prev.biomarkers}
+            for cur in latest.biomarkers:
+                if getattr(cur, "needs_review", False) or cur.flag == "needs_review":
+                    continue
+                p = prev_map.get(cur.name)
+                if p is None or p.value <= 0 or getattr(p, "needs_review", False) or p.flag == "needs_review":
+                    continue
+                pct = round(((cur.value - p.value) / p.value) * 100.0, 1)
+                if cur.name in HIGH_IS_ABNORMAL_BIOMARKERS and pct >= 25.0:
+                    warnings.append({
+                        "biomarker": cur.name,
+                        "previous_value": p.value,
+                        "current_value": cur.value,
+                        "unit": cur.unit,
+                        "pct_change": pct,
+                        "direction": "up",
+                        "message": f"{cur.name} rose +{pct}% ({p.value} → {cur.value} {cur.unit})",
+                    })
+                elif cur.name in ("ANC", "Platelets", "WBC", "Hemoglobin") and pct <= -25.0:
+                    warnings.append({
+                        "biomarker": cur.name,
+                        "previous_value": p.value,
+                        "current_value": cur.value,
+                        "unit": cur.unit,
+                        "pct_change": pct,
+                        "direction": "down",
+                        "message": f"{cur.name} dropped {pct}% ({p.value} → {cur.value} {cur.unit})",
+                    })
+        # Surface warnings when a newer unverified normal result would mask a verified abnormal result
+        if verified and unverified:
+            ver_sorted = sorted(verified, key=lambda r: ensure_utc(r.report_date) or utc_now(), reverse=True)
+            ver_latest = ver_sorted[0]
+            ver_dt = ensure_utc(ver_latest.report_date) or utc_now()
+            ver_map = {
+                b.name: b
+                for b in ver_latest.biomarkers
+                if not (getattr(b, "needs_review", False) or b.flag == "needs_review")
+            }
+            for urep in sorted(unverified, key=lambda r: ensure_utc(r.report_date) or utc_now(), reverse=True):
+                udt = ensure_utc(urep.report_date) or utc_now()
+                if udt < ver_dt:
+                    continue
+                for ub in urep.biomarkers:
+                    if getattr(ub, "needs_review", False) or ub.flag == "needs_review":
+                        continue
+                    vb = ver_map.get(ub.name)
+                    if vb is not None and vb.flag in ("low", "critical", "high") and ub.flag == "normal":
+                        pct = round(((ub.value - vb.value) / vb.value) * 100.0, 1) if vb.value > 0 else 0.0
+                        warnings.append({
+                            "biomarker": ub.name,
+                            "previous_value": vb.value,
+                            "current_value": ub.value,
+                            "unit": ub.unit or vb.unit,
+                            "pct_change": pct,
+                            "direction": "up" if ub.value >= vb.value else "down",
+                            "message": (
+                                f"Unverified normal {ub.name} ({ub.value} {ub.unit or vb.unit}) from '{urep.title}' "
+                                f"does not replace verified {vb.flag} {vb.value} {vb.unit} ('{ver_latest.title}')."
+                            ),
+                        })
         return warnings
 
     @staticmethod
@@ -603,6 +641,18 @@ class ReportService:
         return bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
 
     @staticmethod
+    def is_verified_by_clinician(rep: MedicalReport, clinician_ids: Optional[set] = None) -> bool:
+        ver_at = getattr(rep, "verified_at", None)
+        ver_by = getattr(rep, "verified_by_id", None)
+        if ver_at is not None and ver_by is not None:
+            return True if clinician_ids is None else (ver_by in clinician_ids)
+        up_role = getattr(rep, "uploaded_by_role", None)
+        up_by = getattr(rep, "uploaded_by_id", None)
+        if up_role == "clinician" and up_by is not None:
+            return True if clinician_ids is None else (up_by in clinician_ids)
+        return False
+
+    @staticmethod
     def _is_patient_own_upload(rep: MedicalReport, viewer_user_id=None) -> bool:
         if viewer_user_id is None:
             return False
@@ -688,6 +738,10 @@ class ReportService:
             reviewed_by_id=None if should_redact else (str(rep.reviewed_by_id) if rep.reviewed_by_id else None),
             reviewed_by_name=None if should_redact else rep.reviewed_by_name,
             reviewed_at=None if should_redact else (ensure_utc(rep.reviewed_at) if rep.reviewed_at else None),
+            verified_by_id=None if should_redact else (str(rep.verified_by_id) if getattr(rep, "verified_by_id", None) else None),
+            verified_by_name=None if should_redact else getattr(rep, "verified_by_name", None),
+            verified_at=None if should_redact else ensure_utc(getattr(rep, "verified_at", None)),
+            is_verified_for_clearance=(False if should_redact else ReportService.is_verified_by_clinician(rep)),
             clinician_note=None if should_redact else rep.clinician_note,
             hold_for_clinician_review=is_held,
             is_own_upload=bool(own_upload),
@@ -1175,6 +1229,9 @@ class ReportService:
         if needs_parsing_review:
             auto_actions.append("Needs human review: one or more lab values had missing/unknown units")
 
+        is_assigned_clin_upload = (
+            getattr(current_user, "role", None) == "clinician" and current_user.id in circle.clinician_ids
+        )
         rep = MedicalReport(
             care_circle_id=circle.id,
             patient_id=circle.patient_id,
@@ -1196,6 +1253,9 @@ class ReportService:
             suggested_medications=med_items,
             suggested_discharge=extracted_chart.suggested_discharge,
             auto_actions=auto_actions,
+            verified_by_id=(current_user.id if is_assigned_clin_upload else None),
+            verified_by_name=(current_user.display_name if is_assigned_clin_upload else None),
+            verified_at=(now if is_assigned_clin_upload else None),
             hold_for_clinician_review=bool(hold_for_clinician_review),
             uploaded_by_role=getattr(current_user, "role", None),
             needs_parsing_review=needs_parsing_review,
@@ -1461,6 +1521,9 @@ class ReportService:
         rep.reviewed_by_id = current_user.id
         rep.reviewed_by_name = current_user.display_name
         rep.reviewed_at = now
+        rep.verified_by_id = current_user.id
+        rep.verified_by_name = current_user.display_name
+        rep.verified_at = now
         if payload.clinician_note is not None:
             rep.clinician_note = payload.clinician_note.strip()[:1000] or None
         await rep.save()
@@ -1514,6 +1577,9 @@ class ReportService:
         rep.reviewed_by_id = current_user.id
         rep.reviewed_by_name = current_user.display_name
         rep.reviewed_at = now
+        rep.verified_by_id = current_user.id
+        rep.verified_by_name = current_user.display_name
+        rep.verified_at = now
         composed_note = (
             f"What we found: {found}\n"
             f"What it means: {means}\n"
@@ -1722,6 +1788,9 @@ class ReportService:
             reviewed_by_id=current_user.id,
             reviewed_by_name=current_user.display_name,
             reviewed_at=now,
+            verified_by_id=current_user.id,
+            verified_by_name=current_user.display_name,
+            verified_at=now,
             clinician_note=(payload.clinician_note.strip()[:1000] if payload.clinician_note and payload.clinician_note.strip() else reason[:1000]),
             hold_for_clinician_review=keep_held,
             uploaded_by_role=getattr(orig, "uploaded_by_role", None),

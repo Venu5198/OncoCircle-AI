@@ -267,6 +267,8 @@ class PainPinService:
             red_flag_reason=pin.red_flag_reason,
             patient_summary=pin.patient_summary,
             clinician_clinical_note=pin.clinician_clinical_note,
+            removal_requested_at=ensure_utc(getattr(pin, "removal_requested_at", None)),
+            removal_request_reason=getattr(pin, "removal_request_reason", None),
             created_at=ensure_utc(pin.created_at) or utc_now(),
         )
 
@@ -399,6 +401,47 @@ class PainPinService:
         rows = await PainPin.find(query).sort("-created_at").limit(80).to_list()
         return [self.to_out(r) for r in rows]
 
+    async def request_pin_removal(
+        self,
+        current_user: User,
+        pin_id: str,
+        *,
+        reason: Optional[str] = None,
+        ip_address: Optional[str] = None,
+    ) -> PainPinOut:
+        oid = parse_object_id(pin_id, "pin_id")
+        pin = await PainPin.get(oid)
+        if pin is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pain pin not found")
+        circle = await self.circle_service.require_access(
+            current_user, str(pin.care_circle_id), scope="symptoms", audit_action="view_pin_for_removal_request", ip_address=ip_address
+        )
+        if current_user.id not in (circle.patient_id, pin.created_by_id) and current_user.id not in circle.clinician_ids:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not permitted to request removal of this pin")
+        clean_reason = (reason or "").strip()[:500] or None
+        pin.removal_requested_at = utc_now()
+        pin.removal_requested_by_id = current_user.id
+        pin.removal_request_reason = clean_reason
+        await pin.save()
+        from backend.app.services.medical.audit_service import AuditService
+
+        await AuditService().record(
+            actor_id=current_user.id,
+            patient_id=circle.patient_id,
+            care_circle_id=circle.id,
+            action="request_pain_pin_removal",
+            resource_type="pain_pin",
+            resource_id=str(pin.id),
+            reason=clean_reason,
+            ip_address=ip_address,
+        )
+        await ws_manager.broadcast_to_users(
+            [str(uid) for uid in circle.clinician_ids],
+            WSEventType.CLINICAL_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "pain_pin_removal_requested", "pin_id": str(pin.id)},
+        )
+        return self.to_out(pin)
+
     async def delete_pin(
         self, current_user: User, pin_id: str, *, ip_address: Optional[str] = None
     ) -> dict[str, str]:
@@ -411,5 +454,13 @@ class PainPinService:
         )
         if current_user.id not in (circle.patient_id, pin.created_by_id) and current_user.id not in circle.clinician_ids:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not permitted to remove this pin")
+        linked_alert = await TriageAlert.find_one(
+            {"care_circle_id": pin.care_circle_id, "source_id": pin.id}
+        )
+        if linked_alert is not None and current_user.role != "clinician":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This pain pin is linked to a safety alert and cannot be deleted. Use Request Removal to ask your clinician to review it.",
+            )
         await pin.delete()
         return {"status": "deleted"}
