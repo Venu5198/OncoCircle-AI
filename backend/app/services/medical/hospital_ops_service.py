@@ -1111,6 +1111,8 @@ class HospitalOpsService:
         if not (user.role == "hospital_admin" and getattr(circle.consent_settings, "hospital_admin_dropbox_only", False)):
             reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).to_list()
             for r in reports:
+                if getattr(r, "record_status", "active") != "active":
+                    continue
                 is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
                 hide_details = is_held and user.role in ("patient", "caregiver")
                 sub = (
@@ -1313,6 +1315,8 @@ class HospitalOpsService:
         reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").to_list()
         latest_anc = None
         for rep in reports:
+            if getattr(rep, "record_status", "active") != "active":
+                continue
             if getattr(rep, "needs_parsing_review", False):
                 continue
             is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
@@ -1409,7 +1413,10 @@ class HospitalOpsService:
         loc = getattr(circle, "cancer_localization", None)
         hide_loc = False
         if loc and loc.source_report_title:
-            loc_or_conds: list[dict] = [{"needs_parsing_review": True}]
+            loc_or_conds: list[dict] = [
+                {"needs_parsing_review": True},
+                {"record_status": {"$in": ["dismissed", "superseded"]}},
+            ]
             if user.role in ("patient", "caregiver"):
                 loc_or_conds.append({"hold_for_clinician_review": True, "released_to_patient_at": None})
             bad_loc_rep = await MedicalReport.find_one(
@@ -1481,6 +1488,8 @@ class HospitalOpsService:
 
         reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(10).to_list()
         for r in reports:
+            if getattr(r, "record_status", "active") != "active":
+                continue
             if getattr(r, "needs_parsing_review", False):
                 continue
             is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)

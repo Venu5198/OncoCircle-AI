@@ -260,6 +260,8 @@ class ClinicianService:
         lab_dates: dict[str, object] = {}
         blocked_markers: set[str] = set()
         for rep in reports_desc:
+            if getattr(rep, "record_status", "active") in ("dismissed", "superseded"):
+                continue
             rep_dt = ensure_utc(getattr(rep, "report_date", None)) or ensure_utc(getattr(rep, "created_at", None)) or now
             if getattr(rep, "needs_parsing_review", False):
                 blockers.append(
@@ -353,7 +355,12 @@ class ClinicianService:
         blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours = ClinicianService._collect_clearance_labs(reports_desc)
         hold_flags.extend(blockers)
 
-        trusted_reports = [r for r in reports_desc if not getattr(r, "needs_parsing_review", False)]
+        trusted_reports = [
+            r
+            for r in reports_desc
+            if getattr(r, "record_status", "active") == "active"
+            and not getattr(r, "needs_parsing_review", False)
+        ]
         if trusted_reports:
             if anc_val is not None and anc_val < 1.5:
                 hold_flags.append(f"Low ANC {anc_val} x10^9/L (< 1.5 threshold)")
@@ -550,7 +557,11 @@ class ClinicianService:
             {"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["open", "acknowledged"]}}
         ).to_list()
         report_rows = await MedicalReport.get_pymongo_collection().find(
-            {"care_circle_id": {"$in": circle_ids}, "reviewed_at": None},
+            {
+                "care_circle_id": {"$in": circle_ids},
+                "reviewed_at": None,
+                "record_status": {"$nin": ["dismissed", "superseded"]},
+            },
             {"care_circle_id": 1},
         ).to_list(length=None)
         order_rows = await ClinicalOrder.get_pymongo_collection().find(
@@ -637,10 +648,15 @@ class ClinicianService:
         ).sort([("pinned_for_oncologist", -1), ("severity", -1), ("created_at", -1)]).to_list()
         sym_docs = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(20).to_list()
         rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(20).to_list()
-        parse_rev_ids = {str(r.id) for r in rep_docs if getattr(r, "needs_parsing_review", False)}
-        if parse_rev_ids:
+        excluded_rep_ids = {
+            str(r.id)
+            for r in rep_docs
+            if getattr(r, "needs_parsing_review", False)
+            or getattr(r, "record_status", "active") in ("dismissed", "superseded")
+        }
+        if excluded_rep_ids:
             open_alerts_docs = [
-                a for a in open_alerts_docs if not TriageService.is_alert_from_excluded_report(a, parse_rev_ids)
+                a for a in open_alerts_docs if not TriageService.is_alert_from_excluded_report(a, excluded_rep_ids)
             ]
         order_docs = await ClinicalOrder.find(ClinicalOrder.care_circle_id == circle.id).sort("-created_at").limit(40).to_list()
         note_docs = await ClinicalNote.find(ClinicalNote.care_circle_id == circle.id).sort("-created_at").limit(40).to_list()
@@ -653,7 +669,11 @@ class ClinicianService:
         ).sort("-created_at").first_or_none()
         active_meds = await self.med_service.list_medications(clinician, str(circle.id))
 
-        pending_reports = sum(1 for r in rep_docs if r.reviewed_at is None)
+        pending_reports = sum(
+            1
+            for r in rep_docs
+            if r.reviewed_at is None and getattr(r, "record_status", "active") == "active"
+        )
         open_orders = sum(1 for o in order_docs if o.status in ("ordered", "in_progress"))
         roster_item = self._build_roster_item(
             circle,
@@ -697,10 +717,21 @@ class ClinicianService:
         clearance = self._build_clearance_assessment(active_cycle, rep_docs, sym_docs, open_alerts_docs)
         lab_deltas = [LabDeltaWarningOut(**w) for w in self.report_service.compute_lab_deltas(rep_docs)]
 
-        # Latest CTCAE v5 summary combining latest symptom grades + latest lab biomarker grades
+        # Latest CTCAE v5 summary combining latest symptom grades + latest active trusted lab biomarker grades
         ctcae_summary: dict[str, int] = dict(getattr(sym_docs[0], "ctcae_grades", {}) or {}) if sym_docs else {}
-        if rep_docs:
-            for b in rep_docs[0].biomarkers:
+        latest_active_rep = next(
+            (
+                r
+                for r in rep_docs
+                if getattr(r, "record_status", "active") == "active"
+                and not getattr(r, "needs_parsing_review", False)
+            ),
+            None,
+        )
+        if latest_active_rep is not None:
+            for b in latest_active_rep.biomarkers:
+                if getattr(b, "needs_review", False) or b.flag == "needs_review":
+                    continue
                 g = self.report_service.grade_biomarker_ctcae(b.name, b.value)
                 if g is not None and g > 0:
                     ctcae_summary[f"lab_{b.name.lower()}"] = g
@@ -1033,8 +1064,9 @@ class ClinicianService:
         if p.active_regimen:
             obj_parts.append(f"Regimen {p.active_regimen} Day {p.cycle_day or 1}/{p.cycle_length_days or 21}")
         if detail.recent_reports:
-            trusted_reps = [r for r in detail.recent_reports if not getattr(r, "needs_parsing_review", False)]
-            flagged_reps = [r for r in detail.recent_reports if getattr(r, "needs_parsing_review", False)]
+            active_reps = [r for r in detail.recent_reports if getattr(r, "record_status", "active") == "active"]
+            trusted_reps = [r for r in active_reps if not getattr(r, "needs_parsing_review", False)]
+            flagged_reps = [r for r in active_reps if getattr(r, "needs_parsing_review", False)]
             if flagged_reps:
                 obj_parts.append(
                     f"Parsing Review Required (values excluded): {', '.join(r.title for r in flagged_reps[:2])}"

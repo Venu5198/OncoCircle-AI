@@ -22,6 +22,8 @@ class PhiAuditLog(Document):
     action: str = Field(..., max_length=60)
     resource_type: str = Field(..., max_length=60)
     resource_id: Optional[str] = Field(default=None, max_length=64)
+    reason: Optional[str] = Field(default=None, max_length=1000)
+    details: Optional[dict] = Field(default=None)
     ip_address: Optional[str] = Field(default=None, max_length=64)
     created_at: datetime = Field(default_factory=utc_now)
 

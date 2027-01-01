@@ -8,7 +8,13 @@ from fastapi.responses import Response
 
 from backend.app.dependencies import get_current_user, rate_limit
 from backend.app.models.user import User
-from backend.app.schemas.medical import DocumentPreviewOut, MedicalReportOut, ReportReviewRequest
+from backend.app.schemas.medical import (
+    DocumentPreviewOut,
+    MedicalReportOut,
+    ReportCorrectRequest,
+    ReportDismissRequest,
+    ReportReviewRequest,
+)
 from backend.app.services.medical.report_service import ReportService
 
 router = APIRouter(prefix="/api", tags=["medical-reports"])
@@ -88,6 +94,32 @@ async def release_held_medical_report(
 ) -> MedicalReportOut:
     ip = request.client.host if request.client else None
     return await ReportService().release_report_to_patient(current_user, report_id, payload, ip_address=ip)
+
+
+@router.post("/reports/{report_id}/dismiss", response_model=MedicalReportOut)
+async def dismiss_medical_report(
+    report_id: str,
+    payload: ReportDismissRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> MedicalReportOut:
+    ip = request.client.host if request.client else None
+    return await ReportService().dismiss_report(current_user, report_id, payload, ip_address=ip)
+
+
+@router.post(
+    "/reports/{report_id}/correct",
+    response_model=MedicalReportOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def correct_medical_report(
+    report_id: str,
+    payload: ReportCorrectRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> MedicalReportOut:
+    ip = request.client.host if request.client else None
+    return await ReportService().correct_report(current_user, report_id, payload, ip_address=ip)
 
 
 @router.post("/reports/preview-extract", response_model=DocumentPreviewOut)

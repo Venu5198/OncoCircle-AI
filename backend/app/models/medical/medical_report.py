@@ -68,6 +68,17 @@ class MedicalReport(Document):
     released_by_name: Optional[str] = Field(default=None, max_length=100)
     needs_parsing_review: bool = False
     parsing_review_note: Optional[str] = Field(default=None, max_length=1000)
+    record_status: Literal["active", "dismissed", "superseded"] = "active"
+    dismissed_by_id: Optional[PydanticObjectId] = None
+    dismissed_by_name: Optional[str] = Field(default=None, max_length=100)
+    dismissed_at: Optional[datetime] = None
+    dismiss_reason: Optional[str] = Field(default=None, max_length=1000)
+    supersedes_report_id: Optional[PydanticObjectId] = None
+    superseded_by_report_id: Optional[PydanticObjectId] = None
+    corrected_by_id: Optional[PydanticObjectId] = None
+    corrected_by_name: Optional[str] = Field(default=None, max_length=100)
+    corrected_at: Optional[datetime] = None
+    correction_reason: Optional[str] = Field(default=None, max_length=1000)
     disclaimer: str = (
         "Informational support only — not a medical diagnosis. Always review lab results and treatment changes with your oncology team."
     )

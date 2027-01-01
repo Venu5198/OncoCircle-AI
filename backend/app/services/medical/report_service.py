@@ -1,6 +1,7 @@
 """Medical PDF/image report vault, biomarker extraction, and plain-language AI explainer."""
 
 import io
+import math
 import re
 import uuid
 from datetime import datetime
@@ -22,14 +23,18 @@ from backend.app.models.medical.treatment_cycle import TreatmentCycle
 from backend.app.models.medical.triage_alert import TriageAlert
 from backend.app.models.user import User
 from backend.app.schemas.medical import (
+    BiomarkerCorrectionItem,
     BiomarkerOut,
     DocumentPreviewOut,
     MedicalReportOut,
+    ReportCorrectRequest,
+    ReportDismissRequest,
     ReportReviewRequest,
     SuggestedMedicationOut,
 )
 from backend.app.services.agent.model_router import ModelRouter
 from backend.app.services.medical.anatomy_localization import extract_cancer_localization, localization_to_out
+from backend.app.services.medical.audit_service import AuditService
 from backend.app.services.medical.care_circle_service import CareCircleService
 from backend.app.services.medical.document_extractor import (
     ExtractedChartData,
@@ -209,6 +214,59 @@ class ReportService:
         return None, first_tok, True
 
     @staticmethod
+    def build_verified_biomarker(item: BiomarkerCorrectionItem) -> BiomarkerItem:
+        """Convert and flag a clinician-corrected biomarker using the canonical spec table (never trusts caller flags)."""
+        raw_name = (item.name or "").strip().lower()
+        spec = next((s for s in BIOMARKER_SPECS if s[0].lower() == raw_name), None)
+        if spec is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unknown biomarker name '{item.name}'.",
+            )
+        canon_name, _label_re, canonical_unit, ref_range, low, high, crit, family = spec
+        if not math.isfinite(item.value) or item.value < 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid numeric value for {canon_name}.",
+            )
+        unit_clean = (item.unit or "").strip()
+        factor, matched_unit, _is_unknown = ReportService._match_unit_conversion(family, unit_clean)
+        if factor is None or not matched_unit:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Missing or unrecognized unit '{unit_clean}' for {canon_name}. Expected convertible unit for {canonical_unit}.",
+            )
+        val = round(item.value * factor, 3) if abs(factor - 1.0) > 1e-9 else item.value
+        val = round(val, 2) if val >= 1.0 else round(val, 3)
+        converted_from = matched_unit if abs(factor - 1.0) > 1e-9 else None
+        flag = "normal"
+        if canon_name in HIGH_IS_ABNORMAL_BIOMARKERS:
+            if val >= crit:
+                flag = "critical"
+            elif val > high:
+                flag = "high"
+            elif low > 0 and val < low:
+                flag = "low"
+        else:
+            if val <= crit:
+                flag = "critical"
+            elif val < low:
+                flag = "low"
+            elif val > high:
+                flag = "high"
+        return BiomarkerItem(
+            name=canon_name,
+            value=val,
+            unit=canonical_unit,
+            ref_range=ref_range,
+            flag=flag,
+            raw_text=f"{canon_name}: {item.value} {unit_clean} (clinician-verified)",
+            raw_unit=matched_unit,
+            converted_from_unit=converted_from,
+            needs_review=False,
+        )
+
+    @staticmethod
     def parse_biomarkers(text: str) -> list[BiomarkerItem]:
         if not text:
             return []
@@ -386,8 +444,13 @@ class ReportService:
 
     @staticmethod
     def compute_lab_deltas(reports_desc: list[MedicalReport]) -> list[dict]:
-        """Detect significant organ-safety upward trends or marrow drops across consecutive trusted reports."""
-        trusted = [r for r in reports_desc if not getattr(r, "needs_parsing_review", False)]
+        """Detect significant organ-safety upward trends or marrow drops across consecutive active trusted reports."""
+        trusted = [
+            r
+            for r in reports_desc
+            if getattr(r, "record_status", "active") == "active"
+            and not getattr(r, "needs_parsing_review", False)
+        ]
         if len(trusted) < 2:
             return []
         ordered = sorted(trusted, key=lambda r: ensure_utc(r.report_date) or utc_now())
@@ -605,6 +668,17 @@ class ReportService:
             released_by_name=getattr(rep, "released_by_name", None),
             needs_parsing_review=needs_parse_rev,
             parsing_review_note=None if should_redact else getattr(rep, "parsing_review_note", None),
+            record_status=getattr(rep, "record_status", "active") or "active",
+            dismissed_by_id=str(rep.dismissed_by_id) if getattr(rep, "dismissed_by_id", None) else None,
+            dismissed_by_name=getattr(rep, "dismissed_by_name", None),
+            dismissed_at=ensure_utc(getattr(rep, "dismissed_at", None)),
+            dismiss_reason=None if should_redact else getattr(rep, "dismiss_reason", None),
+            supersedes_report_id=str(rep.supersedes_report_id) if getattr(rep, "supersedes_report_id", None) else None,
+            superseded_by_report_id=str(rep.superseded_by_report_id) if getattr(rep, "superseded_by_report_id", None) else None,
+            corrected_by_id=str(rep.corrected_by_id) if getattr(rep, "corrected_by_id", None) else None,
+            corrected_by_name=getattr(rep, "corrected_by_name", None),
+            corrected_at=ensure_utc(getattr(rep, "corrected_at", None)),
+            correction_reason=None if should_redact else getattr(rep, "correction_reason", None),
             disclaimer=rep.disclaimer,
             created_at=ensure_utc(rep.created_at) or utc_now(),
         )
@@ -1151,10 +1225,24 @@ class ReportService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the patient, uploader, or clinician may delete a report",
             )
-        root = self.settings.resolved_storage_path.resolve()
-        disk_path = (root / rep.storage_path).resolve()
-        if disk_path.is_relative_to(root) and disk_path.is_file():
-            disk_path.unlink(missing_ok=True)
+        rec_status = getattr(rep, "record_status", "active") or "active"
+        if (
+            rec_status in ("dismissed", "superseded")
+            or getattr(rep, "superseded_by_report_id", None) is not None
+            or getattr(rep, "supersedes_report_id", None) is not None
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Dismissed, superseded, or corrected reports are retained for clinical audit and cannot be deleted.",
+            )
+        shared_refs = await MedicalReport.find(
+            {"storage_path": rep.storage_path, "_id": {"$ne": rep.id}}
+        ).count()
+        if shared_refs == 0:
+            root = self.settings.resolved_storage_path.resolve()
+            disk_path = (root / rep.storage_path).resolve()
+            if disk_path.is_relative_to(root) and disk_path.is_file():
+                disk_path.unlink(missing_ok=True)
         await rep.delete()
         return {"status": "deleted", "report_id": report_id}
 
@@ -1205,3 +1293,239 @@ class ReportService:
         ip_address: Optional[str] = None,
     ) -> MedicalReportOut:
         return await self.review_report(current_user, report_id, payload, ip_address=ip_address)
+
+    async def dismiss_report(
+        self,
+        current_user: User,
+        report_id: str,
+        payload: ReportDismissRequest,
+        *,
+        ip_address: Optional[str] = None,
+    ) -> MedicalReportOut:
+        reason = (payload.reason or "").strip()
+        if len(reason) < 3:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A reason (at least 3 characters) is required to dismiss a report.",
+            )
+        oid = parse_object_id(report_id, "report_id")
+        rep = await MedicalReport.get(oid)
+        if rep is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+        if current_user.role != "clinician":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician may dismiss a report.",
+            )
+        circle = await self.circle_service.require_access(
+            current_user, str(rep.care_circle_id), scope="reports", audit_action="view_report_for_dismiss", ip_address=ip_address
+        )
+        if current_user.id not in circle.clinician_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician may dismiss a report.",
+            )
+        if (getattr(rep, "record_status", "active") or "active") != "active":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Report is already {getattr(rep, 'record_status', 'inactive')} and cannot be dismissed again.",
+            )
+        now = utc_now()
+        rep.record_status = "dismissed"
+        rep.dismissed_by_id = current_user.id
+        rep.dismissed_by_name = current_user.display_name
+        rep.dismissed_at = now
+        rep.dismiss_reason = reason[:1000]
+        await rep.save()
+        await AuditService().record(
+            actor_id=current_user.id,
+            patient_id=circle.patient_id,
+            care_circle_id=circle.id,
+            action="dismiss_report",
+            resource_type="medical_report",
+            resource_id=str(rep.id),
+            reason=reason[:1000],
+            details={
+                "original_title": rep.title,
+                "previous_status": "active",
+                "new_status": "dismissed",
+            },
+            ip_address=ip_address,
+        )
+        from backend.app.services.medical.clinician_service import ClinicianService
+
+        await ClinicianService.invalidate_roster_cache_for_circle(circle)
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CLINICAL_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "report_dismissed", "report_id": str(rep.id)},
+        )
+        return self.to_out(rep)
+
+    async def correct_report(
+        self,
+        current_user: User,
+        report_id: str,
+        payload: ReportCorrectRequest,
+        *,
+        ip_address: Optional[str] = None,
+    ) -> MedicalReportOut:
+        reason = (payload.reason or "").strip()
+        if len(reason) < 3:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A reason (at least 3 characters) is required to correct a report.",
+            )
+        oid = parse_object_id(report_id, "report_id")
+        orig = await MedicalReport.get(oid)
+        if orig is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+        if current_user.role != "clinician":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician may correct a report.",
+            )
+        circle = await self.circle_service.require_access(
+            current_user, str(orig.care_circle_id), scope="reports", audit_action="view_report_for_correct", ip_address=ip_address
+        )
+        if current_user.id not in circle.clinician_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician may correct a report.",
+            )
+        if (getattr(orig, "record_status", "active") or "active") != "active":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Report is already {getattr(orig, 'record_status', 'inactive')} and cannot be corrected again.",
+            )
+        verified_items = [self.build_verified_biomarker(it) for it in payload.biomarkers]
+        if payload.replace_all:
+            merged = list(verified_items)
+        else:
+            verified_by_name = {b.name: b for b in verified_items}
+            merged = []
+            seen: set[str] = set()
+            for old_b in orig.biomarkers:
+                if old_b.name in verified_by_name:
+                    merged.append(verified_by_name[old_b.name])
+                    seen.add(old_b.name)
+                else:
+                    merged.append(old_b.model_copy())
+                    seen.add(old_b.name)
+            for new_b in verified_items:
+                if new_b.name not in seen:
+                    merged.append(new_b)
+                    seen.add(new_b.name)
+
+        still_review = [b for b in merged if getattr(b, "needs_review", False) or b.flag == "needs_review"]
+        needs_parsing_review = bool(still_review)
+        parsing_review_note = (
+            "Unit missing or unrecognized for: "
+            + ", ".join(f"{b.name} ('{b.raw_text or b.value}')" for b in still_review)
+            + ". Verify original PDF before acting."
+            if still_review
+            else None
+        )
+        now = utc_now()
+        orig_was_held = bool(getattr(orig, "hold_for_clinician_review", False)) and not getattr(orig, "released_to_patient_at", None)
+        keep_held = orig_was_held and not bool(payload.release_to_patient)
+        trusted_bm = [b for b in merged if not (getattr(b, "needs_review", False) or b.flag == "needs_review")]
+        summary_parts = [f"Clinician-verified correction of '{orig.title}' ({reason})."]
+        if trusted_bm:
+            summary_parts.append(
+                "Lab values: " + "; ".join(f"{b.name} is {b.value} {b.unit} ({b.flag}, ref {b.ref_range})" for b in trusted_bm) + "."
+            )
+        if still_review:
+            summary_parts.append(
+                "Still awaiting verification: " + ", ".join(b.raw_text or b.name for b in still_review) + "."
+            )
+        summary = " ".join(summary_parts) + " " + NON_DIAGNOSTIC_DISCLAIMER
+        preserved_date = ensure_utc(payload.report_date) or ensure_utc(orig.report_date) or now
+
+        corrected = MedicalReport(
+            care_circle_id=orig.care_circle_id,
+            patient_id=orig.patient_id,
+            uploaded_by_id=orig.uploaded_by_id,
+            title=orig.title,
+            category=orig.category,
+            report_date=preserved_date,
+            original_filename=orig.original_filename,
+            stored_filename=orig.stored_filename,
+            mime_type=orig.mime_type,
+            size=orig.size,
+            storage_path=orig.storage_path,
+            extracted_text=orig.extracted_text,
+            biomarkers=merged,
+            ai_plain_summary=summary,
+            doctor_questions=list(orig.doctor_questions or []),
+            cancer_localization=orig.cancer_localization,
+            auto_filled_fields=dict(getattr(orig, "auto_filled_fields", None) or {}),
+            suggested_medications=list(getattr(orig, "suggested_medications", None) or []),
+            suggested_discharge=getattr(orig, "suggested_discharge", None),
+            auto_actions=[f"Clinician-verified correction by {current_user.display_name}: {reason}"],
+            reviewed_by_id=current_user.id,
+            reviewed_by_name=current_user.display_name,
+            reviewed_at=now,
+            clinician_note=(payload.clinician_note.strip()[:1000] if payload.clinician_note and payload.clinician_note.strip() else reason[:1000]),
+            hold_for_clinician_review=keep_held,
+            released_to_patient_at=(now if (orig_was_held and payload.release_to_patient) else getattr(orig, "released_to_patient_at", None)),
+            released_by_name=(current_user.display_name if (orig_was_held and payload.release_to_patient) else getattr(orig, "released_by_name", None)),
+            needs_parsing_review=needs_parsing_review,
+            parsing_review_note=parsing_review_note,
+            record_status="active",
+            supersedes_report_id=orig.id,
+            corrected_by_id=current_user.id,
+            corrected_by_name=current_user.display_name,
+            corrected_at=now,
+            correction_reason=reason[:1000],
+            disclaimer=NON_DIAGNOSTIC_DISCLAIMER,
+            created_at=now,
+        )
+        await corrected.insert()
+
+        # Preserve original fields verbatim; only link supersession metadata
+        orig.record_status = "superseded"
+        orig.superseded_by_report_id = corrected.id
+        orig.corrected_by_id = current_user.id
+        orig.corrected_by_name = current_user.display_name
+        orig.corrected_at = now
+        orig.correction_reason = reason[:1000]
+        await orig.save()
+
+        safety_actions = await self._handle_pre_chemo_safety_flags(circle, corrected, merged, keep_held)
+        if safety_actions:
+            corrected.auto_actions = [*corrected.auto_actions, *safety_actions]
+            await corrected.save()
+
+        await AuditService().record(
+            actor_id=current_user.id,
+            patient_id=circle.patient_id,
+            care_circle_id=circle.id,
+            action="correct_report",
+            resource_type="medical_report",
+            resource_id=str(orig.id),
+            reason=reason[:1000],
+            details={
+                "original_report_id": str(orig.id),
+                "corrected_report_id": str(corrected.id),
+                "original_biomarkers": [b.model_dump() for b in orig.biomarkers],
+                "corrected_biomarkers": [b.model_dump() for b in merged],
+            },
+            ip_address=ip_address,
+        )
+        from backend.app.services.medical.clinician_service import ClinicianService
+
+        await ClinicianService.invalidate_roster_cache_for_circle(circle)
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CLINICAL_UPDATED,
+            {
+                "care_circle_id": str(circle.id),
+                "kind": "report_corrected",
+                "original_report_id": str(orig.id),
+                "report_id": str(corrected.id),
+            },
+        )
+        return self.to_out(corrected)

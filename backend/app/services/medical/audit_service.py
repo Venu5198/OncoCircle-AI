@@ -26,6 +26,8 @@ class AuditService:
         action: str,
         resource_type: str,
         resource_id: Optional[str] = None,
+        reason: Optional[str] = None,
+        details: Optional[dict] = None,
         ip_address: Optional[str] = None,
         actor_label: Optional[str] = None,
         actor_role: Optional[str] = None,
@@ -39,6 +41,8 @@ class AuditService:
             action=action[:60],
             resource_type=resource_type[:60],
             resource_id=resource_id[:64] if resource_id else None,
+            reason=reason[:1000] if reason else None,
+            details=details,
             ip_address=ip_address[:64] if ip_address else None,
             created_at=utc_now(),
         )
@@ -69,6 +73,8 @@ class AuditService:
                         action=row.action,
                         resource_type=row.resource_type,
                         resource_id=row.resource_id,
+                        reason=getattr(row, "reason", None),
+                        details=getattr(row, "details", None),
                         ip_address=row.ip_address,
                         created_at=ensure_utc(row.created_at) or utc_now(),
                     )

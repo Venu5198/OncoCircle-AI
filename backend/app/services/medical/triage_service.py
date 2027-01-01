@@ -404,7 +404,7 @@ class TriageService:
 
     @staticmethod
     async def get_parsing_review_report_ids(circle_ids: list[PydanticObjectId]) -> set[str]:
-        """Return string IDs of reports flagged with needs_parsing_review=True."""
+        """Return string IDs of reports excluded from clinical summaries (needs_parsing_review, dismissed, or superseded)."""
         if not circle_ids:
             return set()
         from backend.app.models.medical.medical_report import MedicalReport
@@ -412,7 +412,10 @@ class TriageService:
         rows = await MedicalReport.get_pymongo_collection().find(
             {
                 "care_circle_id": {"$in": circle_ids},
-                "needs_parsing_review": True,
+                "$or": [
+                    {"needs_parsing_review": True},
+                    {"record_status": {"$in": ["dismissed", "superseded"]}},
+                ],
             },
             {"_id": 1},
         ).to_list(length=200)

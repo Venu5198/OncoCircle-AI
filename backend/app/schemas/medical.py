@@ -107,6 +107,8 @@ class PhiAuditLogOut(BaseModel):
     action: str
     resource_type: str
     resource_id: Optional[str] = None
+    reason: Optional[str] = None
+    details: Optional[dict] = None
     ip_address: Optional[str] = None
     created_at: datetime
 
@@ -362,6 +364,17 @@ class MedicalReportOut(BaseModel):
     released_by_name: Optional[str] = None
     needs_parsing_review: bool = False
     parsing_review_note: Optional[str] = None
+    record_status: Literal["active", "dismissed", "superseded"] = "active"
+    dismissed_by_id: Optional[str] = None
+    dismissed_by_name: Optional[str] = None
+    dismissed_at: Optional[datetime] = None
+    dismiss_reason: Optional[str] = None
+    supersedes_report_id: Optional[str] = None
+    superseded_by_report_id: Optional[str] = None
+    corrected_by_id: Optional[str] = None
+    corrected_by_name: Optional[str] = None
+    corrected_at: Optional[datetime] = None
+    correction_reason: Optional[str] = None
     disclaimer: str
     created_at: datetime
 
@@ -369,6 +382,25 @@ class MedicalReportOut(BaseModel):
 class ReportReviewRequest(BaseModel):
     clinician_note: Optional[str] = Field(default=None, max_length=1000)
     release_to_patient: bool = True
+
+
+class ReportDismissRequest(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=1000)
+
+
+class BiomarkerCorrectionItem(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    value: float = Field(..., ge=0.0)
+    unit: str = Field(..., min_length=1, max_length=40)
+
+
+class ReportCorrectRequest(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=1000)
+    biomarkers: list[BiomarkerCorrectionItem] = Field(..., min_length=1, max_length=30)
+    report_date: Optional[datetime] = None
+    clinician_note: Optional[str] = Field(default=None, max_length=1000)
+    replace_all: bool = False
+    release_to_patient: bool = False
 
 
 class StatusBroadcastRequest(BaseModel):
