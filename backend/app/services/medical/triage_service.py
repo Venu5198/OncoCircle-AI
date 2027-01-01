@@ -229,6 +229,7 @@ class TriageService:
             acknowledged_by=str(alert.acknowledged_by) if alert.acknowledged_by else None,
             acknowledged_at=ensure_utc(alert.acknowledged_at),
             resolved_by=str(alert.resolved_by) if alert.resolved_by else None,
+            resolved_by_name=getattr(alert, "resolved_by_name", None),
             resolved_at=ensure_utc(alert.resolved_at),
             resolution_note=alert.resolution_note,
             pinned_for_oncologist=bool(getattr(alert, "pinned_for_oncologist", False)),
@@ -545,13 +546,39 @@ class TriageService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
         scope = "symptoms" if alert.source_type == "symptom" else ("meds" if alert.source_type == "missed_med" else "general")
         circle = await self.circle_service.require_access(current_user, str(alert.care_circle_id), scope=scope)
+        if alert.severity == "red" and (
+            current_user.role != "clinician" or current_user.id not in circle.clinician_ids
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician may resolve a RED alert affecting treatment clearance.",
+            )
+        note = (payload.note or "").strip()
+        if len(note) < 3:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A resolution note (at least 3 characters) is required to resolve an alert.",
+            )
         if alert.status == "resolved":
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Alert already resolved")
         alert.status = "resolved"
         alert.resolved_by = current_user.id
+        alert.resolved_by_name = current_user.display_name
         alert.resolved_at = utc_now()
-        alert.resolution_note = payload.note.strip() if payload.note else None
+        alert.resolution_note = note[:500]
         await alert.save()
+        from backend.app.services.medical.audit_service import AuditService
+
+        await AuditService().record(
+            actor_id=current_user.id,
+            patient_id=circle.patient_id,
+            care_circle_id=circle.id,
+            action="resolve_triage_alert",
+            resource_type="triage_alert",
+            resource_id=str(alert.id),
+            reason=note[:500],
+            details={"severity": alert.severity, "title": alert.title},
+        )
         patient = await self.user_repo.get_by_id(circle.patient_id)
         return await self._to_alert_out(alert, patient.display_name if patient else "Patient")
 

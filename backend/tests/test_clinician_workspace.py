@@ -273,7 +273,7 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
         headers=p_hdr,
     ).status_code == 201
     for al in client.get("/api/triage-alerts?only_open=true", headers=d_hdr).json():
-        assert client.post(f"/api/alerts/{al['id']}/resolve", json={"resolution_note": "Resolved"}, headers=d_hdr).status_code == 200
+        assert client.post(f"/api/alerts/{al['id']}/resolve", json={"note": "Resolved"}, headers=d_hdr).status_code == 200
     async def _age_symptoms() -> None:
         from backend.app.models.medical.symptom_log import SymptomLog
         for s in await SymptomLog.find_all().to_list():

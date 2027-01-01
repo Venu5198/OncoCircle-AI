@@ -48,7 +48,17 @@
 | CHEMO-05 | `oxaliplatin` | `700.0` | `850.0` | `mg/m2` | NCCN Neuropathy SOP | PENDING | _blank_ |
 | CHEMO-06 | `bleomycin` | `300.0` | `400.0` | `U` | NCCN Pulmonary Toxicity SOP | PENDING | _blank_ |
 
-## 4. Sign-Off Gate Before Changing Any Live Threshold
+## 4. Pre-Chemo Clearance Hold Time Windows (Pending Oncologist Sign-Off)
+
+> **STATUS: PENDING ONCOLOGIST APPROVAL — values in code have NOT been changed.**
+
+| Window ID | Hold Condition | Current Value in Code | Where Defined | How It Behaves Today | Oncologist Decision | Approved By / Date |
+| --- | --- | --- | --- | --- | --- | --- |
+| WIN-01 | **Fever `>= 38.0°C`** | **`48 hours`** (`timedelta(hours=48)`) | `clinician_service.py` (`cutoff_48h`) | Blocks pre-chemo clearance (`409` / `Hold Recommended`) for **48 hours** after `recorded_at`, even if the triage alert is resolved. | PENDING ONCOLOGIST APPROVAL | _blank_ |
+| WIN-02 | **CTCAE Grade 3+ symptom** | **`48 hours`** (`timedelta(hours=48)`) | `clinician_service.py` (`cutoff_48h`, same window) | Blocks pre-chemo clearance (`409` / `Hold Recommended`) for **48 hours** after `recorded_at`, even if the triage alert is resolved. Confirm whether Grade 3+ symptoms require a longer window or explicit MD re-assessment instead of expiring at 48h. | PENDING ONCOLOGIST APPROVAL | _blank_ |
+| WIN-03 | **Lab freshness (`ANC`, `Platelets`, `Creatinine`)** | **`72 hours`** (3 days, `LAB_MAX_AGE_HOURS=72`) | `config.py` (`lab_max_age_hours`) | Checked per lab's own `report_date`. Any lab older than **72 hours** blocks pre-chemo clearance (`409` / `Hold Recommended`). | PENDING ONCOLOGIST APPROVAL | _blank_ |
+
+## 5. Sign-Off Gate Before Changing Any Live Threshold
 
 1. Medical Oncologist fills **Guideline Citation**, **Proposed Change**, **Oncologist Decision**, and **Approved By / Date** for every row.
 2. Engineering updates live constants only in an explicit follow-up PR with paired boundary unit tests (`value == threshold - epsilon`, `value == threshold`, `value == threshold + epsilon`).

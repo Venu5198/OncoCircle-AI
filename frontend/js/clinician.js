@@ -477,11 +477,13 @@ window.LanApp = window.LanApp || {};
                 : ""
             }
             ${
-              d.recent_reports.slice(0, 3).length
+              d.recent_reports.slice(0, 6).length
                 ? `<div style="display:flex;flex-direction:column;gap:8px;">
                     ${d.recent_reports
-                      .slice(0, 3)
+                      .slice(0, 6)
                       .map((r) => {
+                        const recStatus = r.record_status || "active";
+                        const isActiveRep = recStatus === "active";
                         const bioStr = (r.biomarkers || [])
                           .slice(0, 5)
                           .map((b) => {
@@ -494,30 +496,53 @@ window.LanApp = window.LanApp || {};
                           })
                           .join(" · ");
                         return `
-                        <div class="clin-order-card">
+                        <div class="clin-order-card" style="${!isActiveRep ? "opacity:0.82;background:#f8fafc;" : ""}">
                           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-                            <strong style="font-size:0.84rem;">${esc(r.title)}</strong>
+                            <div>
+                              <strong style="font-size:0.84rem;">${esc(r.title)}</strong>
+                              <span style="font-size:0.72rem;color:var(--text-muted);margin-left:6px;">${esc(ns.api.formatDateTime(r.report_date))}</span>
+                            </div>
                             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
                               ${
-                                r.cancer_localization && r.cancer_localization.target_organ
+                                recStatus === "dismissed"
+                                  ? `<span class="badge-pill" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">DISMISSED (Original Kept)</span>`
+                                  : recStatus === "superseded"
+                                  ? `<span class="badge-pill" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">SUPERSEDED (Original Kept)</span>`
+                                  : r.supersedes_report_id
+                                  ? `<span class="badge-pill" style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;">Corrected Version</span>`
+                                  : ""
+                              }
+                              ${
+                                isActiveRep && r.cancer_localization && r.cancer_localization.target_organ
                                   ? `<button type="button" class="btn btn-secondary clin-rep-3d-btn" data-id="${esc(r.id)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;border-color:rgba(13,148,136,0.35);color:#0f766e;background:rgba(13,148,136,0.08);">🔬 View Highlighted Organ in 3D</button>`
                                   : ""
                               }
                               ${
-                                r.hold_for_clinician_review
+                                isActiveRep && r.hold_for_clinician_review
                                   ? `<span class="badge-pill" style="background:#fee2e2;color:#b91c1c;">🔒 Held from Patient</span>
                                      <button type="button" class="btn btn-primary clin-release-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Release to Patient</button>`
-                                  : r.released_to_patient_at
+                                  : isActiveRep && r.released_to_patient_at
                                   ? `<span class="badge-pill" style="background:#eaf4f7;color:#243b42;">🔓 Released</span>`
                                   : ""
                               }
                               ${
-                                r.reviewed_at
-                                  ? `<span class="badge-pill" style="background:#dcfce7;color:#166534;">Reviewed by ${esc(r.reviewed_by_name || "Clinician")}</span>`
-                                  : `<button type="button" class="btn btn-primary clin-review-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Mark Reviewed</button>`
+                                isActiveRep
+                                  ? (r.reviewed_at
+                                      ? `<span class="badge-pill" style="background:#dcfce7;color:#166534;">Reviewed by ${esc(r.reviewed_by_name || "Clinician")}</span>`
+                                      : `<button type="button" class="btn btn-primary clin-review-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Mark Reviewed</button>`)
+                                  : ""
+                              }
+                              ${
+                                isActiveRep
+                                  ? `<button type="button" class="btn btn-secondary clin-correct-rep" data-id="${esc(r.id)}" style="min-height:26px;padding:2px 9px;font-size:0.72rem;">Correct</button>
+                                     <button type="button" class="btn btn-secondary clin-dismiss-rep" data-id="${esc(r.id)}" style="min-height:26px;padding:2px 9px;font-size:0.72rem;color:#b91c1c;">Dismiss</button>`
+                                  : ""
                               }
                             </div>
                           </div>
+                          ${recStatus === "dismissed" && r.dismiss_reason ? `<div style="font-size:0.73rem;color:#475569;margin-top:3px;"><strong>Dismissed by ${esc(r.dismissed_by_name || "Clinician")}:</strong> ${esc(r.dismiss_reason)}</div>` : ""}
+                          ${recStatus === "superseded" && r.correction_reason ? `<div style="font-size:0.73rem;color:#475569;margin-top:3px;"><strong>Superseded by corrected report (${esc(r.corrected_by_name || "Clinician")}):</strong> ${esc(r.correction_reason)}</div>` : ""}
+                          ${isActiveRep && r.supersedes_report_id && r.correction_reason ? `<div style="font-size:0.73rem;color:#0369a1;margin-top:3px;"><strong>Correction (${esc(r.corrected_by_name || "Clinician")}):</strong> ${esc(r.correction_reason)}</div>` : ""}
                           ${r.needs_parsing_review ? `<div class="nadir-banner" style="background:#fffbeb;border-color:#fde68a;color:#92400e;margin-top:4px;"><strong>Needs human review:</strong> ${esc(r.parsing_review_note || "Parsing/unit review required — values excluded from clearance and trends.")}</div>` : ""}
                           ${!r.needs_parsing_review && bioStr ? `<div style="font-size:0.75rem;color:var(--text-secondary);">${esc(bioStr)}</div>` : ""}
                         </div>`;
@@ -783,7 +808,7 @@ window.LanApp = window.LanApp || {};
                         <div style="display:flex;gap:5px;flex-wrap:wrap;">
                           ${a.status === "open" ? `<button type="button" class="btn btn-secondary clin-ack-alert" data-id="${esc(a.id)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Acknowledge</button>` : ""}
                           <button type="button" class="btn btn-secondary clin-handoff-alert" data-id="${esc(a.id)}" data-title="${esc(a.title)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Pin Handoff</button>
-                          <button type="button" class="btn btn-primary clin-res-alert" data-id="${esc(a.id)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Resolve</button>
+                          <button type="button" class="btn btn-primary clin-res-alert" data-id="${esc(a.id)}" data-title="${esc(a.title)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Resolve</button>
                         </div>
                       </div>`
                       )
@@ -1209,14 +1234,22 @@ window.LanApp = window.LanApp || {};
     });
 
     hudEl.querySelectorAll(".clin-res-alert").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        try {
-          await ns.api.post(`/api/alerts/${btn.dataset.id}/resolve`, { note: "Resolved via Clinician Desk" });
-          ns.notify.toast("Alert resolved", "success");
-          loadWorkspace(selectedCircleId);
-        } catch (err) {
-          ns.notify.toast(err.message, "error");
-        }
+      btn.addEventListener("click", () => {
+        openResolveAlertModal(btn.dataset.id, btn.dataset.title || "Triage Alert", () => loadWorkspace(selectedCircleId));
+      });
+    });
+
+    hudEl.querySelectorAll(".clin-correct-rep").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rep = (d.recent_reports || []).find((x) => x.id === btn.dataset.id);
+        if (rep) openCorrectReportModal(rep, () => loadWorkspace(selectedCircleId));
+      });
+    });
+
+    hudEl.querySelectorAll(".clin-dismiss-rep").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rep = (d.recent_reports || []).find((x) => x.id === btn.dataset.id);
+        if (rep) openDismissReportModal(rep, () => loadWorkspace(selectedCircleId));
       });
     });
 
@@ -1556,8 +1589,184 @@ window.LanApp = window.LanApp || {};
     };
   }
 
+  const CANONICAL_LAB_MARKERS = [
+    "WBC", "ANC", "Hemoglobin", "Platelets", "Creatinine", "AST", "ALT", "SpO2", "Bilirubin", "CEA", "CA-125", "PSA",
+  ];
+
+  function openResolveAlertModal(alertId, title, onDone) {
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    if (!backdrop || !card) return;
+    card.innerHTML = `
+      <div class="modal-header"><h3>Resolve Clinical Alert</h3><button type="button" class="icon-btn" id="ra-close">✕</button></div>
+      <div style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:8px;"><strong>${esc(title)}</strong></div>
+      <div style="font-size:0.76rem;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 9px;margin-bottom:10px;">
+        Resolving this alert does <strong>not</strong> remove separate holds from fever, CTCAE Grade 3+ symptoms, or abnormal/stale/unreadable labs.
+      </div>
+      <form id="ra-form" style="display:flex;flex-direction:column;gap:10px;">
+        <label style="font-size:0.78rem;font-weight:700;">Resolution Note (required, min 3 chars)</label>
+        <textarea id="ra-note" class="input" rows="3" required minlength="3" maxlength="500" placeholder="Document bedside assessment, action taken, and follow-up plan..."></textarea>
+        <button type="submit" id="ra-submit" class="btn btn-primary">Confirm Resolution</button>
+      </form>
+    `;
+    backdrop.classList.remove("hidden");
+    document.getElementById("ra-close").onclick = () => backdrop.classList.add("hidden");
+    document.getElementById("ra-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const note = document.getElementById("ra-note").value.trim();
+      if (note.length < 3) {
+        ns.notify.toast("Enter at least 3 characters describing how the alert was resolved.", "error");
+        return;
+      }
+      const subBtn = document.getElementById("ra-submit");
+      subBtn.disabled = true;
+      try {
+        await ns.api.post(`/api/alerts/${alertId}/resolve`, { note });
+        backdrop.classList.add("hidden");
+        ns.notify.toast("Alert resolved with audit note", "success");
+        if (typeof onDone === "function") onDone();
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+        subBtn.disabled = false;
+      }
+    };
+  }
+
+  function openDismissReportModal(rep, onDone) {
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    if (!backdrop || !card || !rep) return;
+    card.innerHTML = `
+      <div class="modal-header"><h3>Dismiss Bad Report</h3><button type="button" class="icon-btn" id="dis-close">✕</button></div>
+      <div style="font-size:0.84rem;margin-bottom:6px;"><strong>${esc(rep.title)}</strong></div>
+      <div style="font-size:0.76rem;color:#475569;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:7px 9px;margin-bottom:10px;">
+        Original report and encrypted file are <strong>kept permanently</strong> as <strong>DISMISSED</strong> for clinical audit.
+        Dismissing a report does <strong>not</strong> clear the patient automatically — reassess clearance manually afterward.
+      </div>
+      <form id="dis-form" style="display:flex;flex-direction:column;gap:10px;">
+        <label style="font-size:0.78rem;font-weight:700;">Reason for Dismissal (required, min 3 chars)</label>
+        <textarea id="dis-reason" class="input" rows="3" required minlength="3" maxlength="1000" placeholder="e.g. Specimen clotted — repeat draw ordered; wrong patient PDF uploaded"></textarea>
+        <button type="submit" id="dis-submit" class="btn btn-danger">Confirm Dismiss (Keep Original)</button>
+      </form>
+    `;
+    backdrop.classList.remove("hidden");
+    document.getElementById("dis-close").onclick = () => backdrop.classList.add("hidden");
+    document.getElementById("dis-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const reason = document.getElementById("dis-reason").value.trim();
+      if (reason.length < 3) {
+        ns.notify.toast("Enter at least 3 characters explaining why this report is dismissed.", "error");
+        return;
+      }
+      const subBtn = document.getElementById("dis-submit");
+      subBtn.disabled = true;
+      try {
+        await ns.api.post(`/api/reports/${rep.id}/dismiss`, { reason });
+        backdrop.classList.add("hidden");
+        ns.notify.toast("Report dismissed — original kept for audit. Reassess clearance manually.", "info");
+        if (typeof onDone === "function") onDone();
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+        subBtn.disabled = false;
+      }
+    };
+  }
+
+  function _markerRowHtml(b = {}) {
+    const isUnreadable = b.unit === "unreadable";
+    const isMissingUnit = !b.unit || isUnreadable || b.unit === "unit missing";
+    const valStr = isUnreadable || b.value == null ? "" : String(b.value);
+    const unitStr = isMissingUnit ? "" : String(b.unit);
+    const opts = CANONICAL_LAB_MARKERS.map(
+      (nm) => `<option value="${nm}" ${b.name === nm ? "selected" : ""}>${nm}</option>`
+    ).join("");
+    return `
+      <div class="cor-bm-row" style="display:grid;grid-template-columns:1.2fr 0.9fr 1.1fr auto;gap:6px;align-items:center;">
+        <select class="input cor-bm-name" aria-label="Biomarker name">${opts}</select>
+        <input class="input cor-bm-val" type="number" step="any" min="0" required value="${esc(valStr)}" placeholder="Value" aria-label="Biomarker value" />
+        <input class="input cor-bm-unit" type="text" required value="${esc(unitStr)}" placeholder="e.g. x10^9/L, /cumm" aria-label="Biomarker unit" />
+        <button type="button" class="icon-btn cor-bm-rem" title="Remove row" style="width:28px;height:28px;">✕</button>
+      </div>`;
+  }
+
+  function openCorrectReportModal(rep, onDone) {
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    if (!backdrop || !card || !rep) return;
+    const initRows = (rep.biomarkers && rep.biomarkers.length ? rep.biomarkers : [{ name: "Platelets", value: "", unit: "" }])
+      .map((b) => _markerRowHtml(b))
+      .join("");
+    card.innerHTML = `
+      <div class="modal-header"><h3>Correct Lab Report (Keep Original)</h3><button type="button" class="icon-btn" id="cor-close">✕</button></div>
+      <div style="font-size:0.84rem;margin-bottom:6px;"><strong>${esc(rep.title)}</strong> <span style="font-size:0.74rem;color:var(--text-muted);">(${esc(ns.api.formatDateTime(rep.report_date))})</span></div>
+      <div style="font-size:0.75rem;color:#475569;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:7px 9px;margin-bottom:10px;">
+        Original report stays unchanged as <strong>SUPERSEDED</strong>. Original lab date is preserved so stale labs remain flagged.
+        Correcting a report does <strong>not</strong> clear the patient automatically — verify and sign off clearance manually.
+      </div>
+      <form id="cor-form" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.78rem;font-weight:700;">Verified Biomarker Values &amp; Units</span>
+          <button type="button" id="cor-add-row" class="btn btn-secondary" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">+ Add Marker</button>
+        </div>
+        <div id="cor-rows-host" style="display:flex;flex-direction:column;gap:6px;">${initRows}</div>
+        <label style="font-size:0.78rem;font-weight:700;">Reason for Correction (required, min 3 chars)</label>
+        <textarea id="cor-reason" class="input" rows="2" required minlength="3" maxlength="1000" placeholder="e.g. Verified value and unit against original lab PDF"></textarea>
+        <button type="submit" id="cor-submit" class="btn btn-primary">Save Corrected Version (Keep Original)</button>
+      </form>
+    `;
+    backdrop.classList.remove("hidden");
+    const host = document.getElementById("cor-rows-host");
+    const bindRemove = () => {
+      host.querySelectorAll(".cor-bm-rem").forEach((b) => {
+        b.onclick = () => {
+          if (host.querySelectorAll(".cor-bm-row").length > 1) b.closest(".cor-bm-row")?.remove();
+        };
+      });
+    };
+    bindRemove();
+    document.getElementById("cor-add-row").onclick = () => {
+      host.insertAdjacentHTML("beforeend", _markerRowHtml({ name: "ANC", value: "", unit: "" }));
+      bindRemove();
+    };
+    document.getElementById("cor-close").onclick = () => backdrop.classList.add("hidden");
+    document.getElementById("cor-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const reason = document.getElementById("cor-reason").value.trim();
+      if (reason.length < 3) {
+        ns.notify.toast("Enter at least 3 characters explaining this correction.", "error");
+        return;
+      }
+      const biomarkers = [];
+      for (const row of host.querySelectorAll(".cor-bm-row")) {
+        const name = row.querySelector(".cor-bm-name").value;
+        const valRaw = row.querySelector(".cor-bm-val").value.trim();
+        const unit = row.querySelector(".cor-bm-unit").value.trim();
+        const val = parseFloat(valRaw);
+        if (!valRaw || !Number.isFinite(val) || val < 0 || !unit) {
+          ns.notify.toast(`Provide a valid numeric value and explicit unit for ${name}.`, "error");
+          return;
+        }
+        biomarkers.push({ name, value: val, unit });
+      }
+      const subBtn = document.getElementById("cor-submit");
+      subBtn.disabled = true;
+      try {
+        await ns.api.post(`/api/reports/${rep.id}/correct`, { reason, biomarkers });
+        backdrop.classList.add("hidden");
+        ns.notify.toast("Corrected version saved — original kept. Reassess clearance manually.", "success");
+        if (typeof onDone === "function") onDone();
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+        subBtn.disabled = false;
+      }
+    };
+  }
+
   ns.clinician = {
     loadWorkspace,
     getSelectedCircleId: () => selectedCircleId,
+    openResolveAlertModal,
+    openCorrectReportModal,
+    openDismissReportModal,
   };
 })(window.LanApp);

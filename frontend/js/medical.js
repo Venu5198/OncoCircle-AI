@@ -755,7 +755,8 @@ window.LanApp = window.LanApp || {};
     activeSosAlert = openUrgent;
     txt.innerHTML = `<strong>${ns.api.escapeHtml(openUrgent.title)}</strong> — ${ns.api.escapeHtml(openUrgent.details || "Immediate attention requested")} <em>(${ns.api.escapeHtml(openUrgent.status)})</em>`;
     if (ackBtn) ackBtn.classList.toggle("hidden", openUrgent.status !== "open");
-    if (resBtn) resBtn.classList.remove("hidden");
+    const meRole = ns.chat?.getCurrentUser?.()?.role || "patient";
+    if (resBtn) resBtn.classList.toggle("hidden", openUrgent.severity === "red" && meRole !== "clinician");
     banner.classList.remove("hidden");
   }
 
@@ -1095,7 +1096,7 @@ window.LanApp = window.LanApp || {};
             <div style="font-size:0.8rem;color:var(--text-secondary);">${highlightClinicalPhrases(a.details || "")}</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
               ${a.status === "open" ? `<button type="button" class="btn btn-secondary alert-ack-btn" data-id="${a.id}" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${esc(t("ack_btn"))}</button>` : ""}
-              <button type="button" class="btn btn-primary alert-resolve-btn" data-id="${a.id}" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${esc(t("res_btn"))}</button>
+              ${(a.severity !== "red" || ns.chat?.getCurrentUser?.()?.role === "clinician") ? `<button type="button" class="btn btn-primary alert-resolve-btn" data-id="${a.id}" data-title="${esc(a.title)}" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">${esc(t("res_btn"))}</button>` : ""}
             </div>
           </div>`
           )
@@ -1488,41 +1489,50 @@ window.LanApp = window.LanApp || {};
     }
     return reports
       .map((r) => {
-        const canDeleteRep = p.isPatient || p.isClinician || (p.me && r.uploaded_by_id === p.me.id);
+        const recStatus = r.record_status || "active";
+        const isActiveRep = recStatus === "active";
+        const canDeleteRep = isActiveRep && (p.isPatient || p.isClinician || (p.me && r.uploaded_by_id === p.me.id));
         const dateStr = r.report_date ? new Date(r.report_date).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
         const isSel = selectedReportIds.has(r.id);
         const isHeldForPatient = Boolean(r.hold_for_clinician_review) && !p.isClinician;
         return `
-          <div class="report-card ${isSel ? "craft-multi-selected" : ""} ${isHeldForPatient ? "" : "clickable-card"}" data-report-id="${r.id}" data-flip-id="${r.id}">
+          <div class="report-card ${isSel ? "craft-multi-selected" : ""} ${isHeldForPatient ? "" : "clickable-card"}" data-report-id="${r.id}" data-flip-id="${r.id}" style="${!isActiveRep ? "opacity:0.84;background:#f8fafc;" : ""}">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1 1 260px;min-width:0;">
-                ${isHeldForPatient ? "" : `<input type="checkbox" class="report-select-chk" data-rep-id="${r.id}" ${isSel ? "checked" : ""} title="Select to compare reports with OncoGuide AI" aria-label="Select ${esc(r.title)} to compare" />`}
+                ${isHeldForPatient || !isActiveRep ? "" : `<input type="checkbox" class="report-select-chk" data-rep-id="${r.id}" ${isSel ? "checked" : ""} title="Select to compare reports with OncoGuide AI" aria-label="Select ${esc(r.title)} to compare" />`}
                 <strong>${esc(r.title)}</strong>
                 <span class="role-pill">${esc(r.category)}</span>
                 ${dateStr ? `<span style="font-size:0.75rem;color:var(--text-muted);">${esc(dateStr)}</span>` : ""}
                 ${
-                  isHeldForPatient
+                  recStatus === "dismissed"
+                    ? `<span class="triage-badge" style="background:#f1f5f9;color:#475569;">DISMISSED (Original Kept)</span>`
+                    : recStatus === "superseded"
+                    ? `<span class="triage-badge" style="background:#f1f5f9;color:#475569;">SUPERSEDED (Original Kept)</span>`
+                    : isHeldForPatient
                     ? `<span class="triage-badge amber">⏳ Held for Oncologist Walkthrough</span>`
                     : r.reviewed_at
                     ? `<span class="triage-badge green">Reviewed by ${esc(r.reviewed_by_name || "Doctor")}</span>`
                     : `<span class="triage-badge amber">Pending Doctor Review</span>`
                 }
+                ${isActiveRep && r.supersedes_report_id ? `<span class="role-pill" style="background:#e0f2fe;color:#0369a1;">Corrected Version</span>` : ""}
               </div>
               ${
                 isHeldForPatient
                   ? ""
                   : `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
                 ${
-                  r.cancer_localization && r.cancer_localization.target_organ
+                  isActiveRep && r.cancer_localization && r.cancer_localization.target_organ
                     ? `<button type="button" class="btn btn-secondary report-3d-organ-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;border-color:rgba(13,148,136,0.35);color:#0f766e;background:rgba(13,148,136,0.08);">🔬 View Highlighted Organ in 3D</button>`
                     : ""
                 }
                 <button type="button" class="btn btn-secondary report-preview-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">👁 Preview</button>
-                ${p.isClinician ? `<button type="button" class="btn btn-primary report-review-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">${r.reviewed_at ? "Edit Note" : "✓ Mark Reviewed"}</button>` : ""}
+                ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-primary report-review-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">${r.reviewed_at ? "Edit Note" : "✓ Mark Reviewed"}</button>` : ""}
+                ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-secondary report-correct-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Correct</button>` : ""}
+                ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-secondary report-dismiss-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:#b91c1c;">Dismiss</button>` : ""}
                 ${r.ai_plain_summary ? `<button type="button" class="listen-btn" data-speak="${esc(r.ai_plain_summary)}">🔊 Listen</button>` : ""}
                 <button type="button" class="copy-ai-btn" data-copy-ai="report:${r.id}">✨ Ask AI ▾</button>
                 ${
-                  r.suggested_medications && r.suggested_medications.length && (p.isClinician || !p.isCaregiver)
+                  isActiveRep && r.suggested_medications && r.suggested_medications.length && (p.isClinician || !p.isCaregiver)
                     ? `<button type="button" class="btn btn-secondary report-sync-meds-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">💊 Sync ${r.suggested_medications.length} Med(s)</button>`
                     : ""
                 }
@@ -1531,6 +1541,9 @@ window.LanApp = window.LanApp || {};
               </div>`
               }
             </div>
+            ${recStatus === "dismissed" && r.dismiss_reason ? `<div style="font-size:0.78rem;color:#475569;margin-top:4px;"><strong>Dismissed by ${esc(r.dismissed_by_name || "Clinician")}:</strong> ${esc(r.dismiss_reason)}</div>` : ""}
+            ${recStatus === "superseded" && r.correction_reason ? `<div style="font-size:0.78rem;color:#475569;margin-top:4px;"><strong>Superseded by corrected report (${esc(r.corrected_by_name || "Clinician")}):</strong> ${esc(r.correction_reason)}</div>` : ""}
+            ${isActiveRep && r.supersedes_report_id && r.correction_reason ? `<div style="font-size:0.78rem;color:#0369a1;margin-top:4px;"><strong>Correction (${esc(r.corrected_by_name || "Clinician")}):</strong> ${esc(r.correction_reason)}</div>` : ""}
             ${r.needs_parsing_review ? `<div class="nadir-banner" style="background:#fffbeb;border-color:#fde68a;color:#92400e;"><strong>Needs human review:</strong> ${esc(r.parsing_review_note || "One or more lab values require unit verification against the original report.")}</div>` : ""}
             ${r.biomarkers && r.biomarkers.length ? `<div class="biomarker-grid">${r.biomarkers.map((b) => {
               const tip = BIOMARKER_TIPS[b.name] || "Lab marker extracted from report. Confirm ranges with your oncologist.";
@@ -1624,6 +1637,22 @@ window.LanApp = window.LanApp || {};
           loadMedicalHud({ silent: true });
         } catch (err) {
           ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+    listRoot.querySelectorAll(".report-correct-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rep = (hudState.reports || []).find((x) => x.id === btn.dataset.id);
+        if (rep && ns.clinician?.openCorrectReportModal) {
+          ns.clinician.openCorrectReportModal(rep, () => loadMedicalHud({ silent: true }));
+        }
+      });
+    });
+    listRoot.querySelectorAll(".report-dismiss-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rep = (hudState.reports || []).find((x) => x.id === btn.dataset.id);
+        if (rep && ns.clinician?.openDismissReportModal) {
+          ns.clinician.openDismissReportModal(rep, () => loadMedicalHud({ silent: true }));
         }
       });
     });
@@ -2595,14 +2624,12 @@ window.LanApp = window.LanApp || {};
     });
 
     document.querySelectorAll(".alert-resolve-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        try {
-          await ns.api.post(`/api/alerts/${btn.dataset.id}/resolve`, { note: "Reviewed by care circle" });
-          ns.notify.toast("Alert resolved", "success");
-          activeSosAlert = null;
-          refreshHud();
-        } catch (err) {
-          ns.notify.toast(err.message, "error");
+      btn.addEventListener("click", () => {
+        if (ns.clinician?.openResolveAlertModal) {
+          ns.clinician.openResolveAlertModal(btn.dataset.id, "Triage Alert", () => {
+            activeSosAlert = null;
+            refreshHud();
+          });
         }
       });
     });
@@ -4084,13 +4111,15 @@ window.LanApp = window.LanApp || {};
       if (activeSpace !== "chat") refreshHud();
     });
 
-    document.getElementById("sos-banner-resolve-btn")?.addEventListener("click", async () => {
+    document.getElementById("sos-banner-resolve-btn")?.addEventListener("click", () => {
       if (!activeSosAlert) return;
-      await ns.api.post(`/api/alerts/${activeSosAlert.id}/resolve`, { note: "Resolved via top banner" });
-      activeSosAlert = null;
-      renderSosBanner();
-      ns.notify.toast("Alert resolved", "success");
-      if (activeSpace !== "chat") refreshHud();
+      if (ns.clinician?.openResolveAlertModal) {
+        ns.clinician.openResolveAlertModal(activeSosAlert.id, activeSosAlert.title || "RED Alert", () => {
+          activeSosAlert = null;
+          renderSosBanner();
+          if (activeSpace !== "chat") refreshHud();
+        });
+      }
     });
 
     document.getElementById("sos-banner-call-btn")?.addEventListener("click", async () => {

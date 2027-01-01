@@ -199,6 +199,7 @@ class TriageAlertOut(BaseModel):
     acknowledged_by: Optional[str] = None
     acknowledged_at: Optional[datetime] = None
     resolved_by: Optional[str] = None
+    resolved_by_name: Optional[str] = None
     resolved_at: Optional[datetime] = None
     resolution_note: Optional[str] = None
     pinned_for_oncologist: bool = False

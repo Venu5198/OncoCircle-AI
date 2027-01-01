@@ -476,6 +476,7 @@ class ClinicianService:
         elif not reports_desc:
             reasons.append("No recent CBC/CMP lab report uploaded yet")
 
+        # PENDING ONCOLOGIST APPROVAL: Fever >= 38.0°C and CTCAE Grade >= 3 symptoms both hold for 48 hours from recorded_at.
         cutoff_48h = utc_now() - timedelta(hours=48)
         recent_syms = [s for s in sym_docs if (ensure_utc(s.recorded_at) or utc_now()) >= cutoff_48h]
         recent_fever = any(

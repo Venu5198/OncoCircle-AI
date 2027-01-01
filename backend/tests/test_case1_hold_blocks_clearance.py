@@ -138,7 +138,7 @@ def test_clear_blocked_409_on_grade_3_symptom_fever_and_active_red_alert(client:
 
     assert client.post(
         f"/api/alerts/{sos.json()['id']}/resolve",
-        json={"resolution_note": "Evaluated in clinic"},
+        json={"note": "Evaluated in clinic"},
         headers=d_hdr2,
     ).status_code == 200
     assert client.post(f"/api/clinician/cycles/{cyc_id2}/clear", json={"note": "Alert resolved"}, headers=d_hdr2).status_code == 200
@@ -153,7 +153,7 @@ def test_clear_blocked_409_on_grade_3_symptom_fever_and_active_red_alert(client:
     )
     assert fev.status_code == 201
     for al in client.get("/api/triage-alerts?only_open=true", headers=d_hdr3).json():
-        client.post(f"/api/alerts/{al['id']}/resolve", json={"resolution_note": "Seen"}, headers=d_hdr3)
+        client.post(f"/api/alerts/{al['id']}/resolve", json={"note": "Seen"}, headers=d_hdr3)
     r_fev = client.post(f"/api/clinician/cycles/{cyc_id3}/clear", json={}, headers=d_hdr3)
     assert r_fev.status_code == 409, f"Expected 409 for 48h fever, got {r_fev.status_code}: {r_fev.text}"
     assert "fever" in r_fev.json()["detail"].lower()
