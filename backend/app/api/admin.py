@@ -100,7 +100,7 @@ async def admin_upload_patient_report(
     title: str = Form(..., min_length=1, max_length=160),
     category: Literal["cbc", "cmp", "pathology", "imaging", "discharge", "prescription", "other"] = Form("cbc"),
     notes: Optional[str] = Form(default=None, max_length=10000),
-    hold_for_clinician_review: bool = Form(default=False),
+    hold_for_clinician_review: bool = Form(default=True),
     current_user: User = Depends(get_current_user),
 ) -> MedicalReportOut:
     ip = request.client.host if request.client else None

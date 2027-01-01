@@ -13,6 +13,7 @@ from backend.app.schemas.medical import (
     MedicalReportOut,
     ReportCorrectRequest,
     ReportDismissRequest,
+    ReportReleaseRequest,
     ReportReviewRequest,
 )
 from backend.app.services.medical.report_service import ReportService
@@ -34,7 +35,7 @@ async def upload_medical_report(
     category: Literal["cbc", "cmp", "pathology", "imaging", "discharge", "prescription", "other"] = Form("cbc"),
     report_date: Optional[datetime] = Form(default=None),
     notes: Optional[str] = Form(default=None, max_length=10000),
-    hold_for_clinician_review: bool = Form(default=False),
+    hold_for_clinician_review: bool = Form(default=True),
     current_user: User = Depends(get_current_user),
 ) -> MedicalReportOut:
     ip = request.client.host if request.client else None
@@ -88,7 +89,7 @@ async def review_medical_report(
 @router.post("/reports/{report_id}/release", response_model=MedicalReportOut)
 async def release_held_medical_report(
     report_id: str,
-    payload: ReportReviewRequest,
+    payload: ReportReleaseRequest,
     request: Request,
     current_user: User = Depends(get_current_user),
 ) -> MedicalReportOut:

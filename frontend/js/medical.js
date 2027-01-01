@@ -1517,13 +1517,15 @@ window.LanApp = window.LanApp || {};
         const dateStr = r.report_date ? new Date(r.report_date).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
         const isSel = selectedReportIds.has(r.id);
         const isHeldForPatient = Boolean(r.hold_for_clinician_review) && !p.isClinician;
+        const isOwnHeldUpload = isHeldForPatient && Boolean(r.is_own_upload) && p.isPatient;
+        const displayTitle = isHeldForPatient && !isOwnHeldUpload ? "Report pending doctor review" : r.title;
         return `
           <div class="report-card ${isSel ? "craft-multi-selected" : ""} ${isHeldForPatient ? "" : "clickable-card"}" data-report-id="${r.id}" data-flip-id="${r.id}" style="${!isActiveRep ? "opacity:0.84;background:#f8fafc;" : ""}">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1 1 260px;min-width:0;">
-                ${isHeldForPatient || !isActiveRep ? "" : `<input type="checkbox" class="report-select-chk" data-rep-id="${r.id}" ${isSel ? "checked" : ""} title="Select to compare reports with OncoGuide AI" aria-label="Select ${esc(r.title)} to compare" />`}
-                <strong>${esc(r.title)}</strong>
-                <span class="role-pill">${esc(r.category)}</span>
+                ${isHeldForPatient || !isActiveRep ? "" : `<input type="checkbox" class="report-select-chk" data-rep-id="${r.id}" ${isSel ? "checked" : ""} title="Select to compare reports with OncoGuide AI" aria-label="Select ${esc(displayTitle)} to compare" />`}
+                <strong>${esc(displayTitle)}</strong>
+                ${isHeldForPatient && !isOwnHeldUpload ? "" : `<span class="role-pill">${esc(r.category)}</span>`}
                 ${dateStr ? `<span style="font-size:0.75rem;color:var(--text-muted);">${esc(dateStr)}</span>` : ""}
                 ${
                   recStatus === "dismissed"
@@ -1531,7 +1533,9 @@ window.LanApp = window.LanApp || {};
                     : recStatus === "superseded"
                     ? `<span class="triage-badge" style="background:#f1f5f9;color:#475569;">SUPERSEDED (Original Kept)</span>`
                     : isHeldForPatient
-                    ? `<span class="triage-badge amber">⏳ Held for Oncologist Walkthrough</span>`
+                    ? `<span class="triage-badge amber">🔒 Your doctor will explain this</span>`
+                    : r.hold_for_clinician_review && p.isClinician
+                    ? `<span class="triage-badge red">🔒 Held from Patient</span>`
                     : r.reviewed_at
                     ? `<span class="triage-badge green">Reviewed by ${esc(r.reviewed_by_name || "Doctor")}</span>`
                     : `<span class="triage-badge amber">Pending Doctor Review</span>`
@@ -1540,13 +1544,16 @@ window.LanApp = window.LanApp || {};
               </div>
               ${
                 isHeldForPatient
-                  ? ""
+                  ? (isOwnHeldUpload
+                      ? `<div style="display:flex;gap:5px;align-items:center;"><button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download My File</button></div>`
+                      : "")
                   : `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
                 ${
                   isActiveRep && r.cancer_localization && r.cancer_localization.target_organ
                     ? `<button type="button" class="btn btn-secondary report-3d-organ-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;border-color:rgba(13,148,136,0.35);color:#0f766e;background:rgba(13,148,136,0.08);">🔬 View Highlighted Organ in 3D</button>`
                     : ""
                 }
+                ${isActiveRep && p.isClinician && r.hold_for_clinician_review ? `<button type="button" class="btn btn-primary report-release-btn" data-id="${r.id}" data-title="${esc(r.title)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Release to Patient</button>` : ""}
                 <button type="button" class="btn btn-secondary report-preview-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">👁 Preview</button>
                 ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-primary report-review-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">${r.reviewed_at ? "Edit Note" : "✓ Mark Reviewed"}</button>` : ""}
                 ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-secondary report-correct-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Correct</button>` : ""}
@@ -1578,7 +1585,19 @@ window.LanApp = window.LanApp || {};
               const cls = needsRev ? "needs_review" : esc(b.flag);
               return `<span class="biomarker-pill ${cls}" tabindex="0" data-warm-tip="${esc(tip)}">${label}</span>`;
             }).join("")}</div>` : ""}
-            ${r.clinician_note ? `<div class="clinician-note-box"><strong>Clinician Note (${esc(r.reviewed_by_name || "Oncologist")}):</strong> ${highlightClinicalPhrases(r.clinician_note)}</div>` : ""}
+            ${
+              !isHeldForPatient && r.release_what_we_found
+                ? `<div class="clinician-note-box" style="background:#f0fdfa;border-left:4px solid #0f766e;">
+                    <div style="font-weight:700;margin-bottom:4px;">Doctor Explanation (${esc(r.released_by_name || r.reviewed_by_name || "Oncologist")})</div>
+                    <div><strong>What did we find?</strong> ${esc(r.release_what_we_found)}</div>
+                    <div><strong>What does it mean for me?</strong> ${esc(r.release_what_it_means || "")}</div>
+                    <div><strong>What happens next?</strong> ${esc(r.release_what_happens_next || "")}</div>
+                    <div><strong>When should I call?</strong> ${esc(r.release_when_to_call || "")}</div>
+                  </div>`
+                : r.clinician_note
+                ? `<div class="clinician-note-box"><strong>Clinician Note (${esc(r.reviewed_by_name || "Oncologist")}):</strong> ${highlightClinicalPhrases(r.clinician_note)}</div>`
+                : ""
+            }
             ${isActiveRep && r.auto_actions && r.auto_actions.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${r.auto_actions.map((act) => {
               const s = String(act || "");
               const isCrit = /critical|anc 0\.|pneumonitis|hold|neutropen|urgent/i.test(s);
@@ -1659,6 +1678,13 @@ window.LanApp = window.LanApp || {};
           loadMedicalHud({ silent: true });
         } catch (err) {
           ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+    listRoot.querySelectorAll(".report-release-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (ns.clinician?.openReleaseReportModal) {
+          ns.clinician.openReleaseReportModal(btn.dataset.id, btn.dataset.title || "Report", () => loadMedicalHud({ silent: true }));
         }
       });
     });
@@ -3636,6 +3662,12 @@ window.LanApp = window.LanApp || {};
           </div>
         </div>
         <div class="form-group"><label>Key Numbers / Photo Notes <span style="font-weight:400;color:var(--text-muted);">(optional — helpful for lab photos)</span></label><textarea id="rep-notes" class="input" rows="2" maxlength="10000" placeholder="e.g. WBC 1.9, ANC 0.8, Hemoglobin 10.4, Platelets 115"></textarea></div>
+        <div style="font-size:0.76rem;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:7px 9px;margin-bottom:10px;">
+          <label style="display:flex;align-items:flex-start;gap:7px;cursor:${circlePerms(circle).isPatient ? "default" : "pointer"};margin:0;">
+            <input id="rep-hold" type="checkbox" checked ${circlePerms(circle).isPatient ? "disabled" : ""} style="margin-top:2px;" />
+            <span><strong>Held for doctor walkthrough (default):</strong> ${circlePerms(circle).isPatient ? "You can download your own file, while app interpretations stay hidden until your doctor explains it." : "Patient sees only <em>&ldquo;Your doctor will explain this&rdquo;</em> until an assigned clinician releases it with all 4 plain-language answers."}</span>
+          </label>
+        </div>
         <button type="submit" id="rep-submit" class="btn btn-primary btn-full craft-magnetic">Upload &amp; Analyze</button>
       </form>
     `;
@@ -3653,6 +3685,7 @@ window.LanApp = window.LanApp || {};
       const fd = new FormData();
       fd.append("title", document.getElementById("rep-title").value.trim());
       fd.append("category", document.getElementById("rep-cat").value);
+      fd.append("hold_for_clinician_review", document.getElementById("rep-hold")?.checked !== false ? "true" : "false");
       const notes = document.getElementById("rep-notes")?.value.trim();
       if (notes) fd.append("notes", notes);
       fd.append("file", f);

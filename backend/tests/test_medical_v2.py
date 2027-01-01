@@ -372,8 +372,11 @@ def test_accessibility_onboarding_reports_export_appointments_and_waveforms(clie
     assert up_rep.status_code == 201, up_rep.text
     rep_id = up_rep.json()["id"]
     assert up_rep.json()["uploaded_by_id"] == pat["user"]["id"]
-    names = {b["name"] for b in up_rep.json()["biomarkers"]}
-    assert "WBC" in names and "ANC" in names
+    # Case 10: patient upload is held by default — no app interpretation shown to patient until clinician release
+    assert up_rep.json()["hold_for_clinician_review"] is True
+    assert up_rep.json()["biomarkers"] == []
+    assert up_rep.json()["ai_plain_summary"] == "Your doctor will explain this"
+    assert client.get(f"/api/reports/{rep_id}/download", headers=p_hdr).status_code == 200
 
     # Outsider cannot delete; uploader can delete
     del_forbid = client.delete(f"/api/reports/{rep_id}", headers=s_hdr)
@@ -540,6 +543,20 @@ def test_clinician_report_review_and_audit(client: TestClient) -> None:
         assert body["reviewed_by_name"] == "Dr. Nair"
         assert "ANC 0.9" in body["clinician_note"]
         assert body["reviewed_at"] is not None
+        assert body["hold_for_clinician_review"] is True
+
+        # Release with all 4 required fields -> patient receives report.reviewed WS event
+        rel = client.post(
+            f"/api/reports/{rep_id}/release",
+            json={
+                "what_we_found": "Your white blood cell count (ANC 0.9) is lower than usual.",
+                "what_it_means": "Your immunity is temporarily lower, so we watch closely for fever.",
+                "what_happens_next": "Keep temperature checks active and retest CBC on Dec 19.",
+                "when_to_call": "Call the oncology desk right away if temperature reaches 38.0C.",
+            },
+            headers=d_hdr,
+        )
+        assert rel.status_code == 200, rel.text
 
         evt = None
         for _ in range(5):

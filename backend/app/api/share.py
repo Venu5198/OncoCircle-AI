@@ -337,12 +337,12 @@ async def resolve_qr_share_link(
         needs_parse = bool(getattr(r, "needs_parsing_review", False))
         recent_reports.append(
             {
-                "title": r.title,
-                "category": r.category,
+                "title": "Report pending doctor review" if is_held else r.title,
+                "category": "other" if is_held else r.category,
                 "report_date": r.report_date.isoformat(),
-                "needs_parsing_review": needs_parse,
+                "needs_parsing_review": False if is_held else needs_parse,
                 "summary": (
-                    "Pending clinician verification"
+                    "Your doctor will explain this"
                     if is_held
                     else (
                         "Pending parsing/unit verification — excluded from automated summary"

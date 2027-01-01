@@ -37,6 +37,21 @@ class UrgencyRosterItemOut(BaseModel):
     clinical_conversation_id: Optional[str] = None
 
 
+class PendingHeldReportOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    patient_name: str
+    title: str
+    category: str
+    report_date: datetime
+    created_at: datetime
+    uploaded_by_role: Optional[str] = None
+    hours_waiting: float = 0.0
+    needs_parsing_review: bool = False
+    has_urgent_alert: bool = False
+
+
 class VitalsPointOut(BaseModel):
     recorded_at: datetime
     temperature_c: Optional[float] = None

@@ -193,12 +193,12 @@ async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tupl
         if redact and is_held:
             serialized.append(
                 {
-                    "title": r.title,
-                    "category": r.category,
+                    "title": "Report pending doctor review",
+                    "category": "other",
                     "report_date": r.report_date.isoformat(),
                     "held_for_clinician_review": True,
                     "biomarkers": [],
-                    "ai_plain_summary": "Held for Oncologist Review — Your oncology team will walk through this report with you directly before full details unlock.",
+                    "ai_plain_summary": "Your doctor will explain this",
                     "doctor_questions": [],
                 }
             )

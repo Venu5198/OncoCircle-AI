@@ -177,9 +177,10 @@ def test_cycles_medications_reports_and_oncoguide_ai(client: TestClient) -> None
     )
     assert rep.status_code == 201, rep.text
     rep_json = rep.json()
-    bm_map = {b["name"]: b for b in rep_json["biomarkers"]}
-    assert bm_map["ANC"]["flag"] == "critical"
-    assert bm_map["Hemoglobin"]["flag"] == "low"
+    # Held by default: patient keeps download of own file, zero app interpretation until release
+    assert rep_json["hold_for_clinician_review"] is True
+    assert rep_json["biomarkers"] == []
+    assert rep_json["ai_plain_summary"] == "Your doctor will explain this"
     assert "not a medical diagnosis" in rep_json["disclaimer"].lower()
 
     dl = client.get(f"/api/reports/{rep_json['id']}/download", headers=p_hdr)

@@ -215,6 +215,22 @@ def test_admin_upload_syncs_organ_localization_to_patient_and_clinician(client: 
     assert rep_json["cancer_localization"]["cancer_subsite"] == "right_hepatic_lobe"
     assert "2.6 cm" in rep_json["cancer_localization"]["lesion_summary"]
 
+    # While held by default, patient CareCircle localization stays on colon (no unreleased MRI leak!)
+    pat_circles_held = client.get("/api/care-circles/me", headers=pat_hdr).json()
+    assert pat_circles_held[0]["cancer_localization"]["target_organ"] == "colon"
+
+    # Clinician releases the MRI with all 4 plain-language answers -> syncs localization to patient & clinician
+    assert client.post(
+        f"/api/reports/{rep_json['id']}/release",
+        json={
+            "what_we_found": "The liver MRI shows a 2.6 cm spot in the right side of the liver.",
+            "what_it_means": "We should discuss adding liver-directed care to your treatment plan.",
+            "what_happens_next": "Meet Dr. Loc this week to review imaging and next treatment options.",
+            "when_to_call": "Call right away for fever, yellowing of skin/eyes, or worsening abdominal pain.",
+        },
+        headers=doc_hdr,
+    ).status_code == 200
+
     # Confirm both Patient CareCircle & Clinician Detail workspace reflect updated localization
     pat_circles = client.get("/api/care-circles/me", headers=pat_hdr).json()
     assert pat_circles[0]["cancer_localization"]["target_organ"] == "liver"

@@ -63,9 +63,14 @@ class MedicalReport(Document):
     reviewed_by_name: Optional[str] = Field(default=None, max_length=100)
     reviewed_at: Optional[datetime] = None
     clinician_note: Optional[str] = Field(default=None, max_length=1000)
-    hold_for_clinician_review: bool = False
+    hold_for_clinician_review: bool = True
+    uploaded_by_role: Optional[str] = Field(default=None, max_length=40)
     released_to_patient_at: Optional[datetime] = None
     released_by_name: Optional[str] = Field(default=None, max_length=100)
+    release_what_we_found: Optional[str] = Field(default=None, max_length=1500)
+    release_what_it_means: Optional[str] = Field(default=None, max_length=1500)
+    release_what_happens_next: Optional[str] = Field(default=None, max_length=1500)
+    release_when_to_call: Optional[str] = Field(default=None, max_length=1500)
     needs_parsing_review: bool = False
     parsing_review_note: Optional[str] = Field(default=None, max_length=1000)
     record_status: Literal["active", "dismissed", "superseded"] = "active"

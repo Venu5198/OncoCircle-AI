@@ -360,9 +360,15 @@ class MedicalReportOut(BaseModel):
     reviewed_by_name: Optional[str] = None
     reviewed_at: Optional[datetime] = None
     clinician_note: Optional[str] = None
-    hold_for_clinician_review: bool = False
+    hold_for_clinician_review: bool = True
+    is_own_upload: bool = False
+    uploaded_by_role: Optional[str] = None
     released_to_patient_at: Optional[datetime] = None
     released_by_name: Optional[str] = None
+    release_what_we_found: Optional[str] = None
+    release_what_it_means: Optional[str] = None
+    release_what_happens_next: Optional[str] = None
+    release_when_to_call: Optional[str] = None
     needs_parsing_review: bool = False
     parsing_review_note: Optional[str] = None
     record_status: Literal["active", "dismissed", "superseded"] = "active"
@@ -382,7 +388,19 @@ class MedicalReportOut(BaseModel):
 
 class ReportReviewRequest(BaseModel):
     clinician_note: Optional[str] = Field(default=None, max_length=1000)
-    release_to_patient: bool = True
+    release_to_patient: bool = False
+    what_we_found: Optional[str] = Field(default=None, max_length=1500)
+    what_it_means: Optional[str] = Field(default=None, max_length=1500)
+    what_happens_next: Optional[str] = Field(default=None, max_length=1500)
+    when_to_call: Optional[str] = Field(default=None, max_length=1500)
+
+
+class ReportReleaseRequest(BaseModel):
+    what_we_found: Optional[str] = Field(default=None, max_length=1500)
+    what_it_means: Optional[str] = Field(default=None, max_length=1500)
+    what_happens_next: Optional[str] = Field(default=None, max_length=1500)
+    when_to_call: Optional[str] = Field(default=None, max_length=1500)
+    clinician_note: Optional[str] = Field(default=None, max_length=1000)
 
 
 class ReportDismissRequest(BaseModel):

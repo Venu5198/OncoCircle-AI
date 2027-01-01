@@ -239,9 +239,12 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
         files={"file": ("lab2.txt", b"WBC: 2.1 x10^9/L\nANC: 0.9 x10^9/L\nPlatelets: 120 x10^9/L\nCreatinine: 1.1 mg/dL\nAST: 32 U/L\nALT: 48 U/L\nBilirubin: 0.8 mg/dL\nCEA: 4.5 ng/mL", "text/plain")},
         headers=p_hdr,
     ).json()
-    anc_bio = next(b for b in rep2["biomarkers"] if b["name"] == "ANC")
+    # Held by default for patient; clinician still sees full parsed biomarkers
+    assert rep2["biomarkers"] == []
+    doc_rep2 = next(r for r in client.get(f"/api/care-circles/{cid}/reports", headers=d_hdr).json() if r["id"] == rep2["id"])
+    anc_bio = next(b for b in doc_rep2["biomarkers"] if b["name"] == "ANC")
     assert anc_bio["ctcae_grade"] == 3
-    assert any(b["name"] == "CEA" and b["flag"] == "high" for b in rep2["biomarkers"])
+    assert any(b["name"] == "CEA" and b["flag"] == "high" for b in doc_rep2["biomarkers"])
 
     # 3. Pre-Chemo Clearance Advisory + Defer / Clear authorization + Lab deltas
     ws = client.get(f"/api/clinician/patients/{cid}/workspace", headers=d_hdr).json()
@@ -519,11 +522,14 @@ def test_thoracic_lung_scenario_end_to_end(client: TestClient) -> None:
     )
     assert rep.status_code == 201, rep.text
     rj = rep.json()
-    bnames = {b["name"]: b for b in rj["biomarkers"]}
+    assert rj["biomarkers"] == []
+    assert rj["ai_plain_summary"] == "Your doctor will explain this"
+    doc_rj = next(r for r in client.get(f"/api/care-circles/{cid}/reports", headers=d_hdr).json() if r["id"] == rj["id"])
+    bnames = {b["name"]: b for b in doc_rj["biomarkers"]}
     assert bnames["Creatinine"]["value"] == 1.45 and bnames["Creatinine"]["flag"] == "high"
     assert bnames["AST"]["value"] == 48.0 and bnames["ALT"]["value"] == 52.0
     assert bnames["SpO2"]["value"] == 94.0 and bnames["SpO2"]["flag"] == "low"
-    assert "shrunk" in rj["ai_plain_summary"].lower() or "regression" in rj["ai_plain_summary"].lower()
+    assert "shrunk" in doc_rj["ai_plain_summary"].lower() or "regression" in doc_rj["ai_plain_summary"].lower()
 
     ws = client.get(f"/api/clinician/patients/{cid}/workspace", headers=d_hdr).json()
     assert ws["clearance"]["advisory_status"] == "Review Needed"

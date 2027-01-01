@@ -489,7 +489,8 @@ class TriageService:
         if only_open:
             query = TriageAlert.find({"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["open", "acknowledged"]}})
         rows = await query.sort([("status", 1), ("severity", -1), ("created_at", -1)]).limit(60).to_list()
-        visible_rows: list[TriageAlert] = []
+        is_pat_or_cg = (current_user.role or "patient") in ("patient", "caregiver")
+        visible_rows: list[tuple[TriageAlert, bool]] = []
         for r in rows:
             circle = circle_map.get(r.care_circle_id)
             if circle and current_user.id != circle.patient_id and current_user.id in circle.caregiver_ids and current_user.id not in circle.clinician_ids:
@@ -497,13 +498,33 @@ class TriageService:
                     continue
                 if r.source_type == "missed_med" and not circle.consent_settings.caregiver_meds:
                     continue
-            if self.is_alert_from_excluded_report(r, excluded_ids):
+            if self.is_alert_from_excluded_report(r, parse_rev_ids):
                 continue
-            visible_rows.append(r)
-        pids = list({r.patient_id for r in visible_rows})
+            if is_pat_or_cg and self.is_alert_from_held_report(r, held_report_ids):
+                snap = getattr(r, "snapshot", None) or {}
+                if isinstance(snap, dict) and snap.get("flags"):
+                    visible_rows.append((r, True))
+                continue
+            visible_rows.append((r, False))
+        pids = list({r.patient_id for r, _ in visible_rows})
         users = await self.user_repo.get_by_ids(pids)
         pmap = {u.id: u.display_name for u in users}
-        return [await self._to_alert_out(r, pmap.get(r.patient_id, "Patient")) for r in visible_rows]
+        out_list: list[TriageAlertOut] = []
+        from backend.app.services.medical.report_service import ReportService
+
+        for r, redact_alert in visible_rows:
+            item = await self._to_alert_out(r, pmap.get(r.patient_id, "Patient"))
+            if redact_alert:
+                item = item.model_copy(
+                    update={
+                        "severity": "red",
+                        "title": ReportService.HELD_URGENT_CALL_TITLE,
+                        "details": ReportService.HELD_URGENT_CALL_DETAILS,
+                        "snapshot": {"call_clinic": True, "held_for_clinician_review": True},
+                    }
+                )
+            out_list.append(item)
+        return out_list
 
     async def acknowledge_alert(self, current_user: User, alert_id: str) -> TriageAlertOut:
         if (current_user.role or "patient") == "family":

@@ -1116,7 +1116,7 @@ class HospitalOpsService:
                 is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
                 hide_details = is_held and user.role in ("patient", "caregiver")
                 sub = (
-                    "Held for Oncologist walkthrough before patient release"
+                    "Your doctor will explain this"
                     if hide_details
                     else (r.ai_plain_summary[:140] if r.ai_plain_summary else None)
                 )
@@ -1124,7 +1124,7 @@ class HospitalOpsService:
                     TreatmentTimelineEventOut(
                         event_id=f"rep-{r.id}",
                         event_type="report",
-                        title=f"{r.category.upper()} Report: {r.title}",
+                        title=("Report pending doctor review" if hide_details else f"{r.category.upper()} Report: {r.title}"),
                         subtitle=sub,
                         status="held_for_md" if is_held else ("reviewed" if getattr(r, "reviewed_by_id", None) else "uploaded"),
                         occurred_at=ensure_utc(getattr(r, "report_date", None)) or ensure_utc(r.created_at) or utc_now(),

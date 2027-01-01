@@ -24,6 +24,7 @@ from backend.app.schemas.clinician import (
     DeterministicCalcRequest,
     PainPinCreateRequest,
     PainPinOut,
+    PendingHeldReportOut,
     SoapDraftOut,
     SurveillanceCreateRequest,
     SurveillanceItemOut,
@@ -43,6 +44,13 @@ async def get_clinician_roster(
     current_user: User = Depends(get_current_user),
 ) -> list[UrgencyRosterItemOut]:
     return await ClinicianService().get_urgency_roster(current_user)
+
+
+@router.get("/pending-reports", response_model=list[PendingHeldReportOut])
+async def get_pending_held_reports(
+    current_user: User = Depends(get_current_user),
+) -> list[PendingHeldReportOut]:
+    return await ClinicianService().list_pending_held_reports(current_user)
 
 
 @router.get("/patients/{circle_id}/workspace", response_model=ClinicianPatientDetailOut)

@@ -334,7 +334,7 @@ class CarePackService:
                 continue
             is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
             if is_held and current_user.role in ("patient", "caregiver"):
-                flagged_labs.append(f"{r.title}: Held for Oncologist walkthrough")
+                flagged_labs.append("Report pending doctor review: Your doctor will explain this")
                 continue
             if getattr(r, "needs_parsing_review", False):
                 flagged_labs.append(f"{r.title}: Flagged for parsing/unit review (excluded)")

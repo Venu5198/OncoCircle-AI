@@ -47,6 +47,7 @@ from backend.app.schemas.clinician import (
     DeterministicCalcRequest,
     LabDeltaWarningOut,
     PainPinOut,
+    PendingHeldReportOut,
     SoapDraftOut,
     SurveillanceCreateRequest,
     SurveillanceItemOut,
@@ -850,6 +851,54 @@ class ClinicianService:
         items.sort(key=lambda x: (-x.urgency_score, x.patient_name.lower()))
         await redis_store.set_json(cache_key, [it.model_dump(mode="json") for it in items], ttl_seconds=15)
         return items
+
+    async def list_pending_held_reports(self, clinician: User) -> list[PendingHeldReportOut]:
+        """List active held reports awaiting clinician release across assigned patients (oldest first)."""
+        self._require_clinician_role(clinician)
+        circles = await CareCircle.find(CareCircle.clinician_ids == clinician.id).to_list()
+        if not circles:
+            return []
+        circle_ids = [c.id for c in circles]
+        pmap = await self.user_repo.get_display_names([c.patient_id for c in circles])
+        rows = await MedicalReport.find(
+            {
+                "care_circle_id": {"$in": circle_ids},
+                "record_status": {"$nin": ["dismissed", "superseded"]},
+                "hold_for_clinician_review": True,
+                "released_to_patient_at": None,
+            }
+        ).sort("+created_at").to_list()
+        open_alerts = await TriageAlert.find(
+            {"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["open", "acknowledged"]}}
+        ).to_list()
+        urgent_rep_ids = {
+            str((getattr(a, "snapshot", None) or {}).get("report_id"))
+            for a in open_alerts
+            if isinstance(getattr(a, "snapshot", None), dict) and (a.snapshot or {}).get("report_id")
+        }
+        now = utc_now()
+        out: list[PendingHeldReportOut] = []
+        for r in rows:
+            created = ensure_utc(getattr(r, "created_at", None)) or now
+            rep_dt = ensure_utc(getattr(r, "report_date", None)) or created
+            hours = round(max(0.0, (now - created).total_seconds() / 3600.0), 1)
+            out.append(
+                PendingHeldReportOut(
+                    id=str(r.id),
+                    care_circle_id=str(r.care_circle_id),
+                    patient_id=str(r.patient_id),
+                    patient_name=pmap.get(r.patient_id, "Patient"),
+                    title=r.title,
+                    category=r.category,
+                    report_date=rep_dt,
+                    created_at=created,
+                    uploaded_by_role=getattr(r, "uploaded_by_role", None),
+                    hours_waiting=hours,
+                    needs_parsing_review=bool(getattr(r, "needs_parsing_review", False)),
+                    has_urgent_alert=str(r.id) in urgent_rep_ids,
+                )
+            )
+        return out
 
     async def get_patient_workspace(
         self, clinician: User, circle_id: str, *, ip_address: Optional[str] = None

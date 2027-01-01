@@ -80,7 +80,16 @@ def test_dismissed_and_superseded_excluded_everywhere(client: TestClient) -> Non
     )
     assert ok.status_code == 201, ok.text
     ok_id = ok.json()["id"]
-    assert client.post(f"/api/reports/{ok_id}/review", json={"clinician_note": "Verified normal"}, headers=d_hdr).status_code == 200
+    assert client.post(
+        f"/api/reports/{ok_id}/release",
+        json={
+            "what_we_found": "Your CBC counts are within normal limits.",
+            "what_it_means": "Your blood counts recovered well.",
+            "what_happens_next": "Continue monitoring before the next scheduled visit.",
+            "when_to_call": "Call for fever 38.0C+ or unusual bleeding.",
+        },
+        headers=d_hdr,
+    ).status_code == 200
 
     # 2. One newer bad report that triggers a critical RED report-linked alert, then gets dismissed
     bad = client.post(

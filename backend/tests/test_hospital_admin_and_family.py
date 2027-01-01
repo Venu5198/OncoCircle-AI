@@ -98,9 +98,12 @@ def test_hospital_admin_onboarding_claim_documents_dropbox_and_family_isolation(
     p_hdr = auth_headers(good_claim.json()["access_token"])
     assert good_claim.json()["user"]["is_claimed"] is True
 
-    # Patient Vault immediately contains the Hospital Admin's uploaded report
+    # Patient Vault contains the held placeholder (no title leak until clinician release)
     p_reps = client.get(f"/api/care-circles/{cid}/reports", headers=p_hdr).json()
-    assert len(p_reps) == 1 and p_reps[0]["title"] == "Hospital Intake CBC"
+    assert len(p_reps) == 1
+    assert p_reps[0]["hold_for_clinician_review"] is True
+    assert p_reps[0]["title"] == "Report pending doctor review"
+    assert p_reps[0]["ai_plain_summary"] == "Your doctor will explain this"
 
     # 4. Patient enables Hospital Drop-Box Only consent -> Admin can upload, CANNOT list/read existing summaries
     assert client.patch(

@@ -471,7 +471,7 @@ window.LanApp = window.LanApp || {};
                                 ? `<span class="triage-badge" style="background:#f1f5f9;color:#475569;">DISMISSED (Original Kept)</span>`
                                 : recStatus === "superseded"
                                 ? `<span class="triage-badge" style="background:#f1f5f9;color:#475569;">SUPERSEDED (Original Kept)</span>`
-                                : `${r.hold_for_clinician_review ? `<span class="triage-badge red">🔒 Held for MD Walkthrough</span>` : ""}
+                                : `${r.hold_for_clinician_review ? `<span class="triage-badge red">🔒 Held from Patient</span>` : ""}
                             <span class="triage-badge ${r.reviewed_at ? "green" : "amber"}">${r.reviewed_at ? `Reviewed by ${esc(r.reviewed_by_name || "MD")}` : "Pending Doctor Review"}</span>`
                             }
                           </div>

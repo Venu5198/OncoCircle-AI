@@ -93,7 +93,8 @@ def test_share_link_redacts_held_reports_applies_consent_and_logs_anonymous_acto
     bdata = brief.json()
     assert len(bdata["recent_reports"]) == 1
     rep_item = bdata["recent_reports"][0]
-    assert rep_item["summary"] == "Pending clinician verification"
+    assert rep_item["summary"] == "Your doctor will explain this"
+    assert "Held Pathology Biopsy" not in rep_item["title"]
     assert rep_item["flagged_markers"] == []
     assert "0.4" not in str(rep_item)
     assert "3.5" not in str(rep_item)

@@ -3,6 +3,7 @@ window.LanApp = window.LanApp || {};
 
 (function (ns) {
   let roster = [];
+  let pendingHeldReports = [];
   let selectedCircleId = null;
   let detail = null;
   let clinOps = { prescriptions: [], discharges: [], timeline: [], tumorBoards: [], digitalTwin: null };
@@ -103,7 +104,13 @@ window.LanApp = window.LanApp || {};
     }
 
     try {
-      roster = await ns.api.get("/api/clinician/roster");
+      const [rRes, pRes] = await Promise.allSettled([
+        ns.api.get("/api/clinician/roster"),
+        ns.api.get("/api/clinician/pending-reports"),
+      ]);
+      if (rRes.status !== "fulfilled") throw rRes.reason;
+      roster = rRes.value || [];
+      pendingHeldReports = pRes.status === "fulfilled" ? pRes.value || [] : [];
     } catch (err) {
       hudEl.innerHTML = `<div class="hud-container"><div class="error-banner">${esc(err.message)}</div></div>`;
       return;
@@ -368,6 +375,39 @@ window.LanApp = window.LanApp || {};
                   </button>`
                   )
                   .join("") || `<div class="muted-state">No matching patients.</div>`
+              }
+            </div>
+          </div>
+          <div class="hud-card" style="padding:12px 13px;margin-top:10px;" aria-label="Pending held reports list">
+            <div class="hud-card-header" style="margin-bottom:6px;">
+              <div>
+                <h3 class="hud-card-title" style="font-size:0.88rem;">Pending Held Reports</h3>
+                <div style="font-size:0.71rem;color:var(--text-muted);">Awaiting 4-field clinician release</div>
+              </div>
+              <span class="badge-pill" style="${pendingHeldReports.length ? "background:#fef3c7;color:#92400e;border:1px solid #fde68a;" : ""}">${pendingHeldReports.length} held</span>
+            </div>
+            <div id="clin-pending-held-list" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;">
+              ${
+                pendingHeldReports.length
+                  ? pendingHeldReports
+                      .map(
+                        (pr) => `
+                      <div class="clin-order-card" style="padding:7px 9px;">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                          <div style="min-width:0;">
+                            <div style="font-size:0.78rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pr.patient_name)}</div>
+                            <div style="font-size:0.73rem;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pr.title)}</div>
+                            <div style="font-size:0.69rem;color:var(--text-muted);margin-top:2px;">
+                              ${esc(String(pr.category || "").toUpperCase())} · ${Number(pr.hours_waiting || 0).toFixed(1)}h waiting
+                              ${pr.has_urgent_alert ? ` · <strong style="color:#b91c1c;">URGENT</strong>` : ""}
+                            </div>
+                          </div>
+                          <button type="button" class="btn btn-primary clin-pend-release-btn" data-id="${esc(pr.id)}" data-title="${esc(pr.title)}" data-cid="${esc(pr.care_circle_id)}" style="min-height:26px;padding:2px 8px;font-size:0.71rem;flex-shrink:0;">Release</button>
+                        </div>
+                      </div>`
+                      )
+                      .join("")
+                  : `<div style="font-size:0.74rem;color:var(--text-muted);">No held reports waiting for release.</div>`
               }
             </div>
           </div>
@@ -1303,37 +1343,9 @@ window.LanApp = window.LanApp || {};
       btn.addEventListener("click", () => openQuickReviewModal(btn.dataset.id, btn.dataset.title));
     });
 
-    hudEl.querySelectorAll(".clin-release-rep").forEach((btn) => {
+    hudEl.querySelectorAll(".clin-release-rep, .clin-pend-release-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const repId = btn.dataset.id;
-        const repTitle = btn.dataset.title || "Report";
-        const backdrop = document.getElementById("modal-backdrop");
-        const card = document.getElementById("modal-card");
-        card.innerHTML = `
-          <div class="modal-header"><h3>Release Report to Patient (UK NHS Walkthrough)</h3><button type="button" class="icon-btn" id="rel-close">✕</button></div>
-          <div style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:8px;">Unlocking <strong>${esc(repTitle)}</strong> allows the patient and family caregivers to read the plain-English summary, biomarkers, and download the original document.</div>
-          <form id="rel-form" style="display:flex;flex-direction:column;gap:10px;">
-            <label style="font-size:0.78rem;font-weight:700;">Clinician Walkthrough Note (visible to Patient)</label>
-            <textarea id="rel-note" class="input" rows="3" maxlength="1000">Reviewed together during consultation — clear to read in full.</textarea>
-            <button type="submit" class="btn btn-primary">Confirm &amp; Release to Patient</button>
-          </form>
-        `;
-        backdrop.classList.remove("hidden");
-        document.getElementById("rel-close").onclick = () => backdrop.classList.add("hidden");
-        document.getElementById("rel-form").onsubmit = async (ev) => {
-          ev.preventDefault();
-          try {
-            await ns.api.post(`/api/reports/${repId}/release`, {
-              clinician_note: document.getElementById("rel-note").value.trim() || null,
-              release_to_patient: true,
-            });
-            backdrop.classList.add("hidden");
-            ns.notify.toast("Report released to patient & Care Circle", "success");
-            loadWorkspace(selectedCircleId);
-          } catch (err) {
-            ns.notify.toast(err.message, "error");
-          }
-        };
+        openReleaseReportModal(btn.dataset.id, btn.dataset.title || "Report", () => loadWorkspace(btn.dataset.cid || selectedCircleId));
       });
     });
 
@@ -1777,10 +1789,81 @@ window.LanApp = window.LanApp || {};
     };
   }
 
+  function openReleaseReportModal(repId, repTitle, onDone) {
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    if (!backdrop || !card || !repId) return;
+    card.innerHTML = `
+      <div class="modal-header"><h3>Release Report to Patient</h3><button type="button" class="icon-btn" id="rel-close">✕</button></div>
+      <div style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:8px;">
+        Write all four plain-language sections for <strong>${esc(repTitle || "this report")}</strong> before releasing it. Blank or space-only entries are rejected.
+      </div>
+      <form id="rel-form" style="display:flex;flex-direction:column;gap:9px;">
+        <label class="ux-field" style="gap:3px;">
+          <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">1. What did we find? <span style="color:#b91c1c;">*</span></span>
+          <textarea id="rel-found" class="input" rows="2" required maxlength="1500" placeholder="Write the finding in plain words..."></textarea>
+        </label>
+        <label class="ux-field" style="gap:3px;">
+          <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">2. What does it mean for me? <span style="color:#b91c1c;">*</span></span>
+          <textarea id="rel-means" class="input" rows="2" required maxlength="1500" placeholder="Explain what this means for the patient..."></textarea>
+        </label>
+        <label class="ux-field" style="gap:3px;">
+          <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">3. What happens next? <span style="color:#b91c1c;">*</span></span>
+          <textarea id="rel-next" class="input" rows="2" required maxlength="1500" placeholder="Next visit, treatment step, or repeat test..."></textarea>
+        </label>
+        <label class="ux-field" style="gap:3px;">
+          <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">4. When should I call? <span style="color:#b91c1c;">*</span></span>
+          <textarea id="rel-call" class="input" rows="2" required maxlength="1500" placeholder="Specific symptoms and clinic phone/hours..."></textarea>
+        </label>
+        <button type="submit" id="rel-submit" class="btn btn-primary">Confirm &amp; Release to Patient</button>
+      </form>
+    `;
+    backdrop.classList.remove("hidden");
+    document.getElementById("rel-close").onclick = () => backdrop.classList.add("hidden");
+    document.getElementById("rel-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const fields = [
+        ["rel-found", "What did we find?"],
+        ["rel-means", "What does it mean for me?"],
+        ["rel-next", "What happens next?"],
+        ["rel-call", "When should I call?"],
+      ];
+      const payload = {};
+      const keyMap = {
+        "rel-found": "what_we_found",
+        "rel-means": "what_it_means",
+        "rel-next": "what_happens_next",
+        "rel-call": "when_to_call",
+      };
+      for (const [id, lbl] of fields) {
+        const el = document.getElementById(id);
+        const val = (el?.value || "").trim();
+        if (!val) {
+          ns.notify.toast(`Please fill in: ${lbl}`, "error");
+          el?.focus();
+          return;
+        }
+        payload[keyMap[id]] = val;
+      }
+      const subBtn = document.getElementById("rel-submit");
+      subBtn.disabled = true;
+      try {
+        await ns.api.post(`/api/reports/${repId}/release`, payload);
+        backdrop.classList.add("hidden");
+        ns.notify.toast("Report released with plain-language explanation", "success");
+        if (typeof onDone === "function") onDone();
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+        subBtn.disabled = false;
+      }
+    };
+  }
+
   ns.clinician = {
     loadWorkspace,
     getSelectedCircleId: () => selectedCircleId,
     openResolveAlertModal,
+    openReleaseReportModal,
     openCorrectReportModal,
     openDismissReportModal,
   };
