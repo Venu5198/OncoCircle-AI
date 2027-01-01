@@ -389,12 +389,15 @@ def test_accessibility_onboarding_reports_export_appointments_and_waveforms(clie
     names = client.portal.call(_fetch_names)
     assert "WBC" in names and "ANC" in names
 
-    # Outsider cannot delete; uploader can delete
+    # Outsider cannot delete; patient withdrawing own upload keeps report active until clinician review (no permanent delete)
     del_forbid = client.delete(f"/api/reports/{rep_id}", headers=s_hdr)
     assert del_forbid.status_code == 403
     del_ok = client.delete(f"/api/reports/{rep_id}", headers=p_hdr)
     assert del_ok.status_code == 200
-    assert client.get(f"/api/care-circles/{cid}/reports", headers=p_hdr).json() == []
+    assert del_ok.json()["status"] == "withdrawal_requested"
+    remaining = client.get(f"/api/care-circles/{cid}/reports", headers=p_hdr).json()
+    assert len(remaining) == 1 and remaining[0]["id"] == rep_id
+    assert remaining[0]["patient_withdrawn_at"] is not None
 
     # 3. 28-day Visit Summary Markdown export
     exp = client.get(f"/api/care-circles/{cid}/visit-summary/export?days=28", headers=c_hdr)

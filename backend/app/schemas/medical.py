@@ -384,6 +384,8 @@ class MedicalReportOut(BaseModel):
     corrected_by_name: Optional[str] = None
     corrected_at: Optional[datetime] = None
     correction_reason: Optional[str] = None
+    patient_withdrawn_at: Optional[datetime] = None
+    patient_withdrawal_reason: Optional[str] = None
     disclaimer: str
     created_at: datetime
 
@@ -407,6 +409,10 @@ class ReportReleaseRequest(BaseModel):
 
 class ReportDismissRequest(BaseModel):
     reason: str = Field(..., min_length=3, max_length=1000)
+
+
+class ReportWithdrawRequest(BaseModel):
+    reason: Optional[str] = Field(default=None, max_length=500)
 
 
 class BiomarkerCorrectionItem(BaseModel):

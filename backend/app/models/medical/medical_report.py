@@ -84,6 +84,8 @@ class MedicalReport(Document):
     corrected_by_name: Optional[str] = Field(default=None, max_length=100)
     corrected_at: Optional[datetime] = None
     correction_reason: Optional[str] = Field(default=None, max_length=1000)
+    patient_withdrawn_at: Optional[datetime] = None
+    patient_withdrawal_reason: Optional[str] = Field(default=None, max_length=500)
     disclaimer: str = (
         "Informational support only — not a medical diagnosis. Always review lab results and treatment changes with your oncology team."
     )

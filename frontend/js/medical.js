@@ -1554,7 +1554,7 @@ window.LanApp = window.LanApp || {};
       .map((r) => {
         const recStatus = r.record_status || "active";
         const isActiveRep = recStatus === "active";
-        const canDeleteRep = isActiveRep && (p.isPatient || p.isClinician || (p.me && r.uploaded_by_id === p.me.id));
+        const canWithdrawRep = isActiveRep && !r.patient_withdrawn_at && p.isPatient && p.me && r.uploaded_by_id === p.me.id;
         const dateStr = r.report_date ? new Date(r.report_date).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
         const isSel = selectedReportIds.has(r.id);
         const isHeldForPatient = Boolean(r.hold_for_clinician_review) && !p.isClinician;
@@ -1581,6 +1581,7 @@ window.LanApp = window.LanApp || {};
                     ? `<span class="triage-badge green">Reviewed by ${esc(r.reviewed_by_name || "Doctor")}</span>`
                     : `<span class="triage-badge amber">Pending Doctor Review</span>`
                 }
+                ${isActiveRep && r.patient_withdrawn_at ? `<span class="triage-badge amber">Withdrawal Requested — Pending Doctor Review</span>` : ""}
                 ${isActiveRep && r.supersedes_report_id ? `<span class="role-pill" style="background:#e0f2fe;color:#0369a1;">Corrected Version</span>` : ""}
               </div>
               ${
@@ -1607,7 +1608,7 @@ window.LanApp = window.LanApp || {};
                     : ""
                 }
                 <button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download</button>
-                ${canDeleteRep ? `<button type="button" class="btn btn-secondary report-del-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:var(--danger);">Delete</button>` : ""}
+                ${canWithdrawRep ? `<button type="button" class="btn btn-secondary report-del-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:#b45309;">Withdraw</button>` : ""}
               </div>`
               }
             </div>
@@ -1776,20 +1777,20 @@ window.LanApp = window.LanApp || {};
       });
     });
     listRoot.querySelectorAll(".report-del-btn").forEach((btn) => {
-      const doDelete = async () => {
+      const doWithdraw = async () => {
         try {
-          await ns.api.del(`/api/reports/${btn.dataset.id}`);
+          await ns.api.post(`/api/reports/${btn.dataset.id}/withdraw`, {});
           selectedReportIds.delete(btn.dataset.id);
-          ns.notify.toast("Report removed from vault", "info");
+          ns.notify.toast("Withdrawal requested — kept in safety checks until your doctor reviews it", "info");
           refreshHud();
         } catch (err) {
           ns.notify.toast(err.message, "error");
         }
       };
       if (ns.craft?.bindHoldConfirm) {
-        ns.craft.bindHoldConfirm(btn, { durationMs: 750, hintText: "Hold briefly to delete report", onConfirm: doDelete });
+        ns.craft.bindHoldConfirm(btn, { durationMs: 750, hintText: "Hold briefly to request withdrawal", onConfirm: doWithdraw });
       } else {
-        btn.addEventListener("click", doDelete);
+        btn.addEventListener("click", doWithdraw);
       }
     });
   }

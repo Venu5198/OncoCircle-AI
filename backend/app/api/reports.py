@@ -15,6 +15,7 @@ from backend.app.schemas.medical import (
     ReportDismissRequest,
     ReportReleaseRequest,
     ReportReviewRequest,
+    ReportWithdrawRequest,
 )
 from backend.app.services.medical.report_service import ReportService
 
@@ -123,13 +124,25 @@ async def correct_medical_report(
     return await ReportService().correct_report(current_user, report_id, payload, ip_address=ip)
 
 
+@router.post("/reports/{report_id}/withdraw")
+async def withdraw_own_medical_report(
+    report_id: str,
+    request: Request,
+    payload: Optional[ReportWithdrawRequest] = None,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    ip = request.client.host if request.client else None
+    reason = payload.reason if payload is not None else None
+    return await ReportService().withdraw_report(current_user, report_id, reason=reason, ip_address=ip)
+
+
 @router.post("/reports/preview-extract", response_model=DocumentPreviewOut)
 async def preview_report_extract(
     file: UploadFile = File(...),
     notes: Optional[str] = Form(default=None, max_length=4000),
     current_user: User = Depends(get_current_user),
 ) -> DocumentPreviewOut:
-    return await ReportService().preview_document(file, notes=notes)
+    return await ReportService().preview_document(file, notes=notes, current_user=current_user)
 
 
 @router.post("/reports/{report_id}/sync-medications")

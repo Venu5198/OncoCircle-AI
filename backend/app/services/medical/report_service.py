@@ -711,6 +711,8 @@ class ReportService:
             corrected_by_name=getattr(rep, "corrected_by_name", None),
             corrected_at=ensure_utc(getattr(rep, "corrected_at", None)),
             correction_reason=None if should_redact else getattr(rep, "correction_reason", None),
+            patient_withdrawn_at=ensure_utc(getattr(rep, "patient_withdrawn_at", None)),
+            patient_withdrawal_reason=None if hide_identity else getattr(rep, "patient_withdrawal_reason", None),
             disclaimer=rep.disclaimer,
             created_at=ensure_utc(rep.created_at) or utc_now(),
         )
@@ -742,8 +744,14 @@ class ReportService:
         upload: UploadFile,
         *,
         notes: Optional[str] = None,
+        current_user: Optional[User] = None,
     ) -> DocumentPreviewOut:
-        """Parse file bytes in memory so Admin sees extracted fields before saving."""
+        """Parse file bytes in memory so staff sees extracted fields before saving (staff only)."""
+        if current_user is not None and current_user.role not in ("clinician", "hospital_admin"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only clinicians or hospital staff may preview automated report extraction.",
+            )
         mime = (upload.content_type or "application/octet-stream").split(";")[0].strip().lower()
         if mime not in ALLOWED_REPORT_MIMES:
             raise HTTPException(
@@ -1014,6 +1022,11 @@ class ReportService:
         circle = await self.circle_service.require_access(
             current_user, str(rep.care_circle_id), scope=scope, audit_action="sync_report_meds", ip_address=ip_address
         )
+        if ReportService._is_report_held(rep) and current_user.role in ("patient", "caregiver"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your doctor will explain this report before medications can be synced.",
+            )
         suggestions = getattr(rep, "suggested_medications", None) or []
         if not suggestions:
             return {"status": "none", "created_count": 0, "created_names": []}
@@ -1125,6 +1138,10 @@ class ReportService:
             report_title=title.strip(),
         )
 
+        # Always enforce hold on upload regardless of caller supplying hold_for_clinician_review=false;
+        # only an assigned clinician may release via /release using the 4 required fields.
+        hold_requested_false = not bool(hold_for_clinician_review)
+        hold_for_clinician_review = True
         now = utc_now()
         med_items = [
             SuggestedMedicationItem(
@@ -1137,6 +1154,10 @@ class ReportService:
             for m in extracted_chart.suggested_medications
         ]
         auto_actions: list[str] = []
+        if hold_requested_false:
+            auto_actions.append(
+                "Hold enforced: uploaded reports remain held until an assigned clinician releases them with all four fields."
+            )
         if auto_filled:
             auto_actions.append(f"Auto-filled blank chart fields: {', '.join(auto_filled.keys())}")
         if med_items:
@@ -1283,20 +1304,26 @@ class ReportService:
         }
         return Response(content=content, media_type=mime, headers=headers)
 
-    async def delete_report(
-        self, current_user: User, report_id: str, *, ip_address: Optional[str] = None
+    async def withdraw_report(
+        self,
+        current_user: User,
+        report_id: str,
+        *,
+        reason: Optional[str] = None,
+        ip_address: Optional[str] = None,
     ) -> dict[str, str]:
+        """Mark a patient's own upload as withdrawal-requested without removing it from safety checks."""
         oid = parse_object_id(report_id, "report_id")
         rep = await MedicalReport.get(oid)
         if rep is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
         circle = await self.circle_service.require_access(
-            current_user, str(rep.care_circle_id), scope="reports", audit_action="delete_report", ip_address=ip_address
+            current_user, str(rep.care_circle_id), scope="reports", audit_action="request_withdraw_report", ip_address=ip_address
         )
-        if current_user.id not in (circle.patient_id, rep.uploaded_by_id) and current_user.id not in circle.clinician_ids:
+        if current_user.role != "patient" or current_user.id != circle.patient_id or rep.uploaded_by_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the patient, uploader, or clinician may delete a report",
+                detail="Patients and caregivers cannot delete or withdraw staff-uploaded or other users' reports.",
             )
         rec_status = getattr(rep, "record_status", "active") or "active"
         if (
@@ -1306,18 +1333,70 @@ class ReportService:
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Dismissed, superseded, or corrected reports are retained for clinical audit and cannot be deleted.",
+                detail="Dismissed, superseded, or corrected reports are retained for clinical audit and cannot be deleted or withdrawn.",
             )
-        shared_refs = await MedicalReport.find(
-            {"storage_path": rep.storage_path, "_id": {"$ne": rep.id}}
-        ).count()
-        if shared_refs == 0:
-            root = self.settings.resolved_storage_path.resolve()
-            disk_path = (root / rep.storage_path).resolve()
-            if disk_path.is_relative_to(root) and disk_path.is_file():
-                disk_path.unlink(missing_ok=True)
-        await rep.delete()
-        return {"status": "deleted", "report_id": report_id}
+        already_withdrawn = getattr(rep, "patient_withdrawn_at", None) is not None
+        if not already_withdrawn:
+            now = utc_now()
+            rep.patient_withdrawn_at = now
+            clean_reason = (reason or "").strip()[:500] or None
+            rep.patient_withdrawal_reason = clean_reason
+            await rep.save()
+            await AuditService().record(
+                actor_id=current_user.id,
+                patient_id=circle.patient_id,
+                care_circle_id=circle.id,
+                action="patient_withdraw_report",
+                resource_type="medical_report",
+                resource_id=str(rep.id),
+                reason=clean_reason,
+                details={
+                    "note": "Withdrawal requested by patient; report retained and remains active in clearance checks until clinician review.",
+                },
+                ip_address=ip_address,
+            )
+            from backend.app.services.medical.clinician_service import ClinicianService
+
+            await ClinicianService.invalidate_roster_cache_for_circle(circle)
+            recipients = [str(uid) for uid in {circle.patient_id, *circle.clinician_ids}]
+            await ws_manager.broadcast_to_users(
+                recipients,
+                WSEventType.CLINICAL_UPDATED,
+                {"care_circle_id": str(circle.id), "kind": "report_withdrawal_requested", "report_id": str(rep.id)},
+            )
+        return {
+            "status": "withdrawal_requested",
+            "report_id": report_id,
+            "message": "Withdrawal requested — report stays in clinical safety checks until your doctor reviews or dismisses it.",
+        }
+
+    async def delete_report(
+        self, current_user: User, report_id: str, *, ip_address: Optional[str] = None
+    ) -> dict[str, str]:
+        """Never permanently delete clinical reports.
+        - Patients/caregivers get 403 on staff-uploaded or other users' reports (and caregivers on all reports).
+        - Clinicians/staff get 409 directing them to Dismiss with a reason (record kept).
+        - Patients calling DELETE on their own upload record a withdrawal request (record & clearance hold kept).
+        """
+        oid = parse_object_id(report_id, "report_id")
+        rep = await MedicalReport.get(oid)
+        if rep is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+        circle = await self.circle_service.require_access(
+            current_user, str(rep.care_circle_id), scope="reports", audit_action="delete_report_attempt", ip_address=ip_address
+        )
+        role = current_user.role or "patient"
+        if role in ("patient", "caregiver", "family"):
+            if role == "patient" and current_user.id == circle.patient_id and rep.uploaded_by_id == current_user.id:
+                return await self.withdraw_report(current_user, report_id, ip_address=ip_address)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Patients and caregivers cannot delete or withdraw staff-uploaded or other users' reports.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Clinical reports cannot be permanently deleted. Use Dismiss with a reason to retain the record for audit.",
+        )
 
     @staticmethod
     def _validate_release_fields(payload) -> tuple[str, str, str, str]:
