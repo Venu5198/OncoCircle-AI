@@ -260,10 +260,38 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
     assert deferred.json()["status"] == "paused"
     assert deferred.json()["clearance_status"] == "deferred"
 
+    # Clearance MUST be refused (409) while ANC 0.9, G3 symptoms, or open RED alerts remain
+    blocked = client.post(f"/api/clinician/cycles/{cyc_id}/clear", json={"note": "Attempted early clear"}, headers=d_hdr)
+    assert blocked.status_code == 409, blocked.text
+
+    # Simulate true clinical recovery: upload recovered labs, resolve open alerts, and age old G3 symptom past 48h
+    r3_date = (utc_now() + timedelta(minutes=1)).isoformat()
+    assert client.post(
+        f"/api/care-circles/{cid}/reports",
+        data={"title": "Recovered Pre-C3 Labs", "category": "cbc", "report_date": r3_date},
+        files={"file": ("lab3.txt", b"WBC: 4.8 x10^9/L\nANC: 2.1 x10^9/L\nPlatelets: 165 x10^9/L\nCreatinine: 0.9 mg/dL", "text/plain")},
+        headers=p_hdr,
+    ).status_code == 201
+    for al in client.get("/api/triage-alerts?only_open=true", headers=d_hdr).json():
+        assert client.post(f"/api/alerts/{al['id']}/resolve", json={"resolution_note": "Resolved"}, headers=d_hdr).status_code == 200
+    async def _age_symptoms() -> None:
+        from backend.app.models.medical.symptom_log import SymptomLog
+        for s in await SymptomLog.find_all().to_list():
+            s.recorded_at = utc_now() - timedelta(hours=60)
+            await s.save()
+    client.portal.call(_age_symptoms)
+
     cleared = client.post(f"/api/clinician/cycles/{cyc_id}/clear", json={"note": "Recovered ANC > 1.5"}, headers=d_hdr)
-    assert cleared.status_code == 200
+    assert cleared.status_code == 200, cleared.text
     assert cleared.json()["clearance_status"] == "cleared"
     assert cleared.json()["cleared_by_name"] == "Dr. Rao"
+
+    # Trigger a fresh open alert for the nurse-to-doctor handoff check below
+    assert client.post(
+        "/api/symptoms",
+        json={"care_circle_id": cid, "temperature_c": 38.2, "pain_score": 3},
+        headers=p_hdr,
+    ).status_code == 201
 
     # 4. Deterministic Mosteller BSA + Cockcroft-Gault CrCl & AI SOAP Draft + Nurse Handoff
     calc = client.post(

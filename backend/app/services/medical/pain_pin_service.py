@@ -348,6 +348,11 @@ class PainPinService:
         )
         await pin.insert()
 
+        if triage_lvl == "red" or ctcae_grade >= 3:
+            from backend.app.services.medical.clinician_service import ClinicianService
+
+            await ClinicianService.revoke_cleared_cycles(circle.id)
+
         if triage_lvl in ("red", "amber"):
             patient = await self.user_repo.get_by_id(circle.patient_id)
             patient_name = patient.display_name if patient else "Patient"

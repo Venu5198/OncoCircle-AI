@@ -409,14 +409,32 @@ class ClinicianService:
         return blockers, anc_val, plt_val, creat_val
 
     @staticmethod
-    def _build_clearance_assessment(
-        cycle: Optional[TreatmentCycle],
+    async def revoke_cleared_cycles(circle_id: PydanticObjectId) -> list[str]:
+        """Revert any active cycle with clearance_status='cleared' back to 'pending' when a new hold condition arrives."""
+        now = utc_now()
+        active_cycles = await TreatmentCycle.find(
+            TreatmentCycle.care_circle_id == circle_id,
+            TreatmentCycle.status == "active",
+            TreatmentCycle.clearance_status == "cleared",
+        ).to_list()
+        reverted: list[str] = []
+        for cyc in active_cycles:
+            cyc.clearance_status = "pending"
+            cyc.cleared_by_id = None
+            cyc.cleared_by_name = None
+            cyc.cleared_at = None
+            cyc.updated_at = now
+            await cyc.save()
+            reverted.append(cyc.regimen_name)
+        return reverted
+
+    @staticmethod
+    def _evaluate_clearance_holds(
         reports_desc: list[MedicalReport],
         sym_docs: list[SymptomLog],
         open_alerts: list[TriageAlert],
-    ) -> Optional[ClearanceAssessmentOut]:
-        if cycle is None:
-            return None
+    ) -> tuple[list[str], list[str], Optional[float], Optional[float], Optional[float], dict[str, object], int, bool, list[str]]:
+        """Single source of truth computing hold_flags and review reasons (no thresholds altered)."""
         reasons: list[str] = []
         hold_flags: list[str] = []
         blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours = ClinicianService._collect_clearance_labs(reports_desc)
@@ -478,6 +496,29 @@ class ClinicianService:
         if any(a.severity == "red" for a in open_alerts):
             hold_flags.append("Active RED triage/SOS alert unresolved")
 
+        return hold_flags, reasons, anc_val, plt_val, creat_val, lab_dates, limit_hours, recent_fever, g3_domains
+
+    @staticmethod
+    def _build_clearance_assessment(
+        cycle: Optional[TreatmentCycle],
+        reports_desc: list[MedicalReport],
+        sym_docs: list[SymptomLog],
+        open_alerts: list[TriageAlert],
+    ) -> Optional[ClearanceAssessmentOut]:
+        if cycle is None:
+            return None
+        (
+            hold_flags,
+            reasons,
+            anc_val,
+            plt_val,
+            _creat_val,
+            lab_dates,
+            limit_hours,
+            recent_fever,
+            g3_domains,
+        ) = ClinicianService._evaluate_clearance_holds(reports_desc, sym_docs, open_alerts)
+
         if hold_flags:
             advisory = "Hold Recommended"
             all_reasons = [*hold_flags, *reasons]
@@ -489,7 +530,7 @@ class ClinicianService:
             all_reasons = ["All safety thresholds clear — awaiting explicit clinician sign-off"]
 
         raw_status = getattr(cycle, "clearance_status", "pending")
-        safe_status = "pending" if (blockers and raw_status == "cleared") else raw_status
+        safe_status = "pending" if (hold_flags and raw_status == "cleared") else raw_status
 
         return ClearanceAssessmentOut(
             cycle_id=str(cycle.id),
@@ -505,8 +546,8 @@ class ClinicianService:
             lab_dates=lab_dates,
             recent_fever_48h=recent_fever,
             ctcae_grade_3_plus=g3_domains,
-            cleared_by_name=getattr(cycle, "cleared_by_name", None),
-            cleared_at=ensure_utc(getattr(cycle, "cleared_at", None)),
+            cleared_by_name=(getattr(cycle, "cleared_by_name", None) if safe_status == "cleared" else None),
+            cleared_at=(ensure_utc(getattr(cycle, "cleared_at", None)) if safe_status == "cleared" else None),
             defer_reason=getattr(cycle, "defer_reason", None),
         )
 
@@ -1020,9 +1061,19 @@ class ClinicianService:
             WSEventType.CALENDAR_UPDATED,
             {"care_circle_id": str(circle.id), "kind": "cycle_deferred", "shift_days": shift_days},
         )
-        rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(5).to_list()
-        sym_docs = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(10).to_list()
+        rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(20).to_list()
+        sym_docs = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(20).to_list()
         open_alerts = await TriageAlert.find({"care_circle_id": circle.id, "status": {"$in": ["open", "acknowledged"]}}).to_list()
+        excluded_rep_ids = {
+            str(r.id)
+            for r in rep_docs
+            if getattr(r, "needs_parsing_review", False)
+            or getattr(r, "record_status", "active") in ("dismissed", "superseded")
+        }
+        if excluded_rep_ids:
+            open_alerts = [
+                a for a in open_alerts if not TriageService.is_alert_from_excluded_report(a, excluded_rep_ids)
+            ]
         res = self._build_clearance_assessment(cycle, rep_docs, sym_docs, open_alerts)
         assert res is not None
         return res
@@ -1036,11 +1087,23 @@ class ClinicianService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Treatment cycle not found")
         circle = await self._require_assigned_circle(clinician, str(cycle.care_circle_id))
         rep_docs_pre = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(20).to_list()
-        blockers, _, _, _ = self._clearance_blocking_reasons(rep_docs_pre)
-        if blockers:
+        sym_docs_pre = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(20).to_list()
+        open_alerts_pre = await TriageAlert.find({"care_circle_id": circle.id, "status": {"$in": ["open", "acknowledged"]}}).to_list()
+        excluded_rep_ids = {
+            str(r.id)
+            for r in rep_docs_pre
+            if getattr(r, "needs_parsing_review", False)
+            or getattr(r, "record_status", "active") in ("dismissed", "superseded")
+        }
+        if excluded_rep_ids:
+            open_alerts_pre = [
+                a for a in open_alerts_pre if not TriageService.is_alert_from_excluded_report(a, excluded_rep_ids)
+            ]
+        hold_flags, *_rest = self._evaluate_clearance_holds(rep_docs_pre, sym_docs_pre, open_alerts_pre)
+        if hold_flags:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Cannot clear cycle — resolve blocked/missing labs first: " + "; ".join(blockers[:4]),
+                detail="Cannot clear cycle — hold reasons must be resolved first: " + "; ".join(hold_flags[:6]),
             )
         now = utc_now()
         cycle.status = "active"
@@ -1085,10 +1148,7 @@ class ClinicianService:
             WSEventType.CALENDAR_UPDATED,
             {"care_circle_id": str(circle.id), "kind": "cycle_cleared"},
         )
-        rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(5).to_list()
-        sym_docs = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(10).to_list()
-        open_alerts = await TriageAlert.find({"care_circle_id": circle.id, "status": {"$in": ["open", "acknowledged"]}}).to_list()
-        res = self._build_clearance_assessment(cycle, rep_docs, sym_docs, open_alerts)
+        res = self._build_clearance_assessment(cycle, rep_docs_pre, sym_docs_pre, open_alerts_pre)
         assert res is not None
         return res
 

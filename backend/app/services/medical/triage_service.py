@@ -285,6 +285,17 @@ class TriageService:
         )
         await log.insert()
 
+        has_hold_symptom = (
+            level == "red"
+            or (log.temperature_c is not None and log.temperature_c >= 38.0)
+            or "fever" in (log.red_flags or [])
+            or any(gr >= 3 for gr in (ctcae_grades or {}).values())
+        )
+        if has_hold_symptom:
+            from backend.app.services.medical.clinician_service import ClinicianService
+
+            await ClinicianService.revoke_cleared_cycles(circle.id)
+
         if level in ("red", "amber"):
             patient = await self.user_repo.get_by_id(circle.patient_id)
             patient_name = patient.display_name if patient else "Patient"
@@ -380,6 +391,9 @@ class TriageService:
             created_at=utc_now(),
         )
         await alert.insert()
+        from backend.app.services.medical.clinician_service import ClinicianService
+
+        await ClinicianService.revoke_cleared_cycles(circle.id)
         out = await self._to_alert_out(alert, patient_name)
         recipient_ids = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(recipient_ids, WSEventType.SOS_TRIGGERED, out.model_dump(mode="json"))
@@ -604,6 +618,9 @@ class TriageService:
             created_at=utc_now(),
         )
         await alert.insert()
+        from backend.app.services.medical.clinician_service import ClinicianService
+
+        await ClinicianService.revoke_cleared_cycles(circle.id)
         out = await self._to_alert_out(alert, patient_name)
         cg_ids = circle.caregiver_ids if circle.consent_settings.caregiver_symptoms else []
         recipients = [str(uid) for uid in {circle.patient_id, *cg_ids, *circle.clinician_ids}]

@@ -664,7 +664,9 @@ window.LanApp = window.LanApp || {};
             </div>
             ${
               clr
-                ? `
+                ? (() => {
+                    const holdBlocked = clr.advisory_status === "Hold Recommended";
+                    return `
               <div class="clin-clear-box ${clrClass}">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                   <strong>${esc(clr.regimen_name)} · Cycle ${clr.cycle_number} (${esc(clr.status)})</strong>
@@ -675,16 +677,18 @@ window.LanApp = window.LanApp || {};
                   <span class="badge-pill">Platelets: ${clr.platelets_value ?? "Missing"}</span>
                   <span class="badge-pill">48h Fever: ${clr.recent_fever_48h ? "YES" : "No"}</span>
                 </div>
-                <ul style="margin:2px 0;padding-left:18px;font-size:0.76rem;color:var(--text-secondary);">
+                ${holdBlocked ? `<div style="font-size:0.76rem;color:#b91c1c;font-weight:700;margin-top:2px;">Sign-off blocked — resolve all hold reasons below first:</div>` : ""}
+                <ul style="margin:2px 0;padding-left:18px;font-size:0.76rem;color:${holdBlocked ? "#991b1b" : "var(--text-secondary)"};">
                   ${clr.advisory_reasons.map((r) => `<li>${esc(r)}</li>`).join("")}
                 </ul>
-                ${clr.cleared_by_name ? `<div style="font-size:0.75rem;color:#166534;font-weight:600;">Signed off by ${esc(clr.cleared_by_name)} (${esc(ns.api.formatDateTime(clr.cleared_at))})</div>` : ""}
+                ${clr.clearance_status === "cleared" && clr.cleared_by_name ? `<div style="font-size:0.75rem;color:#166534;font-weight:600;">Signed off by ${esc(clr.cleared_by_name)} (${esc(ns.api.formatDateTime(clr.cleared_at))})</div>` : ""}
                 ${clr.defer_reason ? `<div style="font-size:0.75rem;color:#b91c1c;font-weight:600;">Deferred: ${esc(clr.defer_reason)}</div>` : ""}
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
-                  <button type="button" id="clin-clear-cycle-btn" class="btn btn-primary" data-cid="${esc(clr.cycle_id)}" style="min-height:30px;padding:4px 10px;font-size:0.77rem;">Sign Off Clearance</button>
+                  <button type="button" id="clin-clear-cycle-btn" class="btn btn-primary" data-cid="${esc(clr.cycle_id)}" ${holdBlocked ? 'disabled aria-disabled="true" title="Sign-off blocked while hold reasons remain"' : ""} style="min-height:30px;padding:4px 10px;font-size:0.77rem;">${holdBlocked ? "Sign Off Blocked" : "Sign Off Clearance"}</button>
                   <button type="button" id="clin-defer-cycle-btn" class="btn btn-secondary" data-cid="${esc(clr.cycle_id)}" style="min-height:30px;padding:4px 10px;font-size:0.77rem;color:#b91c1c;">Defer / Hold Cycle</button>
                 </div>
-              </div>`
+              </div>`;
+                  })()
                 : `<div class="muted-state">No active or paused treatment cycle scheduled.</div>`
             }
           </article>
@@ -1100,6 +1104,7 @@ window.LanApp = window.LanApp || {};
 
     const clearCycleBtn = document.getElementById("clin-clear-cycle-btn");
     clearCycleBtn?.addEventListener("click", async () => {
+      if (clearCycleBtn.disabled) return;
       const execClear = async () => {
         await ns.api.post(`/api/clinician/cycles/${clearCycleBtn.dataset.cid}/clear`, { note: "Cleared on Clinician Desk" });
         ns.notify.toast("Cycle signed off as Fit-for-Treatment", "success");

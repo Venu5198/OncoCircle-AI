@@ -870,21 +870,18 @@ class ReportService:
                 flagged_labels.append(f"Low Platelets {b.value} {b.unit}".strip())
             elif b.name == "WBC" and b.value < 2.0:
                 flagged_labels.append(f"Low WBC {b.value} {b.unit}".strip())
+        actions: list[str] = []
+        if flagged_labels or review_labels:
+            from backend.app.services.medical.clinician_service import ClinicianService
+
+            for reg_name in await ClinicianService.revoke_cleared_cycles(circle.id):
+                actions.append(f"Pre-Chemo Clearance reverted to PENDING ({reg_name})")
+
         if not flagged_labels:
-            return [f"Needs human review (missing/unknown unit): {lbl}" for lbl in review_labels]
+            return [*actions, *[f"Needs human review (missing/unknown unit): {lbl}" for lbl in review_labels]]
 
         now = utc_now()
-        actions = [f"Pre-Chemo Safety Flag ({rep.title}): {lbl}" for lbl in flagged_labels]
-        active_cycles = await TreatmentCycle.find(
-            TreatmentCycle.care_circle_id == circle.id,
-            TreatmentCycle.status == "active",
-        ).to_list()
-        for cyc in active_cycles:
-            if getattr(cyc, "clearance_status", "pending") == "cleared":
-                cyc.clearance_status = "pending"
-                cyc.updated_at = now
-                await cyc.save()
-                actions.append(f"Pre-Chemo Clearance reverted to REVIEW NEEDED ({cyc.regimen_name})")
+        actions.extend(f"Pre-Chemo Safety Flag ({rep.title}): {lbl}" for lbl in flagged_labels)
 
         title = f"Pre-Chemo Lab Alert: {', '.join(flagged_labels[:2])}"[:140]
         existing = await TriageAlert.find_one(
