@@ -199,7 +199,13 @@ class AIOrchestrator:
                 return snapshot
             circle = circles[0]
             snapshot["has_circle"] = True
-            snapshot["cancer_type"] = circle.cancer_type
+            is_cg_only = (
+                user.id != circle.patient_id
+                and user.id in circle.caregiver_ids
+                and user.id not in circle.clinician_ids
+            )
+            allow_cg_diag = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
+            snapshot["cancer_type"] = circle.cancer_type if allow_cg_diag else None
             summary = await ActivityService().get_daily_summary(user, str(circle.id))
             snapshot["water_ml"] = summary.water_ml_today
             snapshot["water_goal_ml"] = summary.water_goal_ml
@@ -231,18 +237,13 @@ class AIOrchestrator:
                 if m.id not in taken_ids
             ]
 
-            alerts = (
-                await TriageAlert.find(
-                    TriageAlert.care_circle_id == circle.id,
-                    TriageAlert.status != "resolved",
-                )
-                .sort("-created_at")
-                .limit(5)
-                .to_list()
-            )
+            from backend.app.services.medical.triage_service import TriageService
+
+            visible_alerts = await TriageService().list_alerts_for_user(user, only_open=True)
+            circle_alerts = [a for a in visible_alerts if a.care_circle_id == str(circle.id)][:5]
             snapshot["open_alerts"] = [
                 {"severity": a.severity, "source_type": a.source_type, "title": a.title, "details": a.details}
-                for a in alerts
+                for a in circle_alerts
             ]
         except Exception as exc:
             logger.debug("Could not load care progress snapshot: %s", exc)

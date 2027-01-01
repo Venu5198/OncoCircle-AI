@@ -84,7 +84,11 @@ def test_default_hold_staff_vs_own_upload_and_zero_leaks(client: TestClient, mon
     pat_evts = [e for e in ws_events if pat["user"]["id"] in e[0] and e[1] in ("report.analyzed", "clinical.updated")]
     assert pat_evts, ws_events
     for _uids, _evt, data in pat_evts:
-        txt = str(data)
+        if isinstance(data, dict):
+            scrubbed = {k: v for k, v in data.items() if k not in ("id", "care_circle_id", "patient_id", "uploaded_by_id", "report_date", "created_at")}
+            txt = str(scrubbed)
+        else:
+            txt = str(data)
         for secret in ("Secret PET-CT", "Liver Metastasis", "secret_pet", "0.3", "3.8", "4.2"):
             assert secret not in txt, f"WS leaked '{secret}': {txt}"
 

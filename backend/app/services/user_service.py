@@ -79,7 +79,7 @@ class UserService:
                 return False
             if target.id in visible_ids:
                 return True
-            if role == "patient" and target.role in ("clinician", "caregiver", "family"):
+            if role == "patient" and target.role == "clinician":
                 return True
             if role in ("clinician", "hospital_admin") and target.role == "clinician":
                 return True
@@ -98,7 +98,7 @@ class UserService:
             role = current_user.role or "patient"
             allowed = (
                 user.id in visible_ids
-                or (role == "patient" and user.role in ("clinician", "caregiver", "family"))
+                or (role == "patient" and user.role == "clinician")
                 or (role in ("clinician", "hospital_admin") and user.role == "clinician")
             )
             if not allowed:
@@ -210,7 +210,7 @@ class UserService:
             role = current_user.role or "patient"
             allowed = (
                 user.id in visible_ids
-                or (role == "patient" and user.role in ("clinician", "caregiver", "family"))
+                or (role == "patient" and user.role == "clinician")
                 or (role in ("clinician", "hospital_admin") and user.role == "clinician")
             )
             if not allowed:

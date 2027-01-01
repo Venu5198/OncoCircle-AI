@@ -64,18 +64,24 @@ def test_release_hold_distress_tumor_board_digital_twin_and_fhir_mcode(client: T
     pat_reps = client.get(f"/api/care-circles/{cid}/reports", headers=auth_headers(pat["access_token"])).json()
     assert pat_reps[0]["hold_for_clinician_review"] is True
     assert pat_reps[0]["biomarkers"] == []
-    assert "Held for Oncologist Review" in pat_reps[0]["ai_plain_summary"]
+    assert pat_reps[0]["ai_plain_summary"] == "Your doctor will explain this"
+    assert "RUL Biopsy" not in pat_reps[0]["title"]
     assert client.get(f"/api/reports/{rep_id}/download", headers=auth_headers(pat["access_token"])).status_code == 403
     vs_res = client.get(f"/api/care-circles/{cid}/visit-summary?days=28", headers=auth_headers(pat["access_token"]))
     assert vs_res.status_code == 200, vs_res.text
     pat_vs = vs_res.json()
-    assert pat_vs["flagged_biomarkers"] == [f"RUL Biopsy & Blood Panel: Held for Oncologist walkthrough"]
+    assert pat_vs["flagged_biomarkers"] == ["Report pending doctor review: Your doctor will explain this"]
 
-    # Clinician releases report with warm note -> unlocks for patient
+    # Clinician releases report with all 4 required plain-language fields -> unlocks for patient
     rel_res = client.post(
         f"/api/reports/{rep_id}/release",
         headers=auth_headers(doc["access_token"]),
-        json={"clinician_note": "Discussed biopsy & ANC 0.9 on call; starting supportive plan.", "release_to_patient": True},
+        json={
+            "what_we_found": "The biopsy confirms right upper lobe tissue changes and ANC is 0.9.",
+            "what_it_means": "We need to protect you against infection while finalizing the treatment plan.",
+            "what_happens_next": "Follow up with our oncology team tomorrow to start the supportive plan.",
+            "when_to_call": "Call immediately for fever 38.0C+ or shortness of breath.",
+        },
     )
     assert rel_res.status_code == 200
     pat_reps_after = client.get(f"/api/care-circles/{cid}/reports", headers=auth_headers(pat["access_token"])).json()

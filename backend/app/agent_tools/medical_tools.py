@@ -239,16 +239,28 @@ async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tupl
 
 
 async def tool_prepare_doctor_visit_brief(user: User, args: CircleToolArgs) -> tuple[dict[str, Any], str]:
+    from fastapi import HTTPException
+
     sym_data, _ = await tool_get_symptom_trends(user, SymptomTrendsArgs(care_circle_id=args.care_circle_id, limit=7))
     med_data, _ = await tool_get_medication_schedule(user, args)
-    rep_data, _ = await tool_explain_medical_reports(user, args)
+    reports_restricted = False
+    try:
+        rep_data, _ = await tool_explain_medical_reports(user, args)
+        reps_list = rep_data.get("reports", [])
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            reps_list = []
+            reports_restricted = True
+        else:
+            raise
     return (
         {
             "symptoms": sym_data.get("symptoms", []),
             "open_alerts": sym_data.get("open_alerts", []),
             "active_cycles": med_data.get("active_cycles", []),
             "medications": med_data.get("medications", []),
-            "recent_reports": rep_data.get("reports", []),
+            "recent_reports": reps_list,
+            "reports_withheld_by_consent": reports_restricted,
             "disclaimer": NON_DIAGNOSTIC_DISCLAIMER,
         },
         "Compiled pre-visit oncology brief",

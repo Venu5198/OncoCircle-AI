@@ -87,6 +87,19 @@ def test_share_link_redacts_held_reports_applies_consent_and_logs_anonymous_acto
     assert share.status_code == 201, share.text
     token = share.json()["token"]
 
+    # 0. With default OFF consent, share link withholds reports
+    brief_default = client.get(f"/api/share/{token}")
+    assert brief_default.status_code == 200, brief_default.text
+    assert brief_default.json()["reports_withheld_by_consent"] is True
+    assert brief_default.json()["recent_reports"] == []
+
+    # Enable reports consent to verify held-report redaction inside share brief
+    assert client.patch(
+        f"/api/care-circles/{cid}/consent",
+        json={"caregiver_reports": True, "caregiver_diagnosis": True},
+        headers=p_hdr,
+    ).status_code == 200
+
     # 1. Held report shows pending status ONLY — zero biomarkers or values leaked
     brief = client.get(f"/api/share/{token}")
     assert brief.status_code == 200, brief.text

@@ -67,7 +67,7 @@ async def get_care_circle(
         audit_action="view_care_circle",
         ip_address=request.client.host if request.client else None,
     )
-    return await svc.to_out(circle)
+    return await svc.to_out(circle, viewer=current_user)
 
 
 @router.patch("/care-circles/{circle_id}", response_model=CareCircleOut)

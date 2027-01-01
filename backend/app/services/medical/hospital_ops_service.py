@@ -1035,11 +1035,20 @@ class HospitalOpsService:
         circle = await self.circle_service.require_access(
             user, circle_id, scope=scope, audit_action="list_discharge_summaries", ip_address=ip_address
         )
+        allow_cg_diag = not (
+            user.id != circle.patient_id
+            and user.id in circle.caregiver_ids
+            and user.id not in circle.clinician_ids
+            and not bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
+        )
         rows = (
             await DischargeSummary.find(DischargeSummary.care_circle_id == circle.id)
             .sort("-discharged_at")
             .to_list()
         )
+        if not allow_cg_diag:
+            for row in rows:
+                row.final_diagnosis = "Private (patient choice)"
         return [self._to_discharge_out(r) for r in rows]
 
     async def render_printable_discharge(
@@ -1053,6 +1062,13 @@ class HospitalOpsService:
             user, str(ds.care_circle_id), scope=scope, audit_action="print_discharge_summary", ip_address=ip_address
         )
         patient = await self.user_repo.get_by_id(circle.patient_id)
+        is_cg_only = (
+            user.id != circle.patient_id
+            and user.id in circle.caregiver_ids
+            and user.id not in circle.clinician_ids
+        )
+        allow_cg_diag = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
+        shown_diagnosis = ds.final_diagnosis if allow_cg_diag else "Private (patient choice)"
         e = html.escape
         return f"""<!DOCTYPE html>
 <html lang="en">
@@ -1071,7 +1087,7 @@ class HospitalOpsService:
     <div><h2 style="margin:0;color:#0f766e;">OncoCircle AI Hospital Discharge Summary</h2><div>Patient: <strong>{e(patient.display_name if patient else 'Patient')}</strong> · Type: {e(ds.admission_type.replace('_', ' ').title())}</div></div>
     <div style="text-align:right;font-size:13px;">Admitted: {e(ds.admitted_at.strftime('%Y-%m-%d'))}<br/>Discharged: <strong>{e(ds.discharged_at.strftime('%Y-%m-%d'))}</strong><br/>Attending: {e(ds.attending_doctor)}</div>
   </div>
-  <div class="sec"><h3>Final Diagnosis &amp; Procedures</h3><p><strong>Diagnosis:</strong> {e(ds.final_diagnosis)}</p>{f'<p><strong>Procedures:</strong> {e(ds.procedures_done)}</p>' if ds.procedures_done else ''}</div>
+  <div class="sec"><h3>Final Diagnosis &amp; Procedures</h3><p><strong>Diagnosis:</strong> {e(shown_diagnosis)}</p>{f'<p><strong>Procedures:</strong> {e(ds.procedures_done)}</p>' if (allow_cg_diag and ds.procedures_done) else ''}</div>
   <div class="sec"><h3>Hospital Course</h3><p>{e(ds.hospital_course)}</p>{f'<p><strong>Discharge Vitals:</strong> {e(ds.discharge_vitals)}</p>' if ds.discharge_vitals else ''}</div>
   <div class="sec"><h3>Home Care &amp; Medications</h3><p>{e(ds.home_care_instructions)}</p>{f'<p><strong>Next Review:</strong> {e(ds.next_review_at.strftime("%Y-%m-%d %H:%M"))}</p>' if ds.next_review_at else ''}</div>
   {f'<div class="sec warn"><h3>When to Seek Urgent Oncology Care</h3><p>{e(ds.red_flag_warnings)}</p></div>' if ds.red_flag_warnings else ''}
@@ -1080,14 +1096,24 @@ class HospitalOpsService:
     async def get_treatment_timeline(self, user: User, circle_id: str) -> list[TreatmentTimelineEventOut]:
         scope = "hospital_ops" if user.role == "hospital_admin" else "reports"
         circle = await self.circle_service.require_access(user, circle_id, scope=scope)
+        is_cg_only = (
+            user.id != circle.patient_id
+            and user.id in circle.caregiver_ids
+            and user.id not in circle.clinician_ids
+        )
+        allow_cg_diag = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
         events: list[TreatmentTimelineEventOut] = []
 
         events.append(
             TreatmentTimelineEventOut(
                 event_id=f"diag-{circle.id}",
                 event_type="diagnosis",
-                title=f"Diagnosis Profile: {circle.cancer_type or 'Oncology Care'}{f' ({circle.stage})' if circle.stage else ''}",
-                subtitle=circle.diagnosis_summary or "Care Circle initialized",
+                title=(
+                    f"Diagnosis Profile: {circle.cancer_type or 'Oncology Care'}{f' ({circle.stage})' if circle.stage else ''}"
+                    if allow_cg_diag
+                    else "Diagnosis Profile: Private (patient choice)"
+                ),
+                subtitle=(circle.diagnosis_summary or "Care Circle initialized") if allow_cg_diag else "Hidden by patient choice",
                 status="active",
                 occurred_at=ensure_utc(circle.created_at) or utc_now(),
                 resource_id=str(circle.id),
@@ -1132,19 +1158,20 @@ class HospitalOpsService:
                     )
                 )
 
-        tb_notes = await TumorBoardConsensus.find(TumorBoardConsensus.care_circle_id == circle.id).to_list()
-        for tb in tb_notes:
-            events.append(
-                TreatmentTimelineEventOut(
-                    event_id=f"tb-{tb.id}",
-                    event_type="tumor_board",
-                    title=f"Tumor Board Consensus: {tb.board_title}",
-                    subtitle=tb.consensus_plan[:140],
-                    status="consensus",
-                    occurred_at=ensure_utc(tb.created_at) or utc_now(),
-                    resource_id=str(tb.id),
+        if allow_cg_diag:
+            tb_notes = await TumorBoardConsensus.find(TumorBoardConsensus.care_circle_id == circle.id).to_list()
+            for tb in tb_notes:
+                events.append(
+                    TreatmentTimelineEventOut(
+                        event_id=f"tb-{tb.id}",
+                        event_type="tumor_board",
+                        title=f"Tumor Board Consensus: {tb.board_title}",
+                        subtitle=tb.consensus_plan[:140],
+                        status="consensus",
+                        occurred_at=ensure_utc(tb.created_at) or utc_now(),
+                        resource_id=str(tb.id),
+                    )
                 )
-            )
 
         discharges = await DischargeSummary.find(DischargeSummary.care_circle_id == circle.id).to_list()
         for d in discharges:
@@ -1153,7 +1180,7 @@ class HospitalOpsService:
                     event_id=f"dis-{d.id}",
                     event_type="discharge",
                     title=f"Discharge Summary: {d.admission_type.replace('_', ' ').title()}",
-                    subtitle=d.final_diagnosis,
+                    subtitle=d.final_diagnosis if allow_cg_diag else "Private (patient choice)",
                     status="discharged",
                     occurred_at=ensure_utc(d.discharged_at) or utc_now(),
                     resource_id=str(d.id),
@@ -1248,6 +1275,16 @@ class HospitalOpsService:
     async def list_tumor_boards(self, user: User, circle_id: str) -> list[TumorBoardOut]:
         scope = "hospital_ops" if user.role == "hospital_admin" else "reports"
         circle = await self.circle_service.require_access(user, circle_id, scope=scope)
+        is_cg_only = (
+            user.id != circle.patient_id
+            and user.id in circle.caregiver_ids
+            and user.id not in circle.clinician_ids
+        )
+        if is_cg_only and not bool(getattr(circle.consent_settings, "caregiver_diagnosis", False)):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Patient has restricted caregiver access to diagnosis and tumor board details",
+            )
         rows = (
             await TumorBoardConsensus.find(TumorBoardConsensus.care_circle_id == circle.id)
             .sort("-created_at")
@@ -1329,30 +1366,38 @@ class HospitalOpsService:
         reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").to_list()
         max_lab_age_h = int(get_settings().lab_max_age_hours)
         now_dt = utc_now()
+        is_cg_only = (
+            user.id != circle.patient_id
+            and user.id in circle.caregiver_ids
+            and user.id not in circle.clinician_ids
+        )
+        allow_cg_diag = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
+        allow_cg_reps = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_reports", False))
         latest_anc = None
         stale_anc_note: Optional[str] = None
-        for rep in reports:
-            if getattr(rep, "record_status", "active") != "active":
-                continue
-            if getattr(rep, "needs_parsing_review", False):
-                if any(b.name == "ANC" for b in rep.biomarkers):
+        if allow_cg_reps:
+            for rep in reports:
+                if getattr(rep, "record_status", "active") != "active":
+                    continue
+                if getattr(rep, "needs_parsing_review", False):
+                    if any(b.name == "ANC" for b in rep.biomarkers):
+                        break
+                    continue
+                is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
+                if is_held and user.role in ("patient", "caregiver"):
+                    continue
+                anc_bm = next((b for b in rep.biomarkers if b.name == "ANC"), None)
+                if anc_bm is None:
+                    continue
+                if getattr(anc_bm, "needs_review", False) or anc_bm.flag == "needs_review":
                     break
-                continue
-            is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
-            if is_held and user.role in ("patient", "caregiver"):
-                continue
-            anc_bm = next((b for b in rep.biomarkers if b.name == "ANC"), None)
-            if anc_bm is None:
-                continue
-            if getattr(anc_bm, "needs_review", False) or anc_bm.flag == "needs_review":
+                rep_dt = ensure_utc(getattr(rep, "report_date", None)) or ensure_utc(getattr(rep, "created_at", None)) or now_dt
+                age_h = (now_dt - rep_dt).total_seconds() / 3600.0
+                if age_h > max_lab_age_h:
+                    stale_anc_note = f"Latest ANC is stale ({age_h / 24.0:.1f}d old, max {max_lab_age_h}h — excluded pending repeat lab)"
+                    break
+                latest_anc = anc_bm.value
                 break
-            rep_dt = ensure_utc(getattr(rep, "report_date", None)) or ensure_utc(getattr(rep, "created_at", None)) or now_dt
-            age_h = (now_dt - rep_dt).total_seconds() / 3600.0
-            if age_h > max_lab_age_h:
-                stale_anc_note = f"Latest ANC is stale ({age_h / 24.0:.1f}d old, max {max_lab_age_h}h — excluded pending repeat lab)"
-                break
-            latest_anc = anc_bm.value
-            break
 
         score = 100
         factors: list[str] = []
@@ -1395,7 +1440,11 @@ class HospitalOpsService:
         )
         next_milestone = next_appts[0].title if next_appts else None
         loc = getattr(circle, "cancer_localization", None)
-        organ_lbl = f"{loc.target_organ} ({loc.cancer_subsite})" if loc and loc.target_organ else circle.cancer_type
+        organ_lbl = (
+            (f"{loc.target_organ} ({loc.cancer_subsite})" if loc and loc.target_organ else circle.cancer_type)
+            if allow_cg_diag
+            else None
+        )
         summary_banner = (
             "Strong daily readiness — keep hydration & meds steady."
             if band == "optimal"
@@ -1453,6 +1502,12 @@ class HospitalOpsService:
             )
             hide_loc = bad_loc_rep is not None
 
+        is_cg_only = (
+            user.id != circle.patient_id
+            and user.id in circle.caregiver_ids
+            and user.id not in circle.clinician_ids
+        )
+        allow_cg_diag = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
         entries: list[dict] = [
             {
                 "fullUrl": f"urn:uuid:patient-{pid}",
@@ -1471,11 +1526,11 @@ class HospitalOpsService:
                     "id": f"cancer-{cid}",
                     "meta": {"profile": ["http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition"]},
                     "clinicalStatus": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/condition-clinical", "code": "active"}]},
-                    "code": {"text": circle.cancer_type or "Oncology Condition"},
-                    "stage": [{"summary": {"text": circle.stage}}] if circle.stage else [],
+                    "code": {"text": (circle.cancer_type or "Oncology Condition") if allow_cg_diag else "Diagnosis private (patient choice)"},
+                    "stage": ([{"summary": {"text": circle.stage}}] if (allow_cg_diag and circle.stage) else []),
                     "bodySite": (
                         [{"text": f"{loc.target_organ} / {loc.cancer_subsite}"}]
-                        if loc and not hide_loc
+                        if (allow_cg_diag and loc and not hide_loc)
                         else []
                     ),
                     "subject": {"reference": f"Patient/{pid}"},

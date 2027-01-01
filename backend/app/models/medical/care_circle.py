@@ -26,7 +26,8 @@ class CancerLocalization(BaseModel):
 class ConsentSettings(BaseModel):
     """Granular patient-controlled privacy toggles for Care Circle access."""
 
-    caregiver_reports: bool = True
+    caregiver_diagnosis: bool = False
+    caregiver_reports: bool = False
     caregiver_symptoms: bool = True
     caregiver_meds: bool = True
     clinician_ai_briefs: bool = True

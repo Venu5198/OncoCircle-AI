@@ -1815,13 +1815,26 @@ window.LanApp = window.LanApp || {};
           <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">4. When should I call? <span style="color:#b91c1c;">*</span></span>
           <textarea id="rel-call" class="input" rows="2" required maxlength="1500" placeholder="Specific symptoms and clinic phone/hours..."></textarea>
         </label>
+        <div id="rel-err" class="ux-inline-err hidden" role="alert" aria-live="assertive" style="padding:7px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:0.8rem;font-weight:600;"></div>
         <button type="submit" id="rel-submit" class="btn btn-primary">Confirm &amp; Release to Patient</button>
       </form>
     `;
     backdrop.classList.remove("hidden");
+    const errBox = document.getElementById("rel-err");
+    const showRelErr = (msg) => {
+      if (errBox) {
+        errBox.textContent = msg;
+        errBox.classList.remove("hidden");
+      }
+      ns.notify.toast(msg, "error");
+    };
     document.getElementById("rel-close").onclick = () => backdrop.classList.add("hidden");
     document.getElementById("rel-form").onsubmit = async (ev) => {
       ev.preventDefault();
+      if (errBox) {
+        errBox.textContent = "";
+        errBox.classList.add("hidden");
+      }
       const fields = [
         ["rel-found", "What did we find?"],
         ["rel-means", "What does it mean for me?"],
@@ -1839,7 +1852,7 @@ window.LanApp = window.LanApp || {};
         const el = document.getElementById(id);
         const val = (el?.value || "").trim();
         if (!val) {
-          ns.notify.toast(`Please fill in: ${lbl}`, "error");
+          showRelErr(`Please fill in: ${lbl}`);
           el?.focus();
           return;
         }
@@ -1853,7 +1866,7 @@ window.LanApp = window.LanApp || {};
         ns.notify.toast("Report released with plain-language explanation", "success");
         if (typeof onDone === "function") onDone();
       } catch (err) {
-        ns.notify.toast(err.message, "error");
+        showRelErr(err.message || "Could not release report.");
         subBtn.disabled = false;
       }
     };

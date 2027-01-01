@@ -357,40 +357,49 @@ class CalendarService:
                     },
                 )
 
+        is_cg_only = (
+            user.id != circle.patient_id
+            and user.id in circle.caregiver_ids
+            and user.id not in circle.clinician_ids
+        )
+        allow_cg_diag = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
+        allow_cg_reps = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_reports", False))
         lab_outs: list[CalendarLabDeadlineOut] = []
-        for lo in lab_orders:
-            due_key = (ensure_utc(lo.due_at) or ensure_utc(lo.collection_slot_at) or ensure_utc(lo.created_at) or utc_now()).date().isoformat()
-            item = CalendarLabDeadlineOut(
-                id=str(lo.id),
-                title=lo.title,
-                order_type=lo.order_type,
-                tracking_stage=lo.tracking_stage,
-                sample_mode=lo.sample_mode,
-                due_date=due_key,
-                status=lo.status,
-            )
-            lab_outs.append(item)
-            _push_date_item(
-                due_key,
-                {
-                    "kind": "lab_order",
-                    "id": item.id,
-                    "title": item.title,
-                    "tracking_stage": item.tracking_stage,
-                },
-            )
+        if allow_cg_reps:
+            for lo in lab_orders:
+                due_key = (ensure_utc(lo.due_at) or ensure_utc(lo.collection_slot_at) or ensure_utc(lo.created_at) or utc_now()).date().isoformat()
+                item = CalendarLabDeadlineOut(
+                    id=str(lo.id),
+                    title=lo.title,
+                    order_type=lo.order_type,
+                    tracking_stage=lo.tracking_stage,
+                    sample_mode=lo.sample_mode,
+                    due_date=due_key,
+                    status=lo.status,
+                )
+                lab_outs.append(item)
+                _push_date_item(
+                    due_key,
+                    {
+                        "kind": "lab_order",
+                        "id": item.id,
+                        "title": item.title,
+                        "tracking_stage": item.tracking_stage,
+                    },
+                )
 
         tb_outs: list[CalendarTumorBoardBriefOut] = []
-        for tb in tumor_boards:
-            m_key = (ensure_utc(tb.created_at) or utc_now()).date().isoformat()
-            item = CalendarTumorBoardBriefOut(
-                id=str(tb.id),
-                board_title=tb.board_title,
-                consensus_plan=tb.consensus_plan,
-                meeting_date=m_key,
-            )
-            tb_outs.append(item)
-            _push_date_item(m_key, {"kind": "tumor_board", "id": item.id, "title": item.board_title})
+        if allow_cg_diag:
+            for tb in tumor_boards:
+                m_key = (ensure_utc(tb.created_at) or utc_now()).date().isoformat()
+                item = CalendarTumorBoardBriefOut(
+                    id=str(tb.id),
+                    board_title=tb.board_title,
+                    consensus_plan=tb.consensus_plan,
+                    meeting_date=m_key,
+                )
+                tb_outs.append(item)
+                _push_date_item(m_key, {"kind": "tumor_board", "id": item.id, "title": item.board_title})
 
         surv_outs = [
             CalendarSurveillanceBriefOut(

@@ -145,7 +145,13 @@ class CarePackService:
             "disclaimer": NON_DIAGNOSTIC_DISCLAIMER,
         }
 
-    async def compose_er_card(self, circle: CareCircle) -> ErEmergencyCardOut:
+    async def compose_er_card(
+        self,
+        circle: CareCircle,
+        *,
+        redact_diagnosis: bool = False,
+        redact_reports: bool = False,
+    ) -> ErEmergencyCardOut:
         """Assemble non-audited ER Emergency Card payload for a CareCircle."""
         patient = await self.user_repo.get_by_id(circle.patient_id)
         clinicians = await self.user_repo.get_by_ids(circle.clinician_ids)
@@ -171,6 +177,8 @@ class CarePackService:
         extra_notes = []
         for a in open_alerts:
             if TriageService.is_alert_from_excluded_report(a, excluded_alert_report_ids):
+                continue
+            if redact_reports and a.source_type == "symptom" and isinstance(getattr(a, "snapshot", None), dict) and a.snapshot.get("report_id"):
                 continue
             key = ((a.severity or "").lower(), (a.title or "").strip().lower())
             if key in seen_alerts:
@@ -199,9 +207,9 @@ class CarePackService:
         return ErEmergencyCardOut(
             care_circle_id=str(circle.id),
             patient_name=patient.display_name if patient else "Patient",
-            cancer_type=circle.cancer_type,
-            stage=circle.stage,
-            diagnosis_summary=circle.diagnosis_summary,
+            cancer_type=None if redact_diagnosis else circle.cancer_type,
+            stage=None if redact_diagnosis else circle.stage,
+            diagnosis_summary=None if redact_diagnosis else circle.diagnosis_summary,
             allergies=circle.allergies,
             active_regimen=phase.regimen_name,
             cycle_status=(
@@ -228,7 +236,16 @@ class CarePackService:
         circle = await self.circle_service.require_access(
             current_user, circle_id, scope="general", audit_action="view_er_card", ip_address=ip_address
         )
-        return await self.compose_er_card(circle)
+        is_cg_only = (
+            current_user.id != circle.patient_id
+            and current_user.id in circle.caregiver_ids
+            and current_user.id not in circle.clinician_ids
+        )
+        return await self.compose_er_card(
+            circle,
+            redact_diagnosis=is_cg_only and not bool(getattr(circle.consent_settings, "caregiver_diagnosis", False)),
+            redact_reports=is_cg_only and not bool(getattr(circle.consent_settings, "caregiver_reports", False)),
+        )
 
     async def build_visit_summary(
         self, current_user: User, circle_id: str, *, days: int = 28, ip_address: Optional[str] = None
@@ -328,32 +345,41 @@ class CarePackService:
             )
         smart_questions.append("Are my latest lab counts and recovery trends on track for my next scheduled cycle?")
 
+        is_cg_only = (
+            current_user.id != circle.patient_id
+            and current_user.id in circle.caregiver_ids
+            and current_user.id not in circle.clinician_ids
+        )
+        allow_cg_diag = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
+        allow_cg_reps = (not is_cg_only) or bool(getattr(circle.consent_settings, "caregiver_reports", False))
         flagged_labs = []
-        for r in reps:
-            if getattr(r, "record_status", "active") != "active":
-                continue
-            is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
-            if is_held and current_user.role in ("patient", "caregiver"):
-                flagged_labs.append("Report pending doctor review: Your doctor will explain this")
-                continue
-            if getattr(r, "needs_parsing_review", False):
-                flagged_labs.append(f"{r.title}: Flagged for parsing/unit review (excluded)")
-                continue
-            for b in r.biomarkers:
-                if getattr(b, "needs_review", False) or b.flag == "needs_review":
+        if allow_cg_reps:
+            for r in reps:
+                if getattr(r, "record_status", "active") != "active":
                     continue
-                if b.flag != "normal":
-                    flagged_labs.append(f"{r.title}: {b.name} {b.value} {b.unit} ({b.flag})")
+                is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
+                if is_held and current_user.role in ("patient", "caregiver"):
+                    flagged_labs.append("Report pending doctor review: Your doctor will explain this")
+                    continue
+                if getattr(r, "needs_parsing_review", False):
+                    flagged_labs.append(f"{r.title}: Flagged for parsing/unit review (excluded)")
+                    continue
+                for b in r.biomarkers:
+                    if getattr(b, "needs_review", False) or b.flag == "needs_review":
+                        continue
+                    if b.flag != "normal":
+                        flagged_labs.append(f"{r.title}: {b.name} {b.value} {b.unit} ({b.flag})")
 
         cycles = await TreatmentCycle.find(TreatmentCycle.care_circle_id == circle.id).to_list()
         phase = ActivityService.compute_cycle_phase(cycles)
 
         order_lines = [f"- [{o.priority.upper()}] {o.title}" + (f" ({o.instructions})" if o.instructions else "") for o in orders]
         pin_lines = [f"- {pp.mesh_label}: {pp.severity}/10 (CTCAE G{pp.ctcae_grade})" for pp in pins]
+        diag_label = (circle.cancer_type or "Not set") if allow_cg_diag else "Private (patient choice)"
 
         md_lines = [
             f"# Oncology Visit Summary ({window_days} Days)",
-            f"**Patient:** {patient.display_name if patient else 'Patient'} | **Diagnosis:** {circle.cancer_type or 'Not set'}",
+            f"**Patient:** {patient.display_name if patient else 'Patient'} | **Diagnosis:** {diag_label}",
             f"**Cycle Status:** {phase.phase_label} ({phase.regimen_name or 'N/A'})",
             f"**Symptoms ({n_sym} check-ins):** Avg Pain {avg_pain}/10 · Nausea {avg_nausea}/10 · Fatigue {avg_fatigue}/10 · Neuropathy {avg_neuro}/10",
             f"**Triage Alerts:** {sum(1 for a in alerts if a.severity == 'red')} RED · {sum(1 for a in alerts if a.severity == 'amber')} AMBER | **Peak Temp:** {f'{max_temp:.1f}°C' if max_temp else 'None logged'}",
@@ -371,7 +397,7 @@ class CarePackService:
         return VisitSummaryOut(
             care_circle_id=str(circle.id),
             patient_name=patient.display_name if patient else "Patient",
-            cancer_type=circle.cancer_type,
+            cancer_type=(circle.cancer_type if allow_cg_diag else None),
             window_days=window_days,
             symptom_checkins=n_sym,
             avg_pain=avg_pain,

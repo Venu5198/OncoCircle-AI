@@ -309,9 +309,14 @@ async def resolve_qr_share_link(
         ip_address=request.client.host if request.client else None,
     )
 
-    er = await CarePackService().compose_er_card(circle)
+    allow_diagnosis = bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
     allow_reports = bool(circle.consent_settings.caregiver_reports)
     allow_meds = bool(circle.consent_settings.caregiver_meds)
+    er = await CarePackService().compose_er_card(
+        circle,
+        redact_diagnosis=not allow_diagnosis,
+        redact_reports=not allow_reports,
+    )
     reports = (
         await MedicalReport.find(
             {
@@ -399,17 +404,30 @@ async def resolve_qr_share_link(
         "emergency_contact_name": er.emergency_contact_name,
         "emergency_contact_phone": er.emergency_contact_phone,
         "precaution_note": er.precaution_note,
+        "diagnosis_withheld_by_consent": not allow_diagnosis,
         "reports_withheld_by_consent": not allow_reports,
         "medications_withheld_by_consent": not allow_meds,
         "localization": (
             {
                 "target_organ": loc.target_organ,
                 "cancer_subsite": loc.cancer_subsite,
-                "lesion_summary": loc.lesion_summary,
-                "baseline_cm": getattr(loc, "baseline_cm", None),
-                "current_cm": getattr(loc, "current_cm", None),
+                "lesion_summary": (
+                    loc.lesion_summary
+                    if (allow_reports or loc.source_report_title in (None, "Care Profile", "Hospital Intake"))
+                    else None
+                ),
+                "baseline_cm": (
+                    getattr(loc, "baseline_cm", None)
+                    if (allow_reports or loc.source_report_title in (None, "Care Profile", "Hospital Intake"))
+                    else None
+                ),
+                "current_cm": (
+                    getattr(loc, "current_cm", None)
+                    if (allow_reports or loc.source_report_title in (None, "Care Profile", "Hospital Intake"))
+                    else None
+                ),
             }
-            if loc and loc.target_organ and not loc_from_held
+            if allow_diagnosis and loc and loc.target_organ and not loc_from_held
             else None
         ),
         "recent_reports": recent_reports,

@@ -30,6 +30,36 @@ window.LanApp = window.LanApp || {};
     restricted: { symptoms: false, meds: false, reports: false, visit: false },
   };
   let activeSosAlert = null;
+  let hospitalEmergencyPhone = null;
+  let portalInfoLoaded = false;
+
+  async function ensureHospitalPhoneLoaded() {
+    if (portalInfoLoaded) return hospitalEmergencyPhone;
+    portalInfoLoaded = true;
+    try {
+      const info = await ns.api.get("/api/auth/portal-info");
+      const raw = String(info?.hospital_emergency_phone || "").trim();
+      hospitalEmergencyPhone = raw || null;
+    } catch (_) {
+      hospitalEmergencyPhone = null;
+    }
+    return hospitalEmergencyPhone;
+  }
+
+  function renderHospitalCallHtml(role) {
+    const isStaff = role === "clinician" || role === "hospital_admin";
+    if (hospitalEmergencyPhone) {
+      const telHref = hospitalEmergencyPhone.replace(/[^+\d]/g, "");
+      if (telHref) {
+        return `<a href="tel:${ns.api.escapeHtml(telHref)}" class="btn btn-primary" style="min-height:32px;padding:4px 10px;text-decoration:none;background:#ffffff;color:#b91c1c;border:1px solid #fecaca;">📞 Call Clinic (${ns.api.escapeHtml(hospitalEmergencyPhone)})</a>`;
+      }
+    }
+    return `<span style="font-size:0.75rem;font-weight:700;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.18);color:#fff;">${
+      isStaff
+        ? "Emergency phone not configured (set HOSPITAL_EMERGENCY_PHONE)"
+        : "Hospital emergency number not configured — contact your clinic directly"
+    }</span>`;
+  }
   let speechRec = null;
   let vaultFilter = "all";
   let vaultSubTab = "reports";
@@ -760,6 +790,7 @@ window.LanApp = window.LanApp || {};
     const txt = document.getElementById("sos-banner-text");
     const ackBtn = document.getElementById("sos-banner-ack-btn");
     const resBtn = document.getElementById("sos-banner-resolve-btn");
+    const phoneSlot = document.getElementById("sos-banner-phone-slot");
     if (!banner || !txt) return;
     const openUrgent =
       (hudState.alerts || []).find((a) => a.severity === "red" && a.status !== "resolved") ||
@@ -774,7 +805,13 @@ window.LanApp = window.LanApp || {};
     if (ackBtn) ackBtn.classList.toggle("hidden", openUrgent.status !== "open");
     const meRole = ns.chat?.getCurrentUser?.()?.role || "patient";
     if (resBtn) resBtn.classList.toggle("hidden", openUrgent.severity === "red" && meRole !== "clinician");
+    if (phoneSlot) phoneSlot.innerHTML = renderHospitalCallHtml(meRole);
     banner.classList.remove("hidden");
+    if (!portalInfoLoaded) {
+      ensureHospitalPhoneLoaded().then(() => {
+        if (activeSosAlert && phoneSlot) phoneSlot.innerHTML = renderHospitalCallHtml(meRole);
+      });
+    }
   }
 
   function renderHydrationRing(summary) {
@@ -870,7 +907,11 @@ window.LanApp = window.LanApp || {};
               <span class="triage-badge ${triageClass}">Triage · ${esc(triageClass)}</span>
             </div>
             <div class="hud-ctx-sub" style="font-size:0.8rem;color:var(--text-muted);margin-top:3px;">
-              ${circle.cancer_type ? `${esc(circle.cancer_type)}${circle.stage ? ` · ${esc(circle.stage)}` : ""}` : "Active Oncology Care Circle"}
+              ${circle.cancer_type
+                ? `${esc(circle.cancer_type)}${circle.stage ? ` · ${esc(circle.stage)}` : ""}`
+                : (!p.isPatient && !p.canEditMedicalMeta && !circle.consent_settings?.caregiver_diagnosis
+                    ? "Diagnosis private (patient choice)"
+                    : "Active Oncology Care Circle")}
               · ${circle.caregivers.length} Caregiver(s), ${circle.clinicians.length} Clinician(s)
               ${circle.status_broadcast ? ` · Status: <em>"${esc(circle.status_broadcast)}"</em>` : ""}
             </div>
@@ -1909,7 +1950,7 @@ window.LanApp = window.LanApp || {};
                 <strong style="font-size:1rem;">${esc(er.patient_name)} <span class="role-pill" style="margin-left:4px;">Patient</span></strong>
                 ${er.is_nadir_window ? `<span class="triage-badge red">NADIR LOW IMMUNITY WINDOW</span>` : ""}
               </div>
-              <div style="font-size:0.83rem;"><strong>Diagnosis:</strong> ${esc(er.cancer_type || "Not set")}${er.stage ? ` (${esc(er.stage)})` : ""}</div>
+              <div style="font-size:0.83rem;"><strong>Diagnosis:</strong> ${esc(er.cancer_type || (!p.isPatient && !p.canEditMedicalMeta && !circle.consent_settings?.caregiver_diagnosis ? "Private (patient choice)" : "Not set"))}${er.stage ? ` (${esc(er.stage)})` : ""}</div>
               <div style="font-size:0.83rem;"><strong>Cycle:</strong> ${esc(er.cycle_status)}</div>
               <div style="font-size:0.83rem;"><strong>Allergies:</strong> ${er.allergies.length ? esc(er.allergies.join(", ")) : "None listed"}</div>
               <div style="font-size:0.83rem;"><strong>Meds:</strong> ${er.active_medications.length ? esc(er.active_medications.join("; ")) : "None logged"}</div>
@@ -2718,7 +2759,8 @@ window.LanApp = window.LanApp || {};
       const er = hudState.erCard;
       if (!er) return;
       const ecStr = [er.emergency_contact_name, er.emergency_contact_phone].filter(Boolean).join(" · ") || "Not set";
-      const text = `ONCOLOGY ER CARD\nPatient: ${er.patient_name}\nDiagnosis: ${er.cancer_type || "N/A"} ${er.stage || ""}\nCycle: ${er.cycle_status}\nAllergies: ${er.allergies.join(", ") || "None"}\nMeds: ${er.active_medications.join(", ") || "None"}\nEmergency Contact: ${ecStr}\n${er.precaution_note}`;
+      const erDiagFallback = !p.isPatient && !p.canEditMedicalMeta && !circle.consent_settings?.caregiver_diagnosis ? "Private (patient choice)" : "N/A";
+      const text = `ONCOLOGY ER CARD\nPatient: ${er.patient_name}\nDiagnosis: ${er.cancer_type || erDiagFallback} ${er.stage || ""}\nCycle: ${er.cycle_status}\nAllergies: ${er.allergies.join(", ") || "None"}\nMeds: ${er.active_medications.join(", ") || "None"}\nEmergency Contact: ${ecStr}\n${er.precaution_note}`;
       ns.notify.copyText(text);
     });
     document.getElementById("visit-copy-btn")?.addEventListener("click", () => {
@@ -3762,6 +3804,7 @@ window.LanApp = window.LanApp || {};
           <strong>Privacy &amp; Role Visibility</strong>
           <span>Saved automatically · logged to PHI audit</span>
         </div>
+        <label class="toggle-row"><span>Caregivers can view diagnosis &amp; stage</span><input class="cc-consent craft-switch" data-key="caregiver_diagnosis" type="checkbox" ${circle.consent_settings.caregiver_diagnosis ? "checked" : ""} /></label>
         <label class="toggle-row"><span>Caregivers can view lab reports</span><input class="cc-consent craft-switch" data-key="caregiver_reports" type="checkbox" ${circle.consent_settings.caregiver_reports ? "checked" : ""} /></label>
         <label class="toggle-row"><span>Caregivers can view symptom logs</span><input class="cc-consent craft-switch" data-key="caregiver_symptoms" type="checkbox" ${circle.consent_settings.caregiver_symptoms ? "checked" : ""} /></label>
         <label class="toggle-row"><span>Caregivers receive medication alerts</span><input class="cc-consent craft-switch" data-key="caregiver_meds" type="checkbox" ${circle.consent_settings.caregiver_meds ? "checked" : ""} /></label>
@@ -3837,8 +3880,14 @@ window.LanApp = window.LanApp || {};
     });
     card.querySelectorAll(".cc-consent").forEach((chk) => {
       chk.addEventListener("change", async () => {
-        await ns.api.patch(`/api/care-circles/${circle.id}/consent`, { [chk.dataset.key]: chk.checked });
-        ns.notify.toast("Consent setting saved", "success");
+        try {
+          const updated = await ns.api.patch(`/api/care-circles/${circle.id}/consent`, { [chk.dataset.key]: chk.checked });
+          if (updated?.consent_settings) circle.consent_settings = updated.consent_settings;
+          ns.notify.toast("Consent choice recorded in audit log", "success");
+        } catch (err) {
+          chk.checked = !chk.checked;
+          ns.notify.toast(err.message, "error");
+        }
       });
     });
   }

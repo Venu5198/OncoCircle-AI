@@ -184,7 +184,7 @@ class CareCircleService:
         circle.updated_at = utc_now()
         await circle.save()
         await self._sync_circle_conversation(circle, target_patient)
-        return await self.to_out(circle)
+        return await self.to_out(circle, viewer=current_user)
 
     async def require_access(
         self,
@@ -319,7 +319,7 @@ class CareCircleService:
             WSEventType.CLINICAL_UPDATED,
             {"care_circle_id": str(circle.id), "kind": "profile"},
         )
-        return await self.to_out(circle)
+        return await self.to_out(circle, viewer=user)
 
     async def update_onboarding(
         self, user: User, circle_id: str, payload: OnboardingUpdateRequest
@@ -332,7 +332,7 @@ class CareCircleService:
             circle.onboarding_completed_keys = [k for k in payload.onboarding_completed_keys if k in allowed][:10]
         circle.updated_at = utc_now()
         await circle.save()
-        return await self.to_out(circle)
+        return await self.to_out(circle, viewer=user)
 
     async def add_member(
         self, user: User, circle_id: str, payload: CareCircleMemberRequest
@@ -377,7 +377,7 @@ class CareCircleService:
         patient = await self.user_repo.get_by_id(circle.patient_id)
         if patient:
             await self._sync_circle_conversation(circle, patient)
-        return await self.to_out(circle)
+        return await self.to_out(circle, viewer=user)
 
     async def remove_member(self, user: User, circle_id: str, member_user_id: str) -> CareCircleOut:
         circle = await self.require_access(user, circle_id)
@@ -408,7 +408,7 @@ class CareCircleService:
         await ws_manager.clear_active_conversation_for_user(str(target_oid), room_ids)
         for rid in room_ids:
             await ws_manager.send_to_user(str(target_oid), WSEventType.CONVERSATION_REMOVED, {"conversation_id": rid})
-        return await self.to_out(circle)
+        return await self.to_out(circle, viewer=user)
 
     async def update_consent(
         self, user: User, circle_id: str, payload: ConsentUpdateRequest
@@ -416,19 +416,34 @@ class CareCircleService:
         circle = await self.require_access(user, circle_id)
         if user.id != circle.patient_id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the patient can change privacy consent settings")
-        if payload.caregiver_reports is not None:
-            circle.consent_settings.caregiver_reports = payload.caregiver_reports
-        if payload.caregiver_symptoms is not None:
-            circle.consent_settings.caregiver_symptoms = payload.caregiver_symptoms
-        if payload.caregiver_meds is not None:
-            circle.consent_settings.caregiver_meds = payload.caregiver_meds
-        if payload.clinician_ai_briefs is not None:
-            circle.consent_settings.clinician_ai_briefs = payload.clinician_ai_briefs
-        if payload.hospital_admin_dropbox_only is not None:
-            circle.consent_settings.hospital_admin_dropbox_only = payload.hospital_admin_dropbox_only
+        changes: dict[str, dict[str, bool]] = {}
+        for field in (
+            "caregiver_diagnosis",
+            "caregiver_reports",
+            "caregiver_symptoms",
+            "caregiver_meds",
+            "clinician_ai_briefs",
+            "hospital_admin_dropbox_only",
+        ):
+            new_val = getattr(payload, field, None)
+            if new_val is not None:
+                old_val = bool(getattr(circle.consent_settings, field, False))
+                setattr(circle.consent_settings, field, bool(new_val))
+                if old_val != bool(new_val):
+                    changes[field] = {"before": old_val, "after": bool(new_val)}
         circle.updated_at = utc_now()
         await circle.save()
-        return await self.to_out(circle)
+        if changes:
+            await self.audit.record(
+                actor_id=user.id,
+                patient_id=circle.patient_id,
+                care_circle_id=circle.id,
+                action="update_consent_settings",
+                resource_type="care_circle",
+                resource_id=str(circle.id),
+                details={"changes": changes},
+            )
+        return await self.to_out(circle, viewer=user)
 
     async def update_onboarding(
         self, user: User, circle_id: str, payload: OnboardingUpdateRequest
@@ -441,7 +456,7 @@ class CareCircleService:
             circle.onboarding_completed_keys = [k for k in payload.onboarding_completed_keys if k in allowed][:10]
         circle.updated_at = utc_now()
         await circle.save()
-        return await self.to_out(circle)
+        return await self.to_out(circle, viewer=user)
 
     async def update_status_broadcast(
         self, user: User, circle_id: str, payload: StatusBroadcastRequest
@@ -454,7 +469,7 @@ class CareCircleService:
         circle.status_updated_at = utc_now()
         circle.updated_at = utc_now()
         await circle.save()
-        out = await self.to_out(circle)
+        out = await self.to_out(circle, viewer=user)
         recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(
             recipients,
@@ -543,6 +558,32 @@ class CareCircleService:
             and viewer.id not in circle.caregiver_ids
             and viewer.id not in circle.clinician_ids
         )
+        is_cg_only = bool(
+            viewer is not None
+            and viewer.id in circle.caregiver_ids
+            and viewer.id != circle.patient_id
+            and viewer.id not in circle.clinician_ids
+        )
+        redact_diagnosis = redact_clinical or (
+            is_cg_only and not bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
+        )
+        redact_reports = redact_clinical or (
+            is_cg_only and not bool(getattr(circle.consent_settings, "caregiver_reports", False))
+        )
+        loc_out = None if redact_diagnosis else localization_to_out(getattr(circle, "cancer_localization", None))
+        if (
+            loc_out is not None
+            and redact_reports
+            and loc_out.source_report_title not in (None, "Care Profile", "Hospital Intake")
+        ):
+            loc_out = loc_out.model_copy(
+                update={
+                    "source_report_title": None,
+                    "lesion_summary": None,
+                    "baseline_cm": None,
+                    "current_cm": None,
+                }
+            )
         return CareCircleOut(
             id=str(circle.id),
             patient_id=str(circle.patient_id),
@@ -553,10 +594,10 @@ class CareCircleService:
             primary_conversation_id=None if redact_clinical else (str(circle.primary_conversation_id) if circle.primary_conversation_id else None),
             clinical_conversation_id=None if redact_clinical else (str(circle.clinical_conversation_id or circle.primary_conversation_id) if (circle.clinical_conversation_id or circle.primary_conversation_id) else None),
             family_conversation_id=str(circle.family_conversation_id) if circle.family_conversation_id else None,
-            cancer_type=None if redact_clinical else circle.cancer_type,
-            diagnosis_summary=None if redact_clinical else circle.diagnosis_summary,
-            cancer_localization=None if redact_clinical else localization_to_out(getattr(circle, "cancer_localization", None)),
-            stage=None if redact_clinical else circle.stage,
+            cancer_type=None if redact_diagnosis else circle.cancer_type,
+            diagnosis_summary=None if redact_diagnosis else circle.diagnosis_summary,
+            cancer_localization=loc_out,
+            stage=None if redact_diagnosis else circle.stage,
             allergies=[] if redact_clinical else circle.allergies,
             emergency_contact_name=circle.emergency_contact_name,
             emergency_contact_phone=circle.emergency_contact_phone,

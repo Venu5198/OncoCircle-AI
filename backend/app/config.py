@@ -39,6 +39,7 @@ class Settings(BaseSettings):
 
     app_name: str = "OncoCircle AI"
     facility_reg_number: str = ""
+    hospital_emergency_phone: str = ""
     mongodb_url: str = "mongodb://localhost:27017"
     mongodb_database: str = "lan_messenger"
     redis_url: str = ""

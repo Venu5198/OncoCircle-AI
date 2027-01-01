@@ -9,7 +9,8 @@ from backend.app.schemas.auth import UserSummary
 
 
 class ConsentSettingsSchema(BaseModel):
-    caregiver_reports: bool = True
+    caregiver_diagnosis: bool = False
+    caregiver_reports: bool = False
     caregiver_symptoms: bool = True
     caregiver_meds: bool = True
     clinician_ai_briefs: bool = True
@@ -47,6 +48,7 @@ class CareCircleMemberRequest(BaseModel):
 
 
 class ConsentUpdateRequest(BaseModel):
+    caregiver_diagnosis: Optional[bool] = None
     caregiver_reports: Optional[bool] = None
     caregiver_symptoms: Optional[bool] = None
     caregiver_meds: Optional[bool] = None

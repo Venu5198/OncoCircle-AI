@@ -188,8 +188,16 @@ def test_dismissed_and_superseded_excluded_everywhere(client: TestClient) -> Non
     ]
     assert any(o["code"]["text"] == "ANC" and o["valueQuantity"]["value"] == 2.6 for o in obs_labs), obs_labs
 
-    # (e) QR Share link (must exclude dismissed/superseded AND still include Active Valid CBC despite >10 dismissed)
+    # (e) QR Share link (withhold by default; after patient opts in, exclude dismissed/superseded AND include Active Valid CBC)
     share_tok = client.post(f"/api/care-circles/{cid}/share-link", json={"ttl_hours": 24}, headers=p_hdr).json()["token"]
+    share_default = client.get(f"/api/share/{share_tok}").json()
+    assert share_default["reports_withheld_by_consent"] is True
+    assert share_default["recent_reports"] == []
+    assert client.patch(
+        f"/api/care-circles/{cid}/consent",
+        json={"caregiver_reports": True},
+        headers=p_hdr,
+    ).status_code == 200
     share = client.get(f"/api/share/{share_tok}").json()
     share_titles = [r["title"] for r in share["recent_reports"]]
     assert "Active Valid CBC" in share_titles, share_titles

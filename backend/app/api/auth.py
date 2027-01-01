@@ -37,7 +37,9 @@ def _set_session_cookie(response: Response, token: str, portal_role: Optional[st
 
 
 @lru_cache(maxsize=8)
-def _portal_info_payload(port_num: Optional[int], portal_role: Optional[str]) -> dict[str, Any]:
+def _portal_info_payload(
+    port_num: Optional[int], portal_role: Optional[str], emergency_phone: Optional[str] = None
+) -> dict[str, Any]:
     return {
         "portal_role": portal_role,
         "portal_label": PORTAL_LABELS.get(portal_role, "Shared Portal (All Roles)") if portal_role else "Shared Portal (All Roles)",
@@ -45,6 +47,7 @@ def _portal_info_payload(port_num: Optional[int], portal_role: Optional[str]) ->
         "is_locked": bool(portal_role),
         "role_ports": PORT_BY_ROLE,
         "portal_labels": PORTAL_LABELS,
+        "hospital_emergency_phone": emergency_phone,
     }
 
 
@@ -52,8 +55,9 @@ def _portal_info_payload(port_num: Optional[int], portal_role: Optional[str]) ->
 async def get_portal_info(request: Request, response: Response) -> dict[str, Any]:
     """Return active role lock (ports 8001-8005) and full role-to-port directory."""
     port_num, portal_role = resolve_portal_port_and_role(request)
-    response.headers["Cache-Control"] = "public, max-age=300"
-    return _portal_info_payload(port_num, portal_role)
+    phone = get_settings().hospital_emergency_phone.strip() or None
+    response.headers["Cache-Control"] = "no-store"
+    return _portal_info_payload(port_num, portal_role, phone)
 
 
 @router.post(

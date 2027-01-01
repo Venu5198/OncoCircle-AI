@@ -42,9 +42,10 @@ def test_cache_headers_and_static_caches(client):
     assert logo.status_code == 200
     assert "max-age=604800" in logo.headers.get("cache-control", "")
 
+    # portal-info includes live configurable HOSPITAL_EMERGENCY_PHONE so it must never serve stale cached config
     portal = client.get("/api/auth/portal-info")
     assert portal.status_code == 200
-    assert "max-age=300" in portal.headers.get("cache-control", "")
+    assert "no-store" in portal.headers.get("cache-control", "")
 
     tok, _ = _register(client, "cachepat", "patient")
     tips = client.get("/api/comfort-tips?topic=nausea", headers={"Authorization": f"Bearer {tok}"})

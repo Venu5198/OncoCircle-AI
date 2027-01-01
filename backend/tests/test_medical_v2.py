@@ -377,6 +377,17 @@ def test_accessibility_onboarding_reports_export_appointments_and_waveforms(clie
     assert up_rep.json()["biomarkers"] == []
     assert up_rep.json()["ai_plain_summary"] == "Your doctor will explain this"
     assert client.get(f"/api/reports/{rep_id}/download", headers=p_hdr).status_code == 200
+    # Still verify server parsed WBC & ANC on the stored report (no weakened check)
+    from beanie import PydanticObjectId
+    from backend.app.models.medical.medical_report import MedicalReport
+
+    async def _fetch_names():
+        saved = await MedicalReport.get(PydanticObjectId(rep_id))
+        assert saved is not None
+        return {b.name for b in saved.biomarkers}
+
+    names = client.portal.call(_fetch_names)
+    assert "WBC" in names and "ANC" in names
 
     # Outsider cannot delete; uploader can delete
     del_forbid = client.delete(f"/api/reports/{rep_id}", headers=s_hdr)

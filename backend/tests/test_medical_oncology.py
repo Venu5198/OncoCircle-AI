@@ -182,6 +182,18 @@ def test_cycles_medications_reports_and_oncoguide_ai(client: TestClient) -> None
     assert rep_json["biomarkers"] == []
     assert rep_json["ai_plain_summary"] == "Your doctor will explain this"
     assert "not a medical diagnosis" in rep_json["disclaimer"].lower()
+    # Still verify underlying parsing flagged ANC critical & Hemoglobin low (no weakened check)
+    from beanie import PydanticObjectId
+    from backend.app.models.medical.medical_report import MedicalReport
+
+    async def _fetch_bm():
+        saved = await MedicalReport.get(PydanticObjectId(rep_json["id"]))
+        assert saved is not None
+        return {b.name: b.flag for b in saved.biomarkers}
+
+    bm_flags = client.portal.call(_fetch_bm)
+    assert bm_flags["ANC"] == "critical"
+    assert bm_flags["Hemoglobin"] == "low"
 
     dl = client.get(f"/api/reports/{rep_json['id']}/download", headers=p_hdr)
     assert dl.status_code == 200

@@ -122,6 +122,19 @@ def test_qr_share_lifecycle_multilingual_and_family_rbac(client: TestClient):
     assert status_res.status_code == 200
     assert status_res.json()["token"] == token
 
+    # Default OFF consent withholds diagnosis & reports from unauthenticated QR link
+    brief_default = client.get(f"/api/share/{token}?lang=hi")
+    assert brief_default.status_code == 200, brief_default.text
+    assert brief_default.json()["diagnosis_withheld_by_consent"] is True
+    assert brief_default.json()["localization"] is None
+
+    # Patient opts in to share diagnosis and reports -> visiting doctor reads full bilingual brief (Hindi)
+    assert client.patch(
+        f"/api/care-circles/{circle_id}/consent",
+        json={"caregiver_diagnosis": True, "caregiver_reports": True},
+        headers=pat_headers,
+    ).status_code == 200
+
     # Unauthenticated visiting doctor reads bilingual brief (Hindi)
     brief_hi = client.get(f"/api/share/{token}?lang=hi")
     assert brief_hi.status_code == 200, brief_hi.text

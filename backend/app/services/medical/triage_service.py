@@ -514,6 +514,14 @@ class TriageService:
 
         for r, redact_alert in visible_rows:
             item = await self._to_alert_out(r, pmap.get(r.patient_id, "Patient"))
+            circle = circle_map.get(r.care_circle_id)
+            is_cg_no_diag = bool(
+                circle
+                and current_user.id != circle.patient_id
+                and current_user.id in circle.caregiver_ids
+                and current_user.id not in circle.clinician_ids
+                and not bool(getattr(circle.consent_settings, "caregiver_diagnosis", False))
+            )
             if redact_alert:
                 item = item.model_copy(
                     update={
@@ -523,6 +531,9 @@ class TriageService:
                         "snapshot": {"call_clinic": True, "held_for_clinician_review": True},
                     }
                 )
+            elif is_cg_no_diag and isinstance(item.snapshot, dict) and "cancer_type" in item.snapshot:
+                clean_snap = {k: v for k, v in item.snapshot.items() if k != "cancer_type"}
+                item = item.model_copy(update={"snapshot": clean_snap})
             out_list.append(item)
         return out_list
 
