@@ -1284,6 +1284,18 @@ class HospitalOpsService:
             TriageAlert.care_circle_id == circle.id,
             TriageAlert.status != "resolved",
         ).to_list()
+        from backend.app.services.medical.triage_service import TriageService
+
+        parse_rev_ids = await TriageService.get_parsing_review_report_ids([circle.id])
+        held_ids = (
+            await TriageService.get_held_report_ids([circle.id])
+            if (user.role or "patient") in ("patient", "caregiver")
+            else set()
+        )
+        excluded_alert_ids = parse_rev_ids | held_ids
+        alerts = [
+            a for a in alerts if not TriageService.is_alert_from_excluded_report(a, excluded_alert_ids)
+        ]
         red_cnt = sum(1 for a in alerts if a.severity == "red")
         amber_cnt = sum(1 for a in alerts if a.severity == "amber")
 
@@ -1499,7 +1511,12 @@ class HospitalOpsService:
                 }
             )
 
-        reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(10).to_list()
+        reports = await MedicalReport.find(
+            {
+                "care_circle_id": circle.id,
+                "record_status": {"$nin": ["dismissed", "superseded"]},
+            }
+        ).sort("-report_date").limit(10).to_list()
         for r in reports:
             if getattr(r, "record_status", "active") != "active":
                 continue

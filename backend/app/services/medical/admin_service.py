@@ -92,7 +92,12 @@ class AdminService:
         smap = {u.id: self.auth_service.to_user_summary(u) for u in all_users}
 
         all_reports = (
-            await MedicalReport.find({"care_circle_id": {"$in": circle_ids}}).to_list()
+            await MedicalReport.find(
+                {
+                    "care_circle_id": {"$in": circle_ids},
+                    "record_status": {"$nin": ["dismissed", "superseded"]},
+                }
+            ).to_list()
             if circle_ids
             else []
         )

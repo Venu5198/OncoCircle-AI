@@ -30,6 +30,7 @@ class WSEventType:
     AGENT_REMINDER_DUE = "agent.reminder_due"
     SOS_TRIGGERED = "sos.triggered"
     SOS_ACKNOWLEDGED = "sos.acknowledged"
+    SOS_RESOLVED = "sos.resolved"
     TRIAGE_ALERT = "triage.alert"
     MED_REMINDER_DUE = "med.reminder_due"
     MED_MISSED_ESCALATED = "med.missed_escalated"

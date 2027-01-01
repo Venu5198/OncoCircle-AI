@@ -312,21 +312,25 @@ async def resolve_qr_share_link(
     er = await CarePackService().compose_er_card(circle)
     allow_reports = bool(circle.consent_settings.caregiver_reports)
     allow_meds = bool(circle.consent_settings.caregiver_meds)
-    all_reports = (
-        await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(10).to_list()
+    reports = (
+        await MedicalReport.find(
+            {
+                "care_circle_id": circle.id,
+                "record_status": {"$nin": ["dismissed", "superseded"]},
+            }
+        )
+        .sort("-report_date")
+        .limit(4)
+        .to_list()
         if allow_reports
         else []
     )
     excluded_titles = {
         r.title
-        for r in all_reports
+        for r in reports
         if (r.hold_for_clinician_review and not r.released_to_patient_at)
         or getattr(r, "needs_parsing_review", False)
-        or getattr(r, "record_status", "active") in ("dismissed", "superseded")
     }
-    reports = [
-        r for r in all_reports if getattr(r, "record_status", "active") == "active"
-    ][:4]
     recent_reports = []
     for r in reports:
         is_held = bool(r.hold_for_clinician_review and not r.released_to_patient_at)

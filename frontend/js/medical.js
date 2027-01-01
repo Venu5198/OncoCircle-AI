@@ -247,7 +247,7 @@ window.LanApp = window.LanApp || {};
       },
     };
 
-    (hudState.reports || []).forEach((r) => {
+    (hudState.reports || []).filter(isActiveReport).forEach((r) => {
       const bioLine = (r.biomarkers || []).map((b) => `${b.name}: ${b.value} ${b.unit} (${b.flag})`).join(", ");
       payloads[`report:${r.id}`] = {
         convId,
@@ -741,14 +741,31 @@ window.LanApp = window.LanApp || {};
     general: "General Care",
   };
 
+  function clearResolvedAlert(alertId) {
+    if (alertId) {
+      hudState.alerts = (hudState.alerts || []).map((a) =>
+        a.id === alertId ? { ...a, status: "resolved" } : a
+      );
+      if (activeSosAlert && activeSosAlert.id === alertId) {
+        activeSosAlert = null;
+      }
+    } else {
+      activeSosAlert = null;
+    }
+    renderSosBanner();
+  }
+
   function renderSosBanner() {
     const banner = document.getElementById("sos-live-banner");
     const txt = document.getElementById("sos-banner-text");
     const ackBtn = document.getElementById("sos-banner-ack-btn");
     const resBtn = document.getElementById("sos-banner-resolve-btn");
     if (!banner || !txt) return;
-    const openUrgent = (hudState.alerts || []).find((a) => a.severity === "red" && a.status !== "resolved") || activeSosAlert;
+    const openUrgent =
+      (hudState.alerts || []).find((a) => a.severity === "red" && a.status !== "resolved") ||
+      (activeSosAlert && activeSosAlert.status !== "resolved" ? activeSosAlert : null);
     if (!openUrgent || openUrgent.status === "resolved") {
+      activeSosAlert = null;
       banner.classList.add("hidden");
       return;
     }
@@ -1376,12 +1393,16 @@ window.LanApp = window.LanApp || {};
     }
   }
 
+  function isActiveReport(r) {
+    return (r?.record_status || "active") === "active";
+  }
+
   function computeVaultTrends(reports) {
     const markerOrder = ["WBC", "ANC", "Hemoglobin", "Platelets", "Creatinine"];
     const series = {};
     markerOrder.forEach((m) => (series[m] = []));
     (reports || []).forEach((r) => {
-      if (r.needs_parsing_review) return;
+      if (!isActiveReport(r) || r.needs_parsing_review) return;
       (r.biomarkers || []).forEach((b) => {
         if (b.needs_review || b.flag === "needs_review") return;
         if (!series[b.name]) series[b.name] = [];
@@ -1408,13 +1429,14 @@ window.LanApp = window.LanApp || {};
   function filterVaultReports(reports) {
     const q = vaultQuery.trim().toLowerCase();
     return (reports || []).filter((r) => {
-      const hasFlag = !r.needs_parsing_review && (r.biomarkers || []).some((b) => b.flag !== "normal" && b.flag !== "needs_review" && !b.needs_review);
+      const active = isActiveReport(r);
+      const hasFlag = active && !r.needs_parsing_review && (r.biomarkers || []).some((b) => b.flag !== "normal" && b.flag !== "needs_review" && !b.needs_review);
       if (vaultFilter === "flagged" && !hasFlag) return false;
-      else if (vaultFilter === "unreviewed" && r.reviewed_at) return false;
+      else if (vaultFilter === "unreviewed" && (!active || r.reviewed_at)) return false;
       else if (vaultFilter !== "all" && vaultFilter !== "flagged" && vaultFilter !== "unreviewed" && r.category !== vaultFilter) return false;
 
       if (!q) return true;
-      const bioText = r.needs_parsing_review ? "" : (r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.flag}`).join(" ");
+      const bioText = (!active || r.needs_parsing_review) ? "" : (r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.flag}`).join(" ");
       const blob = `${r.title} ${r.category} ${r.ai_plain_summary || ""} ${r.extracted_text_preview || ""} ${r.clinician_note || ""} ${bioText}`;
       return ns.notify?.fuzzyMatch ? ns.notify.fuzzyMatch(blob, q) : blob.toLowerCase().includes(q);
     });
@@ -1530,7 +1552,7 @@ window.LanApp = window.LanApp || {};
                 ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-secondary report-correct-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Correct</button>` : ""}
                 ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-secondary report-dismiss-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:#b91c1c;">Dismiss</button>` : ""}
                 ${r.ai_plain_summary ? `<button type="button" class="listen-btn" data-speak="${esc(r.ai_plain_summary)}">🔊 Listen</button>` : ""}
-                <button type="button" class="copy-ai-btn" data-copy-ai="report:${r.id}">✨ Ask AI ▾</button>
+                ${isActiveRep ? `<button type="button" class="copy-ai-btn" data-copy-ai="report:${r.id}">✨ Ask AI ▾</button>` : ""}
                 ${
                   isActiveRep && r.suggested_medications && r.suggested_medications.length && (p.isClinician || !p.isCaregiver)
                     ? `<button type="button" class="btn btn-secondary report-sync-meds-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">💊 Sync ${r.suggested_medications.length} Med(s)</button>`
@@ -1557,7 +1579,7 @@ window.LanApp = window.LanApp || {};
               return `<span class="biomarker-pill ${cls}" tabindex="0" data-warm-tip="${esc(tip)}">${label}</span>`;
             }).join("")}</div>` : ""}
             ${r.clinician_note ? `<div class="clinician-note-box"><strong>Clinician Note (${esc(r.reviewed_by_name || "Oncologist")}):</strong> ${highlightClinicalPhrases(r.clinician_note)}</div>` : ""}
-            ${r.auto_actions && r.auto_actions.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${r.auto_actions.map((act) => {
+            ${isActiveRep && r.auto_actions && r.auto_actions.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${r.auto_actions.map((act) => {
               const s = String(act || "");
               const isCrit = /critical|anc 0\.|pneumonitis|hold|neutropen|urgent/i.test(s);
               const isWarn = /flag|low |high |elevated|alert|check|review/i.test(s);
@@ -1709,7 +1731,7 @@ window.LanApp = window.LanApp || {};
     const bar = document.getElementById("vault-stack-bar");
     const cntEl = document.getElementById("vault-stack-count");
     if (!bar || !cntEl) return;
-    const validIds = new Set((hudState.reports || []).map((r) => r.id));
+    const validIds = new Set((hudState.reports || []).filter(isActiveReport).map((r) => r.id));
     selectedReportIds.forEach((id) => {
       if (!validIds.has(id)) selectedReportIds.delete(id);
     });
@@ -1725,17 +1747,19 @@ window.LanApp = window.LanApp || {};
     const er = hudState.erCard;
     const vs = hudState.visitSummary;
     const allReps = hudState.reports || [];
+    const activeReps = allReps.filter(isActiveReport);
+    const archivedCount = allReps.length - activeReps.length;
     const filteredReps = filterVaultReports(allReps);
     const trends = computeVaultTrends(allReps);
-    const unreviewedCount = allReps.filter((r) => !r.reviewed_at).length;
-    const flaggedCount = allReps.filter((r) => (r.biomarkers || []).some((b) => b.flag !== "normal")).length;
+    const unreviewedCount = activeReps.filter((r) => !r.reviewed_at).length;
+    const flaggedCount = activeReps.filter((r) => !r.needs_parsing_review && (r.biomarkers || []).some((b) => b.flag !== "normal" && b.flag !== "needs_review" && !b.needs_review)).length;
 
     const snapshotHtml =
       !hudState.restricted?.reports && allReps.length
         ? `
       <div class="vault-snapshot-bar ux-acc-box" data-open="false">
         <button type="button" class="ux-acc-trigger vault-stats-row" aria-expanded="false">
-          <div style="font-size:0.9rem;font-weight:700;font-variant-numeric:tabular-nums;">10-Second Clinical Snapshot · ${allReps.length} Report(s)</div>
+          <div style="font-size:0.9rem;font-weight:700;font-variant-numeric:tabular-nums;">10-Second Clinical Snapshot · ${activeReps.length} Report(s)${archivedCount ? ` <span style="font-weight:500;color:var(--text-muted);font-size:0.78rem;">(${archivedCount} archived kept for audit)</span>` : ""}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <span class="triage-badge ${unreviewedCount ? "amber" : "green"}">${unreviewedCount ? `${unreviewedCount} Pending Doctor Review` : "All Reviewed"}</span>
             <span class="triage-badge ${flaggedCount ? "amber" : "green"}">${flaggedCount} With Flagged Markers</span>
@@ -1765,7 +1789,7 @@ window.LanApp = window.LanApp || {};
         <div class="vault-toolbar">
           <div class="vault-filter-pills" role="tablist" aria-label="Filter health reports">
             ${[
-              ["all", `All (${allReps.length})`],
+              ["all", `All (${activeReps.length})`],
               ["flagged", `⚠️ Flagged (${flaggedCount})`],
               ["unreviewed", `⏳ Pending Review (${unreviewedCount})`],
               ["cbc", "CBC"],
@@ -2627,7 +2651,7 @@ window.LanApp = window.LanApp || {};
       btn.addEventListener("click", () => {
         if (ns.clinician?.openResolveAlertModal) {
           ns.clinician.openResolveAlertModal(btn.dataset.id, "Triage Alert", () => {
-            activeSosAlert = null;
+            clearResolvedAlert(btn.dataset.id);
             refreshHud();
           });
         }
@@ -2787,7 +2811,7 @@ window.LanApp = window.LanApp || {};
       syncVaultStackBar(circle);
     });
     document.getElementById("vault-stack-ai-btn")?.addEventListener("click", () => {
-      const picked = (hudState.reports || []).filter((r) => selectedReportIds.has(r.id));
+      const picked = (hudState.reports || []).filter((r) => isActiveReport(r) && selectedReportIds.has(r.id));
       if (!picked.length || !ns.agent?.openWithPrompt) return;
       const digest = picked
         .map((r) => `Report "${r.title}" (${r.category}): ${(r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.unit} [${b.flag}]`).join(", ") || r.ai_plain_summary || ""}`)
@@ -2805,7 +2829,7 @@ window.LanApp = window.LanApp || {};
       syncVaultStackBar(circle);
     });
     document.getElementById("vault-stack-ai-btn")?.addEventListener("click", () => {
-      const picked = (hudState.reports || []).filter((r) => selectedReportIds.has(r.id));
+      const picked = (hudState.reports || []).filter((r) => isActiveReport(r) && selectedReportIds.has(r.id));
       if (!picked.length || !ns.agent?.openWithPrompt) return;
       const digest = picked
         .map((r) => `Report "${r.title}" (${r.category}): ${(r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.unit} [${b.flag}]`).join(", ") || r.ai_plain_summary || ""}`)
@@ -3861,6 +3885,11 @@ window.LanApp = window.LanApp || {};
       renderSosBanner();
       if (activeSpace !== "chat") refreshHud({ background: true });
     });
+    ns.ws.on("sos.resolved", (data) => {
+      clearResolvedAlert(data?.id);
+      ns.notify.toast(`Alert resolved by ${data?.responder_name || "clinician"}`, "success", 4500);
+      if (activeSpace !== "chat" && activeSpace !== "clinician") refreshHud({ background: true });
+    });
     ns.ws.on("triage.alert", (data) => {
       ns.notify.playChime();
       ns.notify.toast(`${data.title}: ${data.details || ""}`, data.severity === "red" ? "error" : "info", 6500);
@@ -4113,10 +4142,10 @@ window.LanApp = window.LanApp || {};
 
     document.getElementById("sos-banner-resolve-btn")?.addEventListener("click", () => {
       if (!activeSosAlert) return;
+      const targetId = activeSosAlert.id;
       if (ns.clinician?.openResolveAlertModal) {
-        ns.clinician.openResolveAlertModal(activeSosAlert.id, activeSosAlert.title || "RED Alert", () => {
-          activeSosAlert = null;
-          renderSosBanner();
+        ns.clinician.openResolveAlertModal(targetId, activeSosAlert.title || "RED Alert", () => {
+          clearResolvedAlert(targetId);
           if (activeSpace !== "chat") refreshHud();
         });
       }
@@ -4148,6 +4177,7 @@ window.LanApp = window.LanApp || {};
     },
     refreshHud,
     syncChatRoomChrome,
+    clearResolvedAlert,
     getProxyPatientId,
     bindWebSocketEvents,
     bindStaticControls,

@@ -130,8 +130,15 @@ def test_dismiss_bad_report_keeps_original_records_audit_and_excludes_from_downs
     soap = client.post(f"/api/clinician/patients/{cid}/soap-draft", headers=d_hdr).text
     assert "Corrupt Scan CBC" not in soap
     assert "0.2" not in soap
-    fhir = client.get(f"/api/care-circles/{cid}/fhir-export", headers=d_hdr).text
-    assert "0.2" not in fhir
+    fhir_json = client.get(f"/api/care-circles/{cid}/fhir-export", headers=d_hdr).json()
+    fhir_labs = [
+        e["resource"]
+        for e in fhir_json.get("entry", [])
+        if e["resource"].get("resourceType") == "Observation"
+        and e["resource"].get("category", [{}])[0].get("coding", [{}])[0].get("code") == "laboratory"
+    ]
+    assert all(o.get("valueQuantity", {}).get("value") != 0.2 for o in fhir_labs), fhir_labs
+    assert any(o.get("code", {}).get("text") == "ANC" and o.get("valueQuantity", {}).get("value") == 2.5 for o in fhir_labs), fhir_labs
     share = client.post(f"/api/care-circles/{cid}/share-link", json={"ttl_hours": 24}, headers=p_hdr).json()
     assert "Corrupt Scan CBC" not in client.get(f"/api/share/{share['token']}").text
 

@@ -164,6 +164,10 @@ window.LanApp = window.LanApp || {};
       ns.ws.on("queue.updated", () => {
         if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId, { background: true });
       });
+      ns.ws.on("sos.resolved", (data) => {
+        ns.medical?.clearResolvedAlert?.(data?.id);
+        if (!hudEl.classList.contains("hidden")) loadWorkspace(selectedCircleId, { background: true });
+      });
     }
   }
 
@@ -467,7 +471,7 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card clin-span-12">
             <div class="hud-card-header">
               <h3 class="hud-card-title">Labs, Organ Deltas &amp; Cumulative Dose Ceilings</h3>
-              <span class="badge-pill">${d.recent_reports.filter((r) => !r.reviewed_at).length} unreviewed</span>
+              <span class="badge-pill">${d.recent_reports.filter((r) => (r.record_status || "active") === "active" && !r.reviewed_at).length} unreviewed</span>
             </div>
             ${
               d.lab_deltas.length
@@ -698,10 +702,20 @@ window.LanApp = window.LanApp || {};
                   <span class="triage-badge ${clrClass === "hold" ? "red" : clrClass === "review" ? "amber" : "green"}">${esc(clr.advisory_status)}</span>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:0.76rem;">
-                  <span class="badge-pill">ANC: ${clr.anc_value ?? "Missing"}</span>
-                  <span class="badge-pill">Platelets: ${clr.platelets_value ?? "Missing"}</span>
+                  <span class="badge-pill">ANC: ${clr.anc_value ?? "Missing"}${clr.lab_dates?.ANC ? ` · ${esc(new Date(clr.lab_dates.ANC).toLocaleDateString())}` : ""}</span>
+                  <span class="badge-pill">Platelets: ${clr.platelets_value ?? "Missing"}${clr.lab_dates?.Platelets ? ` · ${esc(new Date(clr.lab_dates.Platelets).toLocaleDateString())}` : ""}</span>
                   <span class="badge-pill">48h Fever: ${clr.recent_fever_48h ? "YES" : "No"}</span>
                 </div>
+                ${
+                  clr.fallback_warnings && clr.fallback_warnings.length
+                    ? `<div class="clin-fallback-warn" style="background:#fffbeb;border:1px solid #f59e0b;border-left:4px solid #d97706;border-radius:8px;padding:7px 10px;font-size:0.75rem;color:#92400e;margin-top:4px;">
+                        <strong>Older Lab Now Current — Verify Before Sign-Off:</strong>
+                        <ul style="margin:3px 0 0;padding-left:16px;">
+                          ${clr.fallback_warnings.map((fw) => `<li>${esc(fw.message)}</li>`).join("")}
+                        </ul>
+                      </div>`
+                    : ""
+                }
                 ${holdBlocked ? `<div style="font-size:0.76rem;color:#b91c1c;font-weight:700;margin-top:2px;">Sign-off blocked — resolve all hold reasons below first:</div>` : ""}
                 <ul style="margin:2px 0;padding-left:18px;font-size:0.76rem;color:${holdBlocked ? "#991b1b" : "var(--text-secondary)"};">
                   ${clr.advisory_reasons.map((r) => `<li>${esc(r)}</li>`).join("")}
@@ -1623,6 +1637,7 @@ window.LanApp = window.LanApp || {};
       try {
         await ns.api.post(`/api/alerts/${alertId}/resolve`, { note });
         backdrop.classList.add("hidden");
+        ns.medical?.clearResolvedAlert?.(alertId);
         ns.notify.toast("Alert resolved with audit note", "success");
         if (typeof onDone === "function") onDone();
       } catch (err) {

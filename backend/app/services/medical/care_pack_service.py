@@ -261,9 +261,20 @@ class CarePackService:
             MedicationLog.acted_at >= since,
         ).to_list()
         reps = await MedicalReport.find(
-            MedicalReport.care_circle_id == circle.id,
-            MedicalReport.report_date >= since,
+            {
+                "care_circle_id": circle.id,
+                "report_date": {"$gte": since},
+                "record_status": {"$nin": ["dismissed", "superseded"]},
+            }
         ).sort("-report_date").limit(5).to_list()
+        held_report_ids = await TriageService.get_held_report_ids([circle.id])
+        parse_rev_ids = await TriageService.get_parsing_review_report_ids([circle.id])
+        excluded_alert_report_ids = parse_rev_ids | (
+            held_report_ids if (current_user.role or "patient") in ("patient", "caregiver") else set()
+        )
+        alerts = [
+            a for a in alerts if not TriageService.is_alert_from_excluded_report(a, excluded_alert_report_ids)
+        ]
         orders = await ClinicalOrder.find(
             ClinicalOrder.care_circle_id == circle.id,
             ClinicalOrder.status != "cancelled",

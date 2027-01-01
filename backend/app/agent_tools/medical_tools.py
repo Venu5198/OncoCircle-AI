@@ -174,14 +174,17 @@ async def tool_explain_medical_reports(user: User, args: CircleToolArgs) -> tupl
     circle = await _resolve_circle(user, args.care_circle_id, scope="reports")
     if circle is None:
         return {"reports": []}, "No CareCircle found"
-    reps = [
-        r
-        for r in await MedicalReport.find(MedicalReport.care_circle_id == circle.id)
+    reps = (
+        await MedicalReport.find(
+            {
+                "care_circle_id": circle.id,
+                "record_status": {"$nin": ["dismissed", "superseded"]},
+            }
+        )
         .sort("-report_date")
-        .limit(10)
+        .limit(3)
         .to_list()
-        if getattr(r, "record_status", "active") == "active"
-    ][:3]
+    )
     redact = (user.role or "patient") in ("patient", "caregiver")
     serialized = []
     for r in reps:

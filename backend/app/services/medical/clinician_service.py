@@ -30,6 +30,7 @@ from backend.app.schemas.clinician import (
     ChemoDoseCreateRequest,
     ChemoDoseLogOut,
     ClearanceAssessmentOut,
+    LabFallbackWarningOut,
     ClinicalNoteCreateRequest,
     ClinicalNoteOut,
     ClinicalNoteUpdateRequest,
@@ -312,12 +313,12 @@ class ClinicianService:
         return val
 
     @staticmethod
-    def _collect_clearance_labs(
+    def _collect_clearance_labs_detailed(
         reports_desc: list[MedicalReport],
         *,
         max_age_hours: Optional[int] = None,
-    ) -> tuple[list[str], Optional[float], Optional[float], Optional[float], dict[str, object], int]:
-        """Return (blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours) checking readability, no-fallback, and per-lab max age."""
+    ) -> tuple[list[str], Optional[float], Optional[float], Optional[float], dict[str, object], int, list[LabFallbackWarningOut]]:
+        """Return (blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours, fallback_warnings) checking readability, no-fallback, per-lab age, and bypassed newer dismissed/superseded reports."""
         limit_hours = int(max_age_hours if max_age_hours is not None else get_settings().lab_max_age_hours)
         now = utc_now()
         blockers: list[str] = []
@@ -325,11 +326,24 @@ class ClinicianService:
         plt_val: Optional[float] = None
         creat_val: Optional[float] = None
         lab_dates: dict[str, object] = {}
+        lab_sources: dict[str, tuple[Optional[PydanticObjectId], str, object, float, str]] = {}
+        skipped_reports: list[tuple[str, object, str, Optional[str], set[str]]] = []
         blocked_markers: set[str] = set()
         for rep in reports_desc:
-            if getattr(rep, "record_status", "active") in ("dismissed", "superseded"):
-                continue
             rep_dt = ensure_utc(getattr(rep, "report_date", None)) or ensure_utc(getattr(rep, "created_at", None)) or now
+            rec_status = getattr(rep, "record_status", "active") or "active"
+            if rec_status in ("dismissed", "superseded"):
+                skip_markers = {
+                    b.name for b in (rep.biomarkers or []) if b.name in ("ANC", "Platelets", "Creatinine")
+                }
+                if not skip_markers:
+                    if rep.category == "cbc":
+                        skip_markers = {"ANC", "Platelets"}
+                    elif rep.category == "cmp":
+                        skip_markers = {"Creatinine"}
+                sup_by = getattr(rep, "superseded_by_report_id", None)
+                skipped_reports.append((rep.title, rep_dt, rec_status, str(sup_by) if sup_by else None, skip_markers))
+                continue
             if getattr(rep, "needs_parsing_review", False):
                 blockers.append(
                     f"Report '{rep.title}' is flagged for parsing/unit review — excluded until verified"
@@ -375,12 +389,15 @@ class ClinicianService:
                 if b.name == "ANC" and anc_val is None and "ANC" not in blocked_markers:
                     anc_val = float(val)
                     lab_dates["ANC"] = rep_dt
+                    lab_sources["ANC"] = (rep.id, rep.title, rep_dt, float(val), b.unit or "x10^9/L")
                 elif b.name == "Platelets" and plt_val is None and "Platelets" not in blocked_markers:
                     plt_val = float(val)
                     lab_dates["Platelets"] = rep_dt
+                    lab_sources["Platelets"] = (rep.id, rep.title, rep_dt, float(val), b.unit or "x10^9/L")
                 elif b.name == "Creatinine" and creat_val is None and "Creatinine" not in blocked_markers:
                     creat_val = float(val)
                     lab_dates["Creatinine"] = rep_dt
+                    lab_sources["Creatinine"] = (rep.id, rep.title, rep_dt, float(val), b.unit or "mg/dL")
         if anc_val is None and "ANC" not in blocked_markers:
             blockers.append("Missing readable ANC value")
         if plt_val is None and "Platelets" not in blocked_markers:
@@ -398,6 +415,52 @@ class ClinicianService:
                 blockers.append(
                     f"{marker} is stale ({age_hours / 24.0:.1f}d / {int(round(age_hours))}h old, max {limit_hours}h — PENDING ONCOLOGIST APPROVAL)"
                 )
+        fallback_warnings: list[LabFallbackWarningOut] = []
+        for marker in ("ANC", "Platelets", "Creatinine"):
+            src = lab_sources.get(marker)
+            if src is None:
+                continue
+            cur_id, cur_title, cur_dt, cur_val, cur_unit = src
+            cur_id_str = str(cur_id) if cur_id else ""
+            for skip_title, skip_dt, skip_status, skip_by_id, skip_markers in skipped_reports:
+                if marker not in skip_markers:
+                    continue
+                is_newer_dismissed = skip_status == "dismissed" and skip_dt >= cur_dt
+                is_newer_superseded_other = (
+                    skip_status == "superseded" and skip_by_id != cur_id_str and skip_dt > cur_dt
+                )
+                if is_newer_dismissed or is_newer_superseded_other:
+                    cur_dt_str = cur_dt.strftime("%Y-%m-%d")
+                    skip_dt_str = skip_dt.strftime("%Y-%m-%d")
+                    fallback_warnings.append(
+                        LabFallbackWarningOut(
+                            biomarker=marker,
+                            current_value=cur_val,
+                            current_unit=cur_unit,
+                            current_report_title=cur_title,
+                            current_report_date=cur_dt,
+                            bypassed_report_title=skip_title,
+                            bypassed_report_date=skip_dt,
+                            bypassed_status=skip_status,  # type: ignore[arg-type]
+                            message=(
+                                f"Older {marker} lab is now current ({cur_val} {cur_unit} from '{cur_title}', {cur_dt_str}) "
+                                f"because newer report '{skip_title}' ({skip_dt_str}) was {skip_status}. Verify before sign-off."
+                            ),
+                        )
+                    )
+                    break
+        return blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours, fallback_warnings
+
+    @staticmethod
+    def _collect_clearance_labs(
+        reports_desc: list[MedicalReport],
+        *,
+        max_age_hours: Optional[int] = None,
+    ) -> tuple[list[str], Optional[float], Optional[float], Optional[float], dict[str, object], int]:
+        """Return (blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours) checking readability, no-fallback, and per-lab max age."""
+        blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours, _fw = (
+            ClinicianService._collect_clearance_labs_detailed(reports_desc, max_age_hours=max_age_hours)
+        )
         return blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours
 
     @staticmethod
@@ -433,12 +496,16 @@ class ClinicianService:
         reports_desc: list[MedicalReport],
         sym_docs: list[SymptomLog],
         open_alerts: list[TriageAlert],
-    ) -> tuple[list[str], list[str], Optional[float], Optional[float], Optional[float], dict[str, object], int, bool, list[str]]:
-        """Single source of truth computing hold_flags and review reasons (no thresholds altered)."""
+    ) -> tuple[list[str], list[str], Optional[float], Optional[float], Optional[float], dict[str, object], int, bool, list[str], list[LabFallbackWarningOut]]:
+        """Single source of truth computing hold_flags, review reasons, and fallback warnings (no thresholds altered)."""
         reasons: list[str] = []
         hold_flags: list[str] = []
-        blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours = ClinicianService._collect_clearance_labs(reports_desc)
+        blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours, fallback_warnings = (
+            ClinicianService._collect_clearance_labs_detailed(reports_desc)
+        )
         hold_flags.extend(blockers)
+        for fw in fallback_warnings:
+            reasons.append(fw.message)
 
         trusted_reports = [
             r
@@ -497,7 +564,7 @@ class ClinicianService:
         if any(a.severity == "red" for a in open_alerts):
             hold_flags.append("Active RED triage/SOS alert unresolved")
 
-        return hold_flags, reasons, anc_val, plt_val, creat_val, lab_dates, limit_hours, recent_fever, g3_domains
+        return hold_flags, reasons, anc_val, plt_val, creat_val, lab_dates, limit_hours, recent_fever, g3_domains, fallback_warnings
 
     @staticmethod
     def _build_clearance_assessment(
@@ -518,6 +585,7 @@ class ClinicianService:
             limit_hours,
             recent_fever,
             g3_domains,
+            fallback_warnings,
         ) = ClinicianService._evaluate_clearance_holds(reports_desc, sym_docs, open_alerts)
 
         if hold_flags:
@@ -541,6 +609,7 @@ class ClinicianService:
             clearance_status=safe_status,
             advisory_status=advisory,
             advisory_reasons=all_reasons,
+            fallback_warnings=fallback_warnings,
             anc_value=anc_val,
             platelets_value=plt_val,
             lab_max_age_hours=limit_hours,
@@ -803,13 +872,8 @@ class ClinicianService:
             {"care_circle_id": circle.id, "status": {"$in": ["open", "acknowledged"]}}
         ).sort([("pinned_for_oncologist", -1), ("severity", -1), ("created_at", -1)]).to_list()
         sym_docs = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(20).to_list()
-        rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(20).to_list()
-        excluded_rep_ids = {
-            str(r.id)
-            for r in rep_docs
-            if getattr(r, "needs_parsing_review", False)
-            or getattr(r, "record_status", "active") in ("dismissed", "superseded")
-        }
+        rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(50).to_list()
+        excluded_rep_ids = await TriageService.get_parsing_review_report_ids([circle.id])
         if excluded_rep_ids:
             open_alerts_docs = [
                 a for a in open_alerts_docs if not TriageService.is_alert_from_excluded_report(a, excluded_rep_ids)
@@ -1062,15 +1126,10 @@ class ClinicianService:
             WSEventType.CALENDAR_UPDATED,
             {"care_circle_id": str(circle.id), "kind": "cycle_deferred", "shift_days": shift_days},
         )
-        rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(20).to_list()
+        rep_docs = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(50).to_list()
         sym_docs = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(20).to_list()
         open_alerts = await TriageAlert.find({"care_circle_id": circle.id, "status": {"$in": ["open", "acknowledged"]}}).to_list()
-        excluded_rep_ids = {
-            str(r.id)
-            for r in rep_docs
-            if getattr(r, "needs_parsing_review", False)
-            or getattr(r, "record_status", "active") in ("dismissed", "superseded")
-        }
+        excluded_rep_ids = await TriageService.get_parsing_review_report_ids([circle.id])
         if excluded_rep_ids:
             open_alerts = [
                 a for a in open_alerts if not TriageService.is_alert_from_excluded_report(a, excluded_rep_ids)
@@ -1087,15 +1146,10 @@ class ClinicianService:
         if cycle is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Treatment cycle not found")
         circle = await self._require_assigned_circle(clinician, str(cycle.care_circle_id))
-        rep_docs_pre = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(20).to_list()
+        rep_docs_pre = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(50).to_list()
         sym_docs_pre = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(20).to_list()
         open_alerts_pre = await TriageAlert.find({"care_circle_id": circle.id, "status": {"$in": ["open", "acknowledged"]}}).to_list()
-        excluded_rep_ids = {
-            str(r.id)
-            for r in rep_docs_pre
-            if getattr(r, "needs_parsing_review", False)
-            or getattr(r, "record_status", "active") in ("dismissed", "superseded")
-        }
+        excluded_rep_ids = await TriageService.get_parsing_review_report_ids([circle.id])
         if excluded_rep_ids:
             open_alerts_pre = [
                 a for a in open_alerts_pre if not TriageService.is_alert_from_excluded_report(a, excluded_rep_ids)
@@ -1292,7 +1346,16 @@ class ClinicianService:
             f"Clearance status: {detail.clearance.advisory_status if detail.clearance else 'No active cycle'}."
         )
         if detail.clearance and detail.clearance.advisory_reasons:
-            assess += f" Factors: {'; '.join(detail.clearance.advisory_reasons[:3])}."
+            fw_list = getattr(detail.clearance, "fallback_warnings", None) or []
+            fw_msgs = {fw.message for fw in fw_list}
+            soap_factors = [r for r in detail.clearance.advisory_reasons if r not in fw_msgs]
+            for fw in fw_list:
+                soap_factors.append(
+                    f"Earlier {fw.biomarker} lab in use ({fw.current_value} {fw.current_unit} from "
+                    f"'{fw.current_report_title}', {fw.current_report_date.strftime('%Y-%m-%d')}) — verify before sign-off"
+                )
+            if soap_factors:
+                assess += f" Factors: {'; '.join(soap_factors[:3])}."
         active_orders = [o for o in (detail.orders or []) if o.status in ("ordered", "in_progress")][:3]
         if active_orders:
             plan = "Active orders & modifications: " + "; ".join(f"{o.title}" for o in active_orders) + ". Confirm next infusion clearance prior to dosing."

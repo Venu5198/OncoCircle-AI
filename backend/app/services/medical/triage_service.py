@@ -321,6 +321,9 @@ class TriageService:
                 created_at=utc_now(),
             )
             await alert.insert()
+            from backend.app.services.medical.clinician_service import ClinicianService
+
+            await ClinicianService.invalidate_roster_cache_for_circle(circle)
             alert_out = await self._to_alert_out(alert, patient_name)
             cg_ids = circle.caregiver_ids if circle.consent_settings.caregiver_symptoms else []
             recipient_ids = [str(uid) for uid in {circle.patient_id, *cg_ids, *circle.clinician_ids}]
@@ -395,6 +398,7 @@ class TriageService:
         from backend.app.services.medical.clinician_service import ClinicianService
 
         await ClinicianService.revoke_cleared_cycles(circle.id)
+        await ClinicianService.invalidate_roster_cache_for_circle(circle)
         out = await self._to_alert_out(alert, patient_name)
         recipient_ids = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(recipient_ids, WSEventType.SOS_TRIGGERED, out.model_dump(mode="json"))
@@ -580,7 +584,23 @@ class TriageService:
             details={"severity": alert.severity, "title": alert.title},
         )
         patient = await self.user_repo.get_by_id(circle.patient_id)
-        return await self._to_alert_out(alert, patient.display_name if patient else "Patient")
+        out = await self._to_alert_out(alert, patient.display_name if patient else "Patient")
+        from backend.app.services.medical.clinician_service import ClinicianService
+
+        await ClinicianService.invalidate_roster_cache_for_circle(circle)
+        cg_allowed = (
+            circle.consent_settings.caregiver_symptoms
+            if alert.source_type == "symptom"
+            else (circle.consent_settings.caregiver_meds if alert.source_type == "missed_med" else True)
+        )
+        cg_ids = circle.caregiver_ids if cg_allowed else []
+        recipient_ids = [str(uid) for uid in {circle.patient_id, *cg_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipient_ids,
+            WSEventType.SOS_RESOLVED,
+            {**out.model_dump(mode="json"), "responder_name": current_user.display_name},
+        )
+        return out
 
     @staticmethod
     def _has_possible_fever_text(lower: str) -> bool:
@@ -648,6 +668,7 @@ class TriageService:
         from backend.app.services.medical.clinician_service import ClinicianService
 
         await ClinicianService.revoke_cleared_cycles(circle.id)
+        await ClinicianService.invalidate_roster_cache_for_circle(circle)
         out = await self._to_alert_out(alert, patient_name)
         cg_ids = circle.caregiver_ids if circle.consent_settings.caregiver_symptoms else []
         recipients = [str(uid) for uid in {circle.patient_id, *cg_ids, *circle.clinician_ids}]

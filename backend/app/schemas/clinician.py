@@ -126,6 +126,18 @@ class ClinicalNoteOut(BaseModel):
     updated_at: datetime
 
 
+class LabFallbackWarningOut(BaseModel):
+    biomarker: str
+    current_value: float
+    current_unit: str = ""
+    current_report_title: str
+    current_report_date: datetime
+    bypassed_report_title: str
+    bypassed_report_date: datetime
+    bypassed_status: Literal["dismissed", "superseded"]
+    message: str
+
+
 class ClearanceAssessmentOut(BaseModel):
     cycle_id: str
     regimen_name: str
@@ -134,6 +146,7 @@ class ClearanceAssessmentOut(BaseModel):
     clearance_status: str = "pending"
     advisory_status: Literal["Hold Recommended", "Review Needed", "Ready for Doctor Sign-Off"]
     advisory_reasons: list[str] = Field(default_factory=list)
+    fallback_warnings: list[LabFallbackWarningOut] = Field(default_factory=list)
     anc_value: Optional[float] = None
     platelets_value: Optional[float] = None
     lab_max_age_hours: int = 72

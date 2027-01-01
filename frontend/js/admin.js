@@ -454,18 +454,26 @@ window.LanApp = window.LanApp || {};
               : extra.reports.length
                 ? `<div style="display:flex;flex-direction:column;gap:8px;">
                     ${extra.reports
-                      .map(
-                        (r) => `
-                      <div class="med-row" style="flex-direction:column;align-items:flex-start;gap:4px;">
+                      .map((r) => {
+                        const recStatus = r.record_status || "active";
+                        const isActiveRep = recStatus === "active";
+                        return `
+                      <div class="med-row" style="flex-direction:column;align-items:flex-start;gap:4px;${!isActiveRep ? "opacity:0.84;background:#f8fafc;" : ""}">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;flex-wrap:wrap;">
                           <strong>${esc(r.title)} <span class="role-pill">${esc(r.category.toUpperCase())}</span> ${
-                            r.cancer_localization && r.cancer_localization.target_organ
+                            isActiveRep && r.cancer_localization && r.cancer_localization.target_organ
                               ? `<span class="adm-loc-pill">3D Target: ${esc((ns.bodymap3d?.SUBSITE_LABELS?.[r.cancer_localization.cancer_subsite] || r.cancer_localization.cancer_subsite || r.cancer_localization.target_organ))}</span>`
                               : ""
                           }</strong>
                           <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-                            ${r.hold_for_clinician_review ? `<span class="triage-badge red">🔒 Held for MD Walkthrough</span>` : ""}
-                            <span class="triage-badge ${r.reviewed_at ? "green" : "amber"}">${r.reviewed_at ? `Reviewed by ${esc(r.reviewed_by_name || "MD")}` : "Pending Doctor Review"}</span>
+                            ${
+                              recStatus === "dismissed"
+                                ? `<span class="triage-badge" style="background:#f1f5f9;color:#475569;">DISMISSED (Original Kept)</span>`
+                                : recStatus === "superseded"
+                                ? `<span class="triage-badge" style="background:#f1f5f9;color:#475569;">SUPERSEDED (Original Kept)</span>`
+                                : `${r.hold_for_clinician_review ? `<span class="triage-badge red">🔒 Held for MD Walkthrough</span>` : ""}
+                            <span class="triage-badge ${r.reviewed_at ? "green" : "amber"}">${r.reviewed_at ? `Reviewed by ${esc(r.reviewed_by_name || "MD")}` : "Pending Doctor Review"}</span>`
+                            }
                           </div>
                         </div>
                         ${r.needs_parsing_review ? `<div class="nadir-banner" style="background:#fffbeb;border-color:#fde68a;color:#92400e;"><strong>Needs human review:</strong> ${esc(r.parsing_review_note || "Verify original report units.")}</div>` : ""}
@@ -475,7 +483,7 @@ window.LanApp = window.LanApp || {};
                           return `<span class="biomarker-pill ${needsRev ? "needs_review" : esc(b.flag)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}${orig}${needsRev ? " · Needs human review" : ""}</span>`;
                         }).join("")}</div>` : ""}
                         ${
-                          (r.auto_actions && r.auto_actions.length) || (r.suggested_medications && r.suggested_medications.length)
+                          isActiveRep && ((r.auto_actions && r.auto_actions.length) || (r.suggested_medications && r.suggested_medications.length))
                             ? `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
                                  ${(r.auto_actions || []).map((act) => {
                                    const s = String(act || "");
@@ -497,8 +505,8 @@ window.LanApp = window.LanApp || {};
                             : ""
                         }
                         ${r.ai_plain_summary ? `<div style="font-size:0.78rem;color:var(--text-secondary);">${esc(r.ai_plain_summary)}</div>` : ""}
-                      </div>`
-                      )
+                      </div>`;
+                      })
                       .join("")}
                    </div>`
                 : `<div class="ux-empty-teach"><strong>No hospital documents synced yet</strong><span>Upload a CT, MRI, Pathology, or CBC file above to extract biomarkers, generate a calm patient translation, and highlight the target 3D organ automatically.</span></div>`
