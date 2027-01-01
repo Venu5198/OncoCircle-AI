@@ -2335,6 +2335,13 @@ body.easy-read-mode .auth-subtitle {
   grid-column: span 3;
   position: sticky;
   top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100dvh - 150px);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .clin-center-col {
@@ -2351,15 +2358,46 @@ body.easy-read-mode .auth-subtitle {
 }
 
 .clin-roster-col > .hud-card {
-  max-height: calc(100dvh - 115px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: hidden;
+}
+
+.clin-roster-col > .clin-roster-card {
+  flex: 1 1 52%;
+  min-height: 200px;
+  max-height: none;
+}
+
+.clin-roster-col > .clin-pending-held-card {
+  flex: 0 0 auto;
+  min-height: 175px;
+  max-height: 46%;
+  padding: 10px 11px;
 }
 
 .clin-roster-col .clin-roster-list {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: calc(100dvh - 285px) !important;
+  max-height: none !important;
   overflow-y: auto;
+}
+
+#clin-pending-held-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+  padding-bottom: 4px;
+}
+
+.clin-pend-release-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 34px;
+  padding: 4px 10px;
 }
 
 .clin-main-grid,
@@ -3040,15 +3078,29 @@ body.easy-read-mode .auth-subtitle {
     top: 0;
     left: 0;
     bottom: 0;
-    width: 300px;
-    max-width: 86vw;
+    width: 320px;
+    max-width: 90vw;
+    height: 100dvh;
+    max-height: none;
     z-index: 1060;
-    padding: 12px;
+    padding: 12px 12px max(20px, env(safe-area-inset-bottom));
     background: var(--bg-app);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
     overflow-y: auto;
     box-shadow: var(--shadow-lg);
     transform: translateX(-108%);
     transition: transform 260ms var(--ease-expo);
+  }
+  .clin-roster-col > .clin-roster-card {
+    flex: 1 1 54%;
+    min-height: 220px;
+  }
+  .clin-roster-col > .clin-pending-held-card {
+    flex: 0 0 auto;
+    max-height: 46%;
+    min-height: 150px;
   }
   .clin-roster-col.drawer-open {
     transform: translateX(0);
@@ -6382,6 +6434,66 @@ body.patient-surface .medical-hud-view :where(
   .chat-jump-bottom {
     right: 12px;
     bottom: 10px;
+  }
+
+  .clin-pend-release-btn {
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+  }
+
+  .rel-form-footer #rel-submit {
+    min-height: 48px;
+  }
+}
+
+/* Release Report Modal: pinned header + scrollable fields + always-visible error/submit footer */
+.modal-card:has(#rel-form) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: min(88dvh, 760px);
+  padding-bottom: 0;
+}
+
+.modal-card:has(#rel-form) > .modal-header {
+  flex: 0 0 auto;
+  margin-bottom: 10px;
+}
+
+.modal-card:has(#rel-form) > .rel-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.rel-form-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 0 2px 12px;
+}
+
+.rel-form-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0 max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: transparent;
+}
+
+@media (max-width: 767px) {
+  .modal-backdrop .modal-card:has(#rel-form) {
+    max-height: 90dvh;
+    padding-bottom: 0;
   }
 }
 

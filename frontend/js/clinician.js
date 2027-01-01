@@ -311,7 +311,7 @@ window.LanApp = window.LanApp || {};
       <div class="clin-shell">
         <!-- Column 1 (3 cols): Sticky Urgency Patient Roster (Slide-Over Drawer on 768-1199px Tablet/Mobile) -->
         <aside id="clin-roster-col" class="clin-col clin-roster-col clin-span-3" aria-label="Patient urgency roster">
-          <div class="hud-card" style="padding:12px 13px;">
+          <div class="hud-card clin-roster-card" style="padding:12px 13px;">
             <div class="hud-card-header" style="margin-bottom:4px;flex-wrap:nowrap;">
               <div style="min-width:0;">
                 <h3 class="hud-card-title">Urgency Roster</h3>
@@ -378,31 +378,28 @@ window.LanApp = window.LanApp || {};
               }
             </div>
           </div>
-          <div class="hud-card" style="padding:12px 13px;margin-top:10px;" aria-label="Pending held reports list">
-            <div class="hud-card-header" style="margin-bottom:6px;">
-              <div>
-                <h3 class="hud-card-title" style="font-size:0.88rem;">Pending Held Reports</h3>
-                <div style="font-size:0.71rem;color:var(--text-muted);">Awaiting 4-field clinician release</div>
-              </div>
-              <span class="badge-pill" style="${pendingHeldReports.length ? "background:#fef3c7;color:#92400e;border:1px solid #fde68a;" : ""}">${pendingHeldReports.length} held</span>
+          <div class="hud-card clin-pending-held-card" aria-label="Pending held reports list">
+            <div class="hud-card-header clin-pend-hdr" style="margin-bottom:4px;flex-shrink:0;flex-wrap:nowrap;gap:6px;">
+              <h3 class="hud-card-title" style="font-size:0.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="Awaiting 4-field clinician release">Pending Held Reports</h3>
+              <span class="badge-pill" style="flex-shrink:0;padding:2px 7px;font-size:0.68rem;${pendingHeldReports.length ? "background:#fef3c7;color:#92400e;border:1px solid #fde68a;" : ""}">${pendingHeldReports.length} held</span>
             </div>
-            <div id="clin-pending-held-list" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;">
+            <div id="clin-pending-held-list" style="display:flex;flex-direction:column;gap:5px;">
               ${
                 pendingHeldReports.length
                   ? pendingHeldReports
                       .map(
                         (pr) => `
-                      <div class="clin-order-card" style="padding:7px 9px;">
-                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
-                          <div style="min-width:0;">
-                            <div style="font-size:0.78rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pr.patient_name)}</div>
-                            <div style="font-size:0.73rem;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pr.title)}</div>
-                            <div style="font-size:0.69rem;color:var(--text-muted);margin-top:2px;">
+                      <div class="clin-order-card" style="padding:6px 8px;line-height:1.25;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                          <div style="min-width:0;flex:1 1 auto;">
+                            <div style="font-size:0.76rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pr.patient_name)}</div>
+                            <div style="font-size:0.72rem;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pr.title)}</div>
+                            <div style="font-size:0.68rem;color:var(--text-muted);margin-top:1px;">
                               ${esc(String(pr.category || "").toUpperCase())} · ${Number(pr.hours_waiting || 0).toFixed(1)}h waiting
                               ${pr.has_urgent_alert ? ` · <strong style="color:#b91c1c;">URGENT</strong>` : ""}
                             </div>
                           </div>
-                          <button type="button" class="btn btn-primary clin-pend-release-btn" data-id="${esc(pr.id)}" data-title="${esc(pr.title)}" data-cid="${esc(pr.care_circle_id)}" style="min-height:26px;padding:2px 8px;font-size:0.71rem;flex-shrink:0;">Release</button>
+                          <button type="button" class="btn btn-primary clin-pend-release-btn" data-id="${esc(pr.id)}" data-title="${esc(pr.title)}" data-cid="${esc(pr.care_circle_id)}" style="font-size:0.73rem;flex-shrink:0;white-space:nowrap;">Release</button>
                         </div>
                       </div>`
                       )
@@ -1020,11 +1017,35 @@ window.LanApp = window.LanApp || {};
     const p = d.roster_item;
 
     // Tablet/Mobile slide-over roster drawer + mobile accordion auto-collapse
+    // Remove any stale portaled roster drawer left from prior render
+    document.querySelectorAll("body > #clin-roster-backdrop, body > #clin-roster-col").forEach((el) => el.remove());
     const rosterCol = document.getElementById("clin-roster-col");
     const rosterBackdrop = document.getElementById("clin-roster-backdrop");
+    const clinShell = rosterCol?.closest(".clin-shell") || null;
+    const mountRosterOnBody = () => {
+      if (window.innerWidth <= 1199) {
+        if (rosterBackdrop && rosterBackdrop.parentNode !== document.body) document.body.appendChild(rosterBackdrop);
+        if (rosterCol && rosterCol.parentNode !== document.body) {
+          document.body.appendChild(rosterCol);
+          void rosterCol.offsetWidth;
+        }
+      } else if (clinShell && rosterCol && rosterCol.parentNode !== clinShell) {
+        clinShell.insertBefore(rosterCol, clinShell.firstChild);
+        rosterCol.classList.remove("drawer-open");
+        rosterBackdrop?.classList.remove("open");
+      }
+    };
     const toggleDrawer = (show) => {
+      if (show) mountRosterOnBody();
       if (rosterCol) rosterCol.classList.toggle("drawer-open", show);
       if (rosterBackdrop) rosterBackdrop.classList.toggle("open", show);
+      if (!show && window.innerWidth <= 1199 && clinShell && rosterCol) {
+        setTimeout(() => {
+          if (!rosterCol.classList.contains("drawer-open") && clinShell.isConnected && rosterCol.parentNode === document.body) {
+            clinShell.insertBefore(rosterCol, clinShell.firstChild);
+          }
+        }, 280);
+      }
     };
     document.getElementById("clin-roster-toggle")?.addEventListener("click", () => toggleDrawer(true));
     document.getElementById("clin-roster-close")?.addEventListener("click", () => toggleDrawer(false));
@@ -1345,6 +1366,7 @@ window.LanApp = window.LanApp || {};
 
     hudEl.querySelectorAll(".clin-release-rep, .clin-pend-release-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (window.innerWidth <= 1199) toggleDrawer(false);
         openReleaseReportModal(btn.dataset.id, btn.dataset.title || "Report", () => loadWorkspace(btn.dataset.cid || selectedCircleId));
       });
     });
@@ -1794,29 +1816,33 @@ window.LanApp = window.LanApp || {};
     const card = document.getElementById("modal-card");
     if (!backdrop || !card || !repId) return;
     card.innerHTML = `
-      <div class="modal-header"><h3>Release Report to Patient</h3><button type="button" class="icon-btn" id="rel-close">✕</button></div>
-      <div style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:8px;">
-        Write all four plain-language sections for <strong>${esc(repTitle || "this report")}</strong> before releasing it. Blank or space-only entries are rejected.
-      </div>
-      <form id="rel-form" style="display:flex;flex-direction:column;gap:9px;">
-        <label class="ux-field" style="gap:3px;">
-          <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">1. What did we find? <span style="color:#b91c1c;">*</span></span>
-          <textarea id="rel-found" class="input" rows="2" required maxlength="1500" placeholder="Write the finding in plain words..."></textarea>
-        </label>
-        <label class="ux-field" style="gap:3px;">
-          <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">2. What does it mean for me? <span style="color:#b91c1c;">*</span></span>
-          <textarea id="rel-means" class="input" rows="2" required maxlength="1500" placeholder="Explain what this means for the patient..."></textarea>
-        </label>
-        <label class="ux-field" style="gap:3px;">
-          <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">3. What happens next? <span style="color:#b91c1c;">*</span></span>
-          <textarea id="rel-next" class="input" rows="2" required maxlength="1500" placeholder="Next visit, treatment step, or repeat test..."></textarea>
-        </label>
-        <label class="ux-field" style="gap:3px;">
-          <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">4. When should I call? <span style="color:#b91c1c;">*</span></span>
-          <textarea id="rel-call" class="input" rows="2" required maxlength="1500" placeholder="Specific symptoms and clinic phone/hours..."></textarea>
-        </label>
-        <div id="rel-err" class="ux-inline-err hidden" role="alert" aria-live="assertive" style="padding:7px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:0.8rem;font-weight:600;"></div>
-        <button type="submit" id="rel-submit" class="btn btn-primary">Confirm &amp; Release to Patient</button>
+      <div class="modal-header"><h3>Release Report to Patient</h3><button type="button" class="icon-btn" id="rel-close" aria-label="Close release dialog">✕</button></div>
+      <form id="rel-form" class="rel-form">
+        <div class="rel-form-body">
+          <div style="font-size:0.82rem;color:var(--text-secondary);">
+            Write all four plain-language sections for <strong>${esc(repTitle || "this report")}</strong> before releasing it. Blank or space-only entries are rejected.
+          </div>
+          <label class="ux-field" style="gap:3px;">
+            <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">1. What did we find? <span style="color:#b91c1c;">*</span></span>
+            <textarea id="rel-found" class="input" rows="2" required maxlength="1500" placeholder="Write the finding in plain words..."></textarea>
+          </label>
+          <label class="ux-field" style="gap:3px;">
+            <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">2. What does it mean for me? <span style="color:#b91c1c;">*</span></span>
+            <textarea id="rel-means" class="input" rows="2" required maxlength="1500" placeholder="Explain what this means for the patient..."></textarea>
+          </label>
+          <label class="ux-field" style="gap:3px;">
+            <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">3. What happens next? <span style="color:#b91c1c;">*</span></span>
+            <textarea id="rel-next" class="input" rows="2" required maxlength="1500" placeholder="Next visit, treatment step, or repeat test..."></textarea>
+          </label>
+          <label class="ux-field" style="gap:3px;">
+            <span class="ux-field-label" style="font-size:0.78rem;font-weight:700;">4. When should I call? <span style="color:#b91c1c;">*</span></span>
+            <textarea id="rel-call" class="input" rows="2" required maxlength="1500" placeholder="Specific symptoms and clinic phone/hours..."></textarea>
+          </label>
+        </div>
+        <div class="rel-form-footer">
+          <div id="rel-err" class="ux-inline-err hidden" role="alert" aria-live="assertive" style="padding:7px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:0.8rem;font-weight:600;"></div>
+          <button type="submit" id="rel-submit" class="btn btn-primary" style="width:100%;">Confirm &amp; Release to Patient</button>
+        </div>
       </form>
     `;
     backdrop.classList.remove("hidden");
