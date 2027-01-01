@@ -7,6 +7,7 @@ from typing import Optional
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
+from backend.app.config import get_settings
 from backend.app.models.attachment import Attachment
 from backend.app.models.medical.care_circle import CareCircle
 from backend.app.models.medical.clinical_note import (
@@ -244,16 +245,22 @@ class ClinicianService:
         return None
 
     @staticmethod
-    def _clearance_blocking_reasons(
+    def _collect_clearance_labs(
         reports_desc: list[MedicalReport],
-    ) -> tuple[list[str], Optional[float], Optional[float], Optional[float]]:
-        """Return (blocking_reasons, anc_val, plt_val, creat_val) enforcing ANC/Platelets/Creatinine readability with no fallback past unreadable reports."""
+        *,
+        max_age_hours: Optional[int] = None,
+    ) -> tuple[list[str], Optional[float], Optional[float], Optional[float], dict[str, object], int]:
+        """Return (blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours) checking readability, no-fallback, and per-lab max age."""
+        limit_hours = int(max_age_hours if max_age_hours is not None else get_settings().lab_max_age_hours)
+        now = utc_now()
         blockers: list[str] = []
         anc_val: Optional[float] = None
         plt_val: Optional[float] = None
         creat_val: Optional[float] = None
+        lab_dates: dict[str, object] = {}
         blocked_markers: set[str] = set()
         for rep in reports_desc:
+            rep_dt = ensure_utc(getattr(rep, "report_date", None)) or ensure_utc(getattr(rep, "created_at", None)) or now
             if getattr(rep, "needs_parsing_review", False):
                 blockers.append(
                     f"Report '{rep.title}' is flagged for parsing/unit review — excluded until verified"
@@ -298,16 +305,38 @@ class ClinicianService:
                     continue
                 if b.name == "ANC" and anc_val is None and "ANC" not in blocked_markers:
                     anc_val = float(val)
+                    lab_dates["ANC"] = rep_dt
                 elif b.name == "Platelets" and plt_val is None and "Platelets" not in blocked_markers:
                     plt_val = float(val)
+                    lab_dates["Platelets"] = rep_dt
                 elif b.name == "Creatinine" and creat_val is None and "Creatinine" not in blocked_markers:
                     creat_val = float(val)
+                    lab_dates["Creatinine"] = rep_dt
         if anc_val is None and "ANC" not in blocked_markers:
             blockers.append("Missing readable ANC value")
         if plt_val is None and "Platelets" not in blocked_markers:
             blockers.append("Missing readable Platelets value")
         if creat_val is None and "Creatinine" not in blocked_markers:
             blockers.append("Missing readable Creatinine value")
+        for marker, m_val in (("ANC", anc_val), ("Platelets", plt_val), ("Creatinine", creat_val)):
+            if m_val is None:
+                continue
+            m_dt = lab_dates.get(marker)
+            if m_dt is None:
+                continue
+            age_hours = (now - m_dt).total_seconds() / 3600.0
+            if age_hours > limit_hours:
+                blockers.append(
+                    f"{marker} is stale ({age_hours / 24.0:.1f}d / {int(round(age_hours))}h old, max {limit_hours}h — PENDING ONCOLOGIST APPROVAL)"
+                )
+        return blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours
+
+    @staticmethod
+    def _clearance_blocking_reasons(
+        reports_desc: list[MedicalReport],
+    ) -> tuple[list[str], Optional[float], Optional[float], Optional[float]]:
+        """Return (blocking_reasons, anc_val, plt_val, creat_val) enforcing ANC/Platelets/Creatinine readability, no fallback, and max age."""
+        blockers, anc_val, plt_val, creat_val, _lab_dates, _limit_hours = ClinicianService._collect_clearance_labs(reports_desc)
         return blockers, anc_val, plt_val, creat_val
 
     @staticmethod
@@ -321,7 +350,7 @@ class ClinicianService:
             return None
         reasons: list[str] = []
         hold_flags: list[str] = []
-        blockers, anc_val, plt_val, creat_val = ClinicianService._clearance_blocking_reasons(reports_desc)
+        blockers, anc_val, plt_val, creat_val, lab_dates, limit_hours = ClinicianService._collect_clearance_labs(reports_desc)
         hold_flags.extend(blockers)
 
         trusted_reports = [r for r in reports_desc if not getattr(r, "needs_parsing_review", False)]
@@ -398,6 +427,8 @@ class ClinicianService:
             advisory_reasons=all_reasons,
             anc_value=anc_val,
             platelets_value=plt_val,
+            lab_max_age_hours=limit_hours,
+            lab_dates=lab_dates,
             recent_fever_48h=recent_fever,
             ctcae_grade_3_plus=g3_domains,
             cleared_by_name=getattr(cycle, "cleared_by_name", None),

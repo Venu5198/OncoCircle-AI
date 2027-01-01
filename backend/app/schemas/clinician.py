@@ -136,6 +136,8 @@ class ClearanceAssessmentOut(BaseModel):
     advisory_reasons: list[str] = Field(default_factory=list)
     anc_value: Optional[float] = None
     platelets_value: Optional[float] = None
+    lab_max_age_hours: int = 72
+    lab_dates: dict[str, datetime] = Field(default_factory=dict)
     recent_fever_48h: bool = False
     ctcae_grade_3_plus: list[str] = Field(default_factory=list)
     cleared_by_name: Optional[str] = None

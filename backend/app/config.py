@@ -46,6 +46,15 @@ class Settings(BaseSettings):
     secret_key: str = "dev-insecure-change-me-in-env-file"
     access_token_expire_minutes: int = Field(default=1440, ge=5, le=43200)
 
+    # PENDING ONCOLOGIST APPROVAL: Maximum allowed age (hours) for pre-chemo clearance labs.
+    # Strict provisional default (72 hours / 3 days) until formal oncology sign-off.
+    lab_max_age_hours: int = Field(
+        default=72,
+        ge=1,
+        le=720,
+        description="PENDING ONCOLOGIST APPROVAL: Maximum age in hours for each ANC/Platelets/Creatinine lab used in pre-chemo clearance.",
+    )
+
     max_upload_size: int = Field(default=104857600, ge=1024)  # 100 MB
     storage_path: str = "./storage"
 
