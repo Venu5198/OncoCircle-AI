@@ -1536,8 +1536,9 @@ window.LanApp = window.LanApp || {};
               const tip = BIOMARKER_TIPS[b.name] || "Lab marker extracted from report. Confirm ranges with your oncologist.";
               const needsRev = b.needs_review || b.flag === "needs_review";
               const rawBit = b.raw_text && (needsRev || b.converted_from_unit) ? ` · orig: ${esc(b.raw_text)}` : "";
+              const valDisp = b.unit === "unreadable" ? "—" : b.value;
               const label = needsRev
-                ? `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit} (Needs human review)`
+                ? `${esc(b.name)}: ${valDisp} ${esc(b.unit)}${rawBit} (Needs human review)`
                 : `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit}${b.ctcae_grade >= 2 ? ` · G${b.ctcae_grade}` : ""} (${esc(b.flag)})`;
               const cls = needsRev ? "needs_review" : esc(b.flag);
               return `<span class="biomarker-pill ${cls}" tabindex="0" data-warm-tip="${esc(tip)}">${label}</span>`;
@@ -1721,8 +1722,9 @@ window.LanApp = window.LanApp || {};
                   const tip = BIOMARKER_TIPS[b.name] || "Latest recorded value in vault.";
                   const needsRev = b.needs_review || b.flag === "needs_review";
                   const rawBit = b.raw_text && (needsRev || b.converted_from_unit) ? ` · orig: ${esc(b.raw_text)}` : "";
+                  const valDisp = b.unit === "unreadable" ? "—" : b.value;
                   const lbl = needsRev
-                    ? `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit} (Needs human review)`
+                    ? `${esc(b.name)}: ${valDisp} ${esc(b.unit)}${rawBit} (Needs human review)`
                     : `${esc(b.name)}: ${b.value} ${esc(b.unit)}${rawBit}${esc(b.deltaStr)} (${esc(b.flag)})`;
                   return `<span class="biomarker-pill ${needsRev ? "needs_review" : esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${lbl}</span>`;
                 })
@@ -2907,7 +2909,7 @@ window.LanApp = window.LanApp || {};
       ? `<table class="agent-table" style="margin-bottom:10px;"><thead><tr><th>Marker</th><th class="num-col">Value</th><th>Unit</th><th>Ref Range</th><th>Original Text</th><th>Status</th></tr></thead><tbody>${bioList
           .map((b) => {
             const num = Number(b.value);
-            const fmtVal = Number.isFinite(num) ? num.toFixed(maxDec) : esc(b.value);
+            const fmtVal = b.unit === "unreadable" ? "—" : (Number.isFinite(num) ? num.toFixed(maxDec) : esc(b.value));
             const needsRev = b.needs_review || b.flag === "needs_review";
             const statusHtml = needsRev
               ? `<span class="biomarker-pill needs_review">Needs human review</span>`

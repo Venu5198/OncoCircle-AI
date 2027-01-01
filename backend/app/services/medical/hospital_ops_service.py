@@ -1312,27 +1312,40 @@ class HospitalOpsService:
         meds = await MedicationService().list_medications(user, circle_id) if user.role != "hospital_admin" else []
         adherence_pct = int(round(sum(1 for m in meds if m.taken_today) * 100 / len(meds))) if meds else 100
 
+        from backend.app.config import get_settings
+
         reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").to_list()
+        max_lab_age_h = int(get_settings().lab_max_age_hours)
+        now_dt = utc_now()
         latest_anc = None
+        stale_anc_note: Optional[str] = None
         for rep in reports:
             if getattr(rep, "record_status", "active") != "active":
                 continue
             if getattr(rep, "needs_parsing_review", False):
+                if any(b.name == "ANC" for b in rep.biomarkers):
+                    break
                 continue
             is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
             if is_held and user.role in ("patient", "caregiver"):
                 continue
-            for b in rep.biomarkers:
-                if getattr(b, "needs_review", False) or b.flag == "needs_review":
-                    continue
-                if b.name == "ANC":
-                    latest_anc = b.value
-                    break
-            if latest_anc is not None:
+            anc_bm = next((b for b in rep.biomarkers if b.name == "ANC"), None)
+            if anc_bm is None:
+                continue
+            if getattr(anc_bm, "needs_review", False) or anc_bm.flag == "needs_review":
                 break
+            rep_dt = ensure_utc(getattr(rep, "report_date", None)) or ensure_utc(getattr(rep, "created_at", None)) or now_dt
+            age_h = (now_dt - rep_dt).total_seconds() / 3600.0
+            if age_h > max_lab_age_h:
+                stale_anc_note = f"Latest ANC is stale ({age_h / 24.0:.1f}d old, max {max_lab_age_h}h — excluded pending repeat lab)"
+                break
+            latest_anc = anc_bm.value
+            break
 
         score = 100
         factors: list[str] = []
+        if stale_anc_note:
+            factors.append(stale_anc_note)
         if red_cnt:
             score -= min(50, red_cnt * 35)
             factors.append(f"{red_cnt} open RED alert(s)")

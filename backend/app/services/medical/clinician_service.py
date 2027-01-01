@@ -1,6 +1,7 @@
 """Clinician Workspace service (Waves 1-3): Urgency roster, clearance, CTCAE, calculators, SOAP AI, photos, cumulative doses, survivorship."""
 
 import math
+import re
 from datetime import timedelta
 from typing import Optional
 
@@ -72,6 +73,60 @@ CHEMO_CEILINGS: dict[str, tuple[float, float, str]] = {
     "oxaliplatin": (700.0, 850.0, "mg/m2"),
     "bleomycin": (300.0, 400.0, "U"),
 }
+
+# Known brand, salt, and formulation aliases mapped to canonical CHEMO_CEILINGS keys
+CHEMO_DRUG_ALIASES: dict[str, str] = {
+    "doxorubicin": "doxorubicin",
+    "adriamycin": "doxorubicin",
+    "rubex": "doxorubicin",
+    "doxil": "doxorubicin",
+    "caelyx": "doxorubicin",
+    "myocet": "doxorubicin",
+    "pld": "doxorubicin",
+    "liposomal doxorubicin": "doxorubicin",
+    "pegylated liposomal doxorubicin": "doxorubicin",
+    "epirubicin": "epirubicin",
+    "ellence": "epirubicin",
+    "pharmorubicin": "epirubicin",
+    "daunorubicin": "daunorubicin",
+    "cerubidine": "daunorubicin",
+    "daunoxome": "daunorubicin",
+    "cisplatin": "cisplatin",
+    "platinol": "cisplatin",
+    "platinol aq": "cisplatin",
+    "cddp": "cisplatin",
+    "cis diamminedichloroplatinum": "cisplatin",
+    "oxaliplatin": "oxaliplatin",
+    "eloxatin": "oxaliplatin",
+    "l ohp": "oxaliplatin",
+    "bleomycin": "bleomycin",
+    "blenoxane": "bleomycin",
+}
+
+_CHEMO_SALT_SUFFIX_RE = re.compile(
+    r"\b(?:hcl|hydrochloride|sulfate|sulphate|sodium|mesylate|injectable|injection|infusion|iv|aqueous|aq)\b$",
+    re.IGNORECASE,
+)
+
+
+def normalize_chemo_drug_name(raw_name: str) -> Optional[str]:
+    """Return canonical CHEMO_CEILINGS key for known generic, brand, salt, or formulation names."""
+    cleaned = re.sub(r"\([^)]*\)", " ", raw_name or "")
+    cleaned = re.sub(r"[^a-zA-Z0-9\s]+", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip().lower()
+    if not cleaned:
+        return None
+    if cleaned in CHEMO_DRUG_ALIASES:
+        return CHEMO_DRUG_ALIASES[cleaned]
+    stripped = cleaned
+    while True:
+        nxt = _CHEMO_SALT_SUFFIX_RE.sub("", stripped).strip()
+        if nxt == stripped:
+            break
+        stripped = nxt
+        if stripped in CHEMO_DRUG_ALIASES:
+            return CHEMO_DRUG_ALIASES[stripped]
+    return None
 
 
 class ClinicianService:
@@ -221,10 +276,12 @@ class ClinicianService:
         )
 
     @staticmethod
-    def _latest_trusted_biomarker_value(
+    def _latest_trusted_biomarker_entry(
         reports_desc: list[MedicalReport], biomarker_name: str
-    ) -> Optional[float]:
-        """Return newest readable biomarker value; returns None if the newest mention is flagged for review (no older fallback)."""
+    ) -> tuple[Optional[float], Optional[str], Optional[bool]]:
+        """Return (value, report_date_iso, is_stale) for newest mention; returns (None, None, None) if flagged for review."""
+        limit_hours = int(get_settings().lab_max_age_hours)
+        now = utc_now()
         for rep in reports_desc:
             if getattr(rep, "record_status", "active") in ("dismissed", "superseded"):
                 continue
@@ -232,7 +289,7 @@ class ClinicianService:
             if mention is None:
                 continue
             if getattr(rep, "needs_parsing_review", False):
-                return None
+                return None, None, None
             val = getattr(mention, "value", None)
             if (
                 getattr(mention, "needs_review", False)
@@ -240,9 +297,19 @@ class ClinicianService:
                 or val is None
                 or not math.isfinite(float(val))
             ):
-                return None
-            return float(val)
-        return None
+                return None, None, None
+            rep_dt = ensure_utc(getattr(rep, "report_date", None)) or ensure_utc(getattr(rep, "created_at", None)) or now
+            is_stale = ((now - rep_dt).total_seconds() / 3600.0) > limit_hours
+            return float(val), rep_dt.isoformat(), is_stale
+        return None, None, None
+
+    @staticmethod
+    def _latest_trusted_biomarker_value(
+        reports_desc: list[MedicalReport], biomarker_name: str
+    ) -> Optional[float]:
+        """Return newest readable biomarker value; returns None if the newest mention is flagged for review (no older fallback)."""
+        val, _dt, _stale = ClinicianService._latest_trusted_biomarker_entry(reports_desc, biomarker_name)
+        return val
 
     @staticmethod
     def _collect_clearance_labs(
@@ -445,32 +512,79 @@ class ClinicianService:
 
     @staticmethod
     def _summarize_cumulative_doses(logs: list[ChemoDoseLog]) -> list[CumulativeDrugSummaryOut]:
-        totals: dict[str, tuple[float, str, str]] = {}
+        # Key by (canonical_or_raw_key, unit) so mismatched units never silently sum into a ceiling
+        totals: dict[tuple[str, str], dict] = {}
         for lg in logs:
-            key = lg.drug_name.strip().lower()
-            prev_tot, orig_name, unit = totals.get(key, (0.0, lg.drug_name.strip(), lg.unit))
-            totals[key] = (prev_tot + float(lg.actual_dose_mg_m2), orig_name, unit)
+            raw_name = lg.drug_name.strip()
+            canon = normalize_chemo_drug_name(raw_name)
+            unit = lg.unit
+            if canon is not None:
+                caut, max_c, std_unit = CHEMO_CEILINGS[canon]
+                unit_mismatch = (unit != std_unit)
+                group_key = (canon, unit)
+                display = canon.capitalize()
+            else:
+                caut = max_c = None
+                std_unit = unit
+                unit_mismatch = False
+                group_key = (raw_name.lower(), unit)
+                display = raw_name
+            bucket = totals.setdefault(
+                group_key,
+                {
+                    "display_name": display,
+                    "canonical": canon,
+                    "unit": unit,
+                    "std_unit": std_unit,
+                    "caut": caut,
+                    "max_c": max_c,
+                    "unit_mismatch": unit_mismatch,
+                    "total": 0.0,
+                    "aliases": [],
+                },
+            )
+            bucket["total"] += float(lg.actual_dose_mg_m2)
+            if raw_name not in bucket["aliases"]:
+                bucket["aliases"].append(raw_name)
+
         out: list[CumulativeDrugSummaryOut] = []
-        for key, (total, display_name, unit) in sorted(totals.items()):
-            caut = max_c = pct = None
-            st = "ok"
-            if key in CHEMO_CEILINGS:
-                caut, max_c, std_unit = CHEMO_CEILINGS[key]
-                unit = std_unit
-                pct = round((total / max_c) * 100.0, 1) if max_c > 0 else None
-                if total >= max_c:
+        for (_k, _u), b in sorted(totals.items(), key=lambda kv: (kv[1]["display_name"].lower(), kv[0][1])):
+            total = b["total"]
+            canon = b["canonical"]
+            warning: Optional[str] = None
+            pct: Optional[float] = None
+            caut = b["caut"]
+            max_c = b["max_c"]
+            if canon is None:
+                st = "unknown_drug"
+                warning = "Unrecognized drug — no lifetime organ ceiling configured. Verify drug name/spelling or check limits manually."
+            elif b["unit_mismatch"]:
+                st = "unknown_drug"
+                caut = max_c = None
+                warning = (
+                    f"Unit mismatch for {b['display_name']}: logged in '{b['unit']}', expected '{b['std_unit']}'. "
+                    "Excluded from lifetime ceiling sum — verify and re-enter."
+                )
+            else:
+                pct = round((total / max_c) * 100.0, 1) if max_c and max_c > 0 else None
+                if max_c is not None and total >= max_c:
                     st = "ceiling_reached"
-                elif total >= caut:
+                elif caut is not None and total >= caut:
                     st = "caution"
+                else:
+                    st = "ok"
             out.append(
                 CumulativeDrugSummaryOut(
-                    drug_name=display_name,
-                    unit=unit,
+                    drug_name=b["display_name"],
+                    unit=b["unit"],
                     total_administered=round(total, 2),
                     caution_ceiling=caut,
                     max_ceiling=max_c,
                     pct_of_max=pct,
                     status=st,  # type: ignore[arg-type]
+                    canonical_drug=canon,
+                    warning=warning,
+                    matched_aliases=sorted(b["aliases"]),
                 )
             )
         return out
@@ -740,6 +854,7 @@ class ClinicianService:
             [e.model_dump() for e in getattr(sym_docs[0], "body_map_entries", [])] if sym_docs else []
         )
 
+        cr_val, cr_date, cr_stale = ClinicianService._latest_trusted_biomarker_entry(rep_docs, "Creatinine")
         return ClinicianPatientDetailOut(
             roster_item=roster_item,
             vitals_series=vitals_series,
@@ -818,7 +933,9 @@ class ClinicianService:
                 "height_cm": getattr(circle, "height_cm", None),
                 "age_years": getattr(circle, "age_years", None),
                 "biological_sex": getattr(circle, "biological_sex", None),
-                "creatinine_mg_dl": ClinicianService._latest_trusted_biomarker_value(rep_docs, "Creatinine"),
+                "creatinine_mg_dl": cr_val,
+                "creatinine_report_date": cr_date,
+                "creatinine_is_stale": cr_stale,
             },
         )
 
@@ -1010,10 +1127,17 @@ class ClinicianService:
         self, clinician: User, circle_id: str, payload: DeterministicCalcRequest, *, ip_address: Optional[str] = None
     ) -> DeterministicCalcOut:
         circle = await self._require_assigned_circle(clinician, circle_id)
-        # Pure deterministic Mosteller BSA & Cockcroft-Gault CrCl (locked kg/cm/years/mg_dL)
+        # Pure deterministic Mosteller BSA & adult-only (18+) Cockcroft-Gault CrCl (locked kg/cm/years/mg_dL)
         bsa = round(math.sqrt((payload.height_cm * payload.weight_kg) / 3600.0), 3)
-        sex_factor = 0.85 if payload.biological_sex == "female" else 1.0
-        crcl = round(((140 - payload.age_years) * payload.weight_kg / (72.0 * payload.serum_creatinine_mg_dl)) * sex_factor, 1)
+        crcl: Optional[float] = None
+        crcl_formula = "Cockcroft-Gault: ((140 - age) * weight_kg / (72 * SCr)) * sex_factor"
+        crcl_warning: Optional[str] = None
+        if payload.age_years < 18:
+            crcl_formula = "Not calculated — Cockcroft-Gault is validated for adults (18+) only (use pediatric Schwartz equation)."
+            crcl_warning = "Patient is under 18 years old: Cockcroft-Gault CrCl is not calculated. Use bedside Schwartz formula with clinician verification."
+        else:
+            sex_factor = 0.85 if payload.biological_sex == "female" else 1.0
+            crcl = round(((140 - payload.age_years) * payload.weight_kg / (72.0 * payload.serum_creatinine_mg_dl)) * sex_factor, 1)
 
         if payload.save_biometrics:
             circle.height_cm = payload.height_cm
@@ -1034,7 +1158,12 @@ class ClinicianService:
             resource_id=str(circle.id),
             ip_address=ip_address,
         )
-        return DeterministicCalcOut(bsa_m2=bsa, crcl_ml_min=crcl)
+        return DeterministicCalcOut(
+            bsa_m2=bsa,
+            crcl_ml_min=crcl,
+            crcl_formula=crcl_formula,
+            crcl_warning=crcl_warning,
+        )
 
     async def draft_soap_note(
         self, clinician: User, circle_id: str, *, ip_address: Optional[str] = None

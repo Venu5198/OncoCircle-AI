@@ -487,8 +487,9 @@ window.LanApp = window.LanApp || {};
                           .map((b) => {
                             const needsRev = b.needs_review || b.flag === "needs_review";
                             const orig = b.raw_text && (needsRev || b.converted_from_unit) ? ` [orig: ${b.raw_text}]` : "";
+                            const valDisp = b.unit === "unreadable" ? "—" : b.value;
                             return needsRev
-                              ? `${b.name}: ${b.value} ${b.unit}${orig} (Needs human review)`
+                              ? `${b.name}: ${valDisp} ${b.unit}${orig} (Needs human review)`
                               : `${b.name}: ${b.value} ${b.unit}${orig}${b.ctcae_grade ? ` (G${b.ctcae_grade})` : ""}`;
                           })
                           .join(" · ");
@@ -531,18 +532,26 @@ window.LanApp = window.LanApp || {};
                 d.cumulative_doses.length
                   ? d.cumulative_doses
                       .map(
-                        (cd) => `
+                        (cd) => {
+                        const isUnk = cd.status === "unknown_drug";
+                        const aliasNote = cd.matched_aliases && cd.matched_aliases.length > 1
+                          ? `<div style="font-size:0.68rem;color:var(--text-muted);">Matched: ${esc(cd.matched_aliases.join(", "))}</div>`
+                          : "";
+                        return `
                       <div style="margin-bottom:7px;">
-                        <div style="display:flex;justify-content:space-between;font-size:0.76rem;">
-                          <strong>${esc(cd.drug_name)}</strong>
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:0.76rem;">
+                          <strong>${esc(cd.drug_name)}${isUnk ? ` <span class="badge-pill" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;">UNRECOGNIZED / VERIFY</span>` : ""}</strong>
                           <span class="num-col">${Number(cd.total_administered).toFixed(1)} ${esc(cd.unit)}${cd.max_ceiling ? ` / ${Number(cd.max_ceiling).toFixed(1)} ${esc(cd.unit)} (${Number(cd.pct_of_max).toFixed(1)}%)` : ""}</span>
                         </div>
+                        ${aliasNote}
+                        ${cd.warning ? `<div style="font-size:0.7rem;color:#92400e;margin-top:2px;">${esc(cd.warning)}</div>` : ""}
                         ${
-                          cd.pct_of_max !== null
+                          cd.pct_of_max !== null && !isUnk
                             ? `<div class="clin-cum-track"><div class="clin-cum-fill ${esc(cd.status)}" style="width:${Math.min(100, cd.pct_of_max)}%;"></div></div>`
                             : ""
                         }
-                      </div>`
+                      </div>`;
+                      }
                       )
                       .join("")
                   : `<div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:6px;">No cumulative administered doses logged yet (never estimated from cycle count).</div>`
@@ -843,7 +852,14 @@ window.LanApp = window.LanApp || {};
                     <label>Weight (kg)<input id="cc-wt" class="input" type="number" step="0.1" min="15" max="350" required value="${esc(bio.weight_kg || "")}" placeholder="kg" /></label>
                     <label>Height (cm)<input id="cc-ht" class="input" type="number" step="0.1" min="50" max="260" required value="${esc(bio.height_cm || "")}" placeholder="cm" /></label>
                     <label>Age (yrs)<input id="cc-age" class="input" type="number" min="1" max="125" required value="${esc(bio.age_years || "")}" placeholder="yrs" /></label>
-                    <label>SCr (mg/dL)<input id="cc-scr" class="input" type="number" step="0.01" min="0.1" max="25" required value="${esc(bio.creatinine_mg_dl != null ? Number(bio.creatinine_mg_dl).toFixed(2) : "0.90")}" placeholder="mg/dL" /></label>
+                    <label>SCr (mg/dL)<input id="cc-scr" class="input" type="number" step="0.01" min="0.1" max="25" required value="${esc(bio.creatinine_mg_dl != null ? Number(bio.creatinine_mg_dl).toFixed(2) : "")}" placeholder="Enter SCr (mg/dL)" /></label>
+                  </div>
+                  <div style="font-size:0.7rem;color:${bio.creatinine_is_stale ? "#b45309" : "var(--text-muted)"};font-weight:${bio.creatinine_is_stale ? "700" : "400"};">
+                    ${
+                      bio.creatinine_report_date
+                        ? `SCr lab date: ${esc(ns.api.formatDateTime(bio.creatinine_report_date))}${bio.creatinine_is_stale ? " · STALE — verify before dosing" : ""}`
+                        : "No recent Creatinine lab — enter manually before computing."
+                    }
                   </div>
                   <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;">
                     <label style="display:flex;flex-direction:column;gap:3px;font-size:0.71rem;font-weight:700;color:var(--text-muted);">
@@ -1272,7 +1288,8 @@ window.LanApp = window.LanApp || {};
     document.getElementById("clin-dose-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const drug = document.getElementById("cd-drug").value.trim();
-      const unit = drug.toLowerCase().includes("bleomycin") ? "U" : "mg/m2";
+      const dLow = drug.toLowerCase();
+      const unit = (dLow.includes("bleomycin") || dLow.includes("blenoxane")) ? "U" : "mg/m2";
       try {
         await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/cumulative-doses`, {
           drug_name: drug,
@@ -1320,7 +1337,13 @@ window.LanApp = window.LanApp || {};
         if (clinBmHost) ns.bodymap3d?.setBiologicalSex?.(clinBmHost, nextSex);
         const box = document.getElementById("clin-calc-result");
         if (box) {
-          box.innerHTML = `<div style="margin-top:6px;padding:7px 9px;border-radius:9px;background:#f0fdfa;border:1px solid #99f6e4;color:#0f766e;"><strong>BSA:</strong> ${out.bsa_m2} m² · <strong>CrCl:</strong> ${out.crcl_ml_min} mL/min <div style="font-size:0.69rem;color:var(--text-muted);">${esc(out.units_locked)}</div></div>`;
+          const crclHtml = out.crcl_ml_min != null
+            ? `<strong>CrCl:</strong> ${out.crcl_ml_min} mL/min`
+            : `<strong>CrCl:</strong> <span style="color:#92400e;">Not calculated (adult 18+ formula only)</span>`;
+          const warnHtml = out.crcl_warning
+            ? `<div style="font-size:0.71rem;color:#92400e;margin-top:3px;font-weight:600;">${esc(out.crcl_warning)}</div>`
+            : "";
+          box.innerHTML = `<div style="margin-top:6px;padding:7px 9px;border-radius:9px;background:#f0fdfa;border:1px solid #99f6e4;color:#0f766e;"><strong>BSA:</strong> ${out.bsa_m2} m² · ${crclHtml}${warnHtml}<div style="font-size:0.69rem;color:var(--text-muted);">${esc(out.units_locked)}</div></div>`;
         }
       } catch (err) {
         ns.notify.toast(err.message, "error");

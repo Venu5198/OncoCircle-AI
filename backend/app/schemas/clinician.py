@@ -180,9 +180,10 @@ class DeterministicCalcRequest(BaseModel):
 
 class DeterministicCalcOut(BaseModel):
     bsa_m2: float
-    crcl_ml_min: float
+    crcl_ml_min: Optional[float] = None
     bsa_formula: str = "Mosteller: sqrt(height_cm * weight_kg / 3600)"
     crcl_formula: str = "Cockcroft-Gault: ((140 - age) * weight_kg / (72 * SCr)) * sex_factor"
+    crcl_warning: Optional[str] = None
     units_locked: str = "kg / cm / years / mg/dL (deterministic math — non-LLM)"
 
 
@@ -243,7 +244,10 @@ class CumulativeDrugSummaryOut(BaseModel):
     caution_ceiling: Optional[float] = None
     max_ceiling: Optional[float] = None
     pct_of_max: Optional[float] = None
-    status: Literal["ok", "caution", "ceiling_reached"] = "ok"
+    status: Literal["ok", "caution", "ceiling_reached", "unknown_drug"] = "unknown_drug"
+    canonical_drug: Optional[str] = None
+    warning: Optional[str] = None
+    matched_aliases: list[str] = Field(default_factory=list)
 
 
 class SurveillanceCreateRequest(BaseModel):
