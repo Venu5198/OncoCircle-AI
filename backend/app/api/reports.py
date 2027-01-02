@@ -15,6 +15,8 @@ from backend.app.schemas.medical import (
     ReportDismissRequest,
     ReportReleaseRequest,
     ReportReviewRequest,
+    ReportVerificationPreviewOut,
+    ReportVerifyClearanceRequest,
     ReportWithdrawRequest,
 )
 from backend.app.services.medical.report_service import ReportService
@@ -85,6 +87,27 @@ async def review_medical_report(
 ) -> MedicalReportOut:
     ip = request.client.host if request.client else None
     return await ReportService().review_report(current_user, report_id, payload, ip_address=ip)
+
+
+@router.get("/reports/{report_id}/verification-preview", response_model=ReportVerificationPreviewOut)
+async def preview_report_verification(
+    report_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> ReportVerificationPreviewOut:
+    ip = request.client.host if request.client else None
+    return await ReportService().get_verification_preview(current_user, report_id, ip_address=ip)
+
+
+@router.post("/reports/{report_id}/verify-for-clearance", response_model=MedicalReportOut)
+async def verify_report_for_clearance(
+    report_id: str,
+    payload: ReportVerifyClearanceRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> MedicalReportOut:
+    ip = request.client.host if request.client else None
+    return await ReportService().verify_report_for_clearance(current_user, report_id, payload, ip_address=ip)
 
 
 @router.post("/reports/{report_id}/release", response_model=MedicalReportOut)

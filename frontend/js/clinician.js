@@ -568,9 +568,19 @@ window.LanApp = window.LanApp || {};
                               }
                               ${
                                 isActiveRep
-                                  ? (r.reviewed_at
-                                      ? `<span class="badge-pill" style="background:#dcfce7;color:#166534;">Reviewed by ${esc(r.reviewed_by_name || "Clinician")}</span>`
-                                      : `<button type="button" class="btn btn-primary clin-review-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Mark Reviewed</button>`)
+                                  ? `${
+                                      r.is_verified_for_clearance && !ns.medical?.isDemoMode?.()
+                                        ? `<span class="badge-pill" style="background:#dcfce7;color:#166534;">✓ Verified for Clearance (${esc(r.verified_by_name || "Clinician")})</span>`
+                                        : ""
+                                    }${
+                                      r.reviewed_at
+                                        ? `<span class="badge-pill" style="background:#e0f2fe;color:#075985;">Reviewed by ${esc(r.reviewed_by_name || "Clinician")} (Not Verified)</span>`
+                                        : `<button type="button" class="btn btn-secondary clin-review-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Mark Reviewed</button>`
+                                    }${
+                                      !ns.medical?.isDemoMode?.() && !r.is_verified_for_clearance && !r.needs_parsing_review
+                                        ? `<button type="button" class="btn btn-primary clin-verify-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Verify for Clearance</button>`
+                                        : ""
+                                    }`
                                   : ""
                               }
                               ${
@@ -720,7 +730,17 @@ window.LanApp = window.LanApp || {};
         <!-- Column 3 (3 cols): Right Action Rail (Pre-Chemo Clearance, Alerts, Quick Orders, SOAP & Calculators) -->
         <aside class="clin-rail-col clin-span-3" aria-label="Pre-chemo clearance and quick clinical orders">
           <!-- Pre-Chemo Fit-for-Treatment Clearance Board -->
-          <article class="hud-card">
+          ${
+            ns.medical?.isDemoMode?.()
+              ? `<article class="hud-card" id="clin-demo-clearance-hidden">
+                  <div class="hud-card-header">
+                    <div>
+                      <h3 class="hud-card-title">Demo mode active</h3>
+                      <div style="font-size:0.75rem;color:var(--text-muted);">Pre-chemo clearance controls and sign-off gates are hidden in demo mode.</div>
+                    </div>
+                  </div>
+                </article>`
+              : `<article class="hud-card">
             <div class="hud-card-header">
               <div>
                 <h3 class="hud-card-title">Pre-Chemo Clearance Board</h3>
@@ -767,7 +787,8 @@ window.LanApp = window.LanApp || {};
                   })()
                 : `<div class="muted-state">No active or paused treatment cycle scheduled.</div>`
             }
-          </article>
+          </article>`
+          }
 
           <!-- Quick Clinical Orders -->
           <article class="hud-card">
@@ -1364,6 +1385,12 @@ window.LanApp = window.LanApp || {};
       btn.addEventListener("click", () => openQuickReviewModal(btn.dataset.id, btn.dataset.title));
     });
 
+    hudEl.querySelectorAll(".clin-verify-rep").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        openVerifyClearanceModal({ id: btn.dataset.id, title: btn.dataset.title || "Report" }, () => loadWorkspace(selectedCircleId))
+      );
+    });
+
     hudEl.querySelectorAll(".clin-release-rep, .clin-pend-release-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (window.innerWidth <= 1199) toggleDrawer(false);
@@ -1898,6 +1925,187 @@ window.LanApp = window.LanApp || {};
     };
   }
 
+  async function openVerifyClearanceModal(rep, onDone) {
+    const repId = rep?.id;
+    if (!repId) return;
+    if (ns.medical?.isDemoMode?.()) {
+      ns.notify.toast("Pre-chemo clearance verification is disabled in demo mode.", "warning");
+      return;
+    }
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    if (!backdrop || !card) return;
+    card.innerHTML = `
+      <div class="modal-header">
+        <h3 style="margin:0;">Verify Report for Clearance</h3>
+        <button type="button" id="ver-close" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div style="font-size:0.84rem;color:var(--text-secondary);padding:12px 0;">Loading extracted values and conflict checks...</div>
+    `;
+    backdrop.classList.remove("hidden");
+    const close = () => backdrop.classList.add("hidden");
+    document.getElementById("ver-close").onclick = close;
+
+    let preview;
+    try {
+      preview = await ns.api.get(`/api/reports/${repId}/verification-preview`);
+    } catch (err) {
+      card.innerHTML = `
+        <div class="modal-header">
+          <h3 style="margin:0;">Verify Report for Clearance</h3>
+          <button type="button" id="ver-close" class="icon-btn" aria-label="Close">✕</button>
+        </div>
+        <div role="alert" style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:0.84rem;">
+          ${esc(err.message || "Could not load verification preview.")}
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+          <button type="button" id="ver-cancel" class="btn btn-secondary">Close</button>
+        </div>
+      `;
+      document.getElementById("ver-close").onclick = close;
+      document.getElementById("ver-cancel").onclick = close;
+      return;
+    }
+
+    const bios = preview.biomarkers || [];
+    const conflicts = preview.conflicts || [];
+    const hasConflicts = conflicts.length > 0;
+    const bioRows = bios.length
+      ? bios
+          .map((b) => {
+            const flag = b.flag || (b.needs_review ? "needs_review" : "");
+            const valText = b.unit === "unreadable" ? "Unreadable" : `${b.value} ${b.unit || ""}`.trim();
+            return `<tr>
+              <td style="padding:6px 8px;border-bottom:1px solid var(--border);font-weight:600;">${esc(b.name)}</td>
+              <td style="padding:6px 8px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;">${esc(valText)}${b.raw_text ? ` <span style="color:var(--text-muted);font-size:0.74rem;">[${esc(b.raw_text)}]</span>` : ""}</td>
+              <td style="padding:6px 8px;border-bottom:1px solid var(--border);font-size:0.75rem;">${esc(flag || "—")}${b.ctcae_grade ? ` (G${esc(b.ctcae_grade)})` : ""}</td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="3" style="padding:8px;color:var(--text-muted);font-size:0.8rem;">No numeric biomarkers extracted from this report.</td></tr>`;
+
+    const conflictHtml = hasConflicts
+      ? `<div role="alert" style="background:#fffbeb;border:1.5px solid #f59e0b;border-left:4px solid #b45309;border-radius:10px;padding:10px 12px;margin-top:10px;">
+          <div style="font-weight:700;color:#92400e;font-size:0.84rem;margin-bottom:6px;">
+            Conflicting Results Detected (${conflicts.length}) — Review Before Confirming
+          </div>
+          <ul style="margin:0;padding-left:18px;font-size:0.79rem;color:#78350f;display:flex;flex-direction:column;gap:4px;">
+            ${conflicts
+              .map(
+                (c) =>
+                  `<li><strong>${esc(c.biomarker)}:</strong> this report shows <strong>${esc(c.new_value ?? "—")} ${esc(c.unit || "")}</strong> vs <strong>${esc(c.other_value ?? "—")} ${esc(c.unit || "")}</strong> in "${esc(c.other_report_title || "Report")}" (${esc(c.other_report_date ? ns.api.formatDateTime(c.other_report_date) : "undated")}${c.other_is_verified ? ", verified" : ", unverified"}${c.other_source_role ? `, ${esc(c.other_source_role)}` : ""})</li>`
+              )
+              .join("")}
+          </ul>
+        </div>`
+      : `<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;margin-top:10px;font-size:0.79rem;color:#166534;">
+          No conflicting biomarker values detected against recent active reports.
+        </div>`;
+
+    card.innerHTML = `
+      <div class="modal-header">
+        <div>
+          <h3 style="margin:0;">Verify Report for Clearance</h3>
+          <div style="font-size:0.76rem;color:var(--text-muted);margin-top:2px;">
+            ${esc(preview.title || rep.title || "Report")} · ${esc(preview.report_date ? ns.api.formatDateTime(preview.report_date) : "Date not set")}${preview.uploaded_by_name ? ` · Uploaded by ${esc(preview.uploaded_by_name)}` : ""}
+          </div>
+        </div>
+        <button type="button" id="ver-close" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <form id="ver-form" style="display:flex;flex-direction:column;gap:10px;margin-top:8px;">
+        <div style="font-size:0.79rem;color:var(--text-secondary);">
+          "Reviewed" only marks that you looked at the file. Verifying makes these values eligible for pre-chemo clearance checks.
+        </div>
+        <div style="max-height:200px;overflow:auto;border:1px solid var(--border);border-radius:10px;">
+          <table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
+            <thead>
+              <tr style="background:var(--surface-subtle, #f8fafc);text-align:left;">
+                <th style="padding:6px 8px;border-bottom:1px solid var(--border);">Biomarker</th>
+                <th style="padding:6px 8px;border-bottom:1px solid var(--border);">Value</th>
+                <th style="padding:6px 8px;border-bottom:1px solid var(--border);">Flag</th>
+              </tr>
+            </thead>
+            <tbody>${bioRows}</tbody>
+          </table>
+        </div>
+        ${conflictHtml}
+        <label style="display:flex;align-items:flex-start;gap:8px;font-size:0.82rem;cursor:pointer;">
+          <input type="checkbox" id="ver-confirm" style="margin-top:3px;min-width:16px;min-height:16px;" />
+          <span>I checked the original lab report and confirm these values are accurate for pre-chemo clearance.</span>
+        </label>
+        ${
+          hasConflicts
+            ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:0.82rem;color:#92400e;font-weight:600;cursor:pointer;">
+                <input type="checkbox" id="ver-ack-conflicts" style="margin-top:3px;min-width:16px;min-height:16px;" />
+                <span>I acknowledge the conflicting result(s) above and explained why this report should be trusted.</span>
+              </label>`
+            : ""
+        }
+        <div>
+          <label for="ver-note" style="display:block;font-size:0.78rem;font-weight:600;margin-bottom:4px;">
+            Verification Note ${hasConflicts ? "(required because conflicts exist)" : "(optional)"}
+          </label>
+          <textarea id="ver-note" class="input" rows="2" maxlength="1000" placeholder="${hasConflicts ? "e.g., Confirmed signed repeat hospital CBC PDF matches these values" : "Optional verification note"}"></textarea>
+        </div>
+        <div id="ver-err" role="alert" class="hidden" style="padding:8px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:0.8rem;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px;">
+          <button type="button" id="ver-cancel" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="ver-submit" class="btn btn-primary">Confirm Verification</button>
+        </div>
+      </form>
+    `;
+    const errBox = document.getElementById("ver-err");
+    const showVerErr = (msg) => {
+      if (errBox) {
+        errBox.textContent = msg;
+        errBox.classList.remove("hidden");
+      }
+      ns.notify.toast(msg, "error");
+    };
+    document.getElementById("ver-close").onclick = close;
+    document.getElementById("ver-cancel").onclick = close;
+    document.getElementById("ver-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      if (errBox) {
+        errBox.textContent = "";
+        errBox.classList.add("hidden");
+      }
+      const confirmed = Boolean(document.getElementById("ver-confirm")?.checked);
+      if (!confirmed) {
+        showVerErr("Tick the confirmation box after checking the original report.");
+        document.getElementById("ver-confirm")?.focus();
+        return;
+      }
+      const ackConflicts = hasConflicts ? Boolean(document.getElementById("ver-ack-conflicts")?.checked) : false;
+      const note = (document.getElementById("ver-note")?.value || "").trim();
+      if (hasConflicts && !ackConflicts) {
+        showVerErr("Tick the conflict acknowledgement box before confirming.");
+        document.getElementById("ver-ack-conflicts")?.focus();
+        return;
+      }
+      if (hasConflicts && note.length < 3) {
+        showVerErr("Enter a verification note (at least 3 characters) explaining why this report supersedes the conflict.");
+        document.getElementById("ver-note")?.focus();
+        return;
+      }
+      const subBtn = document.getElementById("ver-submit");
+      subBtn.disabled = true;
+      try {
+        await ns.api.post(`/api/reports/${repId}/verify-for-clearance`, {
+          confirm: true,
+          acknowledge_conflicts: ackConflicts,
+          note: note || null,
+        });
+        close();
+        ns.notify.toast("Report verified for clearance", "success");
+        if (typeof onDone === "function") onDone();
+      } catch (err) {
+        showVerErr(err.message || "Could not verify report.");
+        subBtn.disabled = false;
+      }
+    };
+  }
+
   ns.clinician = {
     loadWorkspace,
     getSelectedCircleId: () => selectedCircleId,
@@ -1905,5 +2113,6 @@ window.LanApp = window.LanApp || {};
     openReleaseReportModal,
     openCorrectReportModal,
     openDismissReportModal,
+    openVerifyClearanceModal,
   };
 })(window.LanApp);

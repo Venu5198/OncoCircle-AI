@@ -233,7 +233,7 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
         files={"file": ("lab1.txt", b"WBC: 4.5 x10^9/L\nANC: 2.2 x10^9/L\nPlatelets: 180 x10^9/L\nCreatinine: 0.8 mg/dL\nAST: 22 U/L\nALT: 30 U/L\nBilirubin: 0.6 mg/dL", "text/plain")},
         headers=p_hdr,
     ).json()
-    assert client.post(f"/api/reports/{rep1['id']}/review", json={"clinician_note": "Verified baseline labs"}, headers=d_hdr).status_code == 200
+    assert client.post(f"/api/reports/{rep1['id']}/verify-for-clearance", json={"confirm": True, "acknowledge_conflicts": False, "note": "Verified baseline labs"}, headers=d_hdr).status_code == 200
     rep2 = client.post(
         f"/api/care-circles/{cid}/reports",
         data={"title": "Current Pre-C3 Labs", "category": "cbc", "report_date": r2_date},
@@ -242,7 +242,7 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
     ).json()
     # Held by default for patient; clinician still sees full parsed biomarkers
     assert rep2["biomarkers"] == []
-    assert client.post(f"/api/reports/{rep2['id']}/review", json={"clinician_note": "Verified current labs"}, headers=d_hdr).status_code == 200
+    assert client.post(f"/api/reports/{rep2['id']}/verify-for-clearance", json={"confirm": True, "acknowledge_conflicts": True, "note": "Verified current labs"}, headers=d_hdr).status_code == 200
     doc_rep2 = next(r for r in client.get(f"/api/care-circles/{cid}/reports", headers=d_hdr).json() if r["id"] == rep2["id"])
     anc_bio = next(b for b in doc_rep2["biomarkers"] if b["name"] == "ANC")
     assert anc_bio["ctcae_grade"] == 3
@@ -278,7 +278,7 @@ def test_waves2_3_clearance_ctcae_copilot_photos_cumulative_and_surveillance(cli
         headers=p_hdr,
     )
     assert rep3.status_code == 201
-    assert client.post(f"/api/reports/{rep3.json()['id']}/review", json={"clinician_note": "Verified recovery CBC"}, headers=d_hdr).status_code == 200
+    assert client.post(f"/api/reports/{rep3.json()['id']}/verify-for-clearance", json={"confirm": True, "acknowledge_conflicts": True, "note": "Verified recovery CBC"}, headers=d_hdr).status_code == 200
     for al in client.get("/api/triage-alerts?only_open=true", headers=d_hdr).json():
         assert client.post(f"/api/alerts/{al['id']}/resolve", json={"note": "Resolved"}, headers=d_hdr).status_code == 200
     async def _age_symptoms() -> None:
@@ -535,7 +535,7 @@ def test_thoracic_lung_scenario_end_to_end(client: TestClient) -> None:
     assert bnames["SpO2"]["value"] == 94.0 and bnames["SpO2"]["flag"] == "low"
     assert "shrunk" in doc_rj["ai_plain_summary"].lower() or "regression" in doc_rj["ai_plain_summary"].lower()
 
-    assert client.post(f"/api/reports/{rj['id']}/review", json={"clinician_note": "Verified CT & labs"}, headers=d_hdr).status_code == 200
+    assert client.post(f"/api/reports/{rj['id']}/verify-for-clearance", json={"confirm": True, "acknowledge_conflicts": False, "note": "Verified CT & labs"}, headers=d_hdr).status_code == 200
     ws = client.get(f"/api/clinician/patients/{cid}/workspace", headers=d_hdr).json()
     assert ws["clearance"]["advisory_status"] == "Review Needed"
     joined_reasons = " | ".join(ws["clearance"]["advisory_reasons"]).lower()

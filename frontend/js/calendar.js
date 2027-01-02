@@ -666,7 +666,7 @@ window.LanApp = window.LanApp || {};
                       <strong style="color:#0f766e;">${esc(it.title)}</strong>
                       <span class="role-pill" style="background:rgba(13,148,136,0.12);color:#0f766e;">48h Lab Check</span>
                     </div>
-                    <div style="font-size:0.75rem;color:var(--text-secondary);">Complete CBC + Creatinine/LFT 48 hours before infusion for smooth Pre-Chemo Clearance.</div>
+                    <div style="font-size:0.75rem;color:var(--text-secondary);">Complete CBC + Creatinine/LFT 48 hours before infusion${ns.medical?.isDemoMode?.() ? "." : " for smooth Pre-Chemo Clearance."}</div>
                   </div>
                 `;
               }
@@ -968,7 +968,9 @@ window.LanApp = window.LanApp || {};
     } catch (_) {
       return;
     }
+    const isDemo = Boolean(ns.medical?.isDemoMode?.());
     const clrBadge = (st) => {
+      if (isDemo || !st) return "";
       if (st === "cleared") return `<span class="triage-badge green">Cleared</span>`;
       if (st === "deferred") return `<span class="triage-badge red">Hold</span>`;
       return `<span class="triage-badge amber">Pending Labs</span>`;
@@ -977,7 +979,7 @@ window.LanApp = window.LanApp || {};
       <div class="hud-card" style="padding:12px 16px;">
         <div class="hud-card-header" style="margin-bottom:6px;flex-wrap:wrap;">
           <div>
-            <h3 class="hud-card-title">Upcoming Oncology Schedule &amp; Clearance (${esc(todayIso)} + 30d)</h3>
+            <h3 class="hud-card-title">Upcoming Oncology Schedule${isDemo ? "" : " &amp; Clearance"} (${esc(todayIso)} + 30d)</h3>
             <div style="font-size:0.74rem;color:var(--text-muted);">${rows.length} visit(s) &amp; Tumor Board date(s) across your patients</div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">

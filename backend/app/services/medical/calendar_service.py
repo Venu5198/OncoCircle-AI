@@ -77,12 +77,15 @@ def _cycle_nadir_bounds(cycle: TreatmentCycle) -> CalendarCycleWindowOut:
     )
     # Automatic 48-hour Pre-Chemo CBC/RFT lab deadline before infusion
     rec_lab = next_inf - timedelta(days=2)
+    from backend.app.config import get_settings
+
+    hide_clr = bool(get_settings().demo_mode)
     return CalendarCycleWindowOut(
         cycle_id=str(cycle.id),
         regimen_name=cycle.regimen_name,
         cycle_number=cycle.cycle_number,
         status=cycle.status,
-        clearance_status=cycle.clearance_status,
+        clearance_status=(None if hide_clr else cycle.clearance_status),
         cycle_start_date=c_start.isoformat(),
         nadir_start_date=nadir_start.isoformat(),
         nadir_end_date=nadir_end.isoformat(),
@@ -694,6 +697,9 @@ class CalendarService:
             wins_by_circle.setdefault(cy.care_circle_id, []).append(_cycle_nadir_bounds(cy))
             clearance_by_circle.setdefault(cy.care_circle_id, cy.clearance_status)
 
+        from backend.app.config import get_settings
+
+        hide_clr = bool(get_settings().demo_mode)
         out: list[ClinicianScheduleEntryOut] = []
         for a in appts:
             c = circle_map.get(a.care_circle_id)
@@ -714,7 +720,7 @@ class CalendarService:
                     consultation_mode=getattr(a, "consultation_mode", "in_person") or "in_person",
                     queue_token=a.queue_token,
                     in_nadir_window=in_nadir,
-                    clearance_status=clearance_by_circle.get(c.id, "pending"),
+                    clearance_status=(None if hide_clr else clearance_by_circle.get(c.id, "pending")),
                     kind="appointment",
                 )
             )
@@ -740,7 +746,7 @@ class CalendarService:
                         scheduled_at=ensure_utc(tb.created_at) or day_start,
                         status="scheduled",
                         consultation_mode="telehealth",
-                        clearance_status=clearance_by_circle.get(c.id, "pending"),
+                        clearance_status=(None if hide_clr else clearance_by_circle.get(c.id, "pending")),
                         kind="tumor_board",
                     )
                 )

@@ -122,7 +122,12 @@ def test_release_hold_distress_tumor_board_digital_twin_and_fhir_mcode(client: T
     assert tl.status_code == 200
     assert {"tumor_board", "report", "diagnosis"}.issubset({e["event_type"] for e in tl.json()})
 
-    # 4. Futuristic Digital Twin Readiness Telemetry
+    # 4. Futuristic Digital Twin Readiness Telemetry (explicitly verify admin upload for clearance/twin)
+    assert client.post(
+        f"/api/reports/{rep_id}/verify-for-clearance",
+        headers=auth_headers(doc["access_token"]),
+        json={"confirm": True, "acknowledge_conflicts": False, "note": "Verified RUL biopsy lab panel ANC 0.9"},
+    ).status_code == 200
     twin = client.get(f"/api/care-circles/{cid}/digital-twin", headers=auth_headers(pat["access_token"]))
     assert twin.status_code == 200, twin.text
     tdata = twin.json()

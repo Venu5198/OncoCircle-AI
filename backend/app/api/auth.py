@@ -38,7 +38,10 @@ def _set_session_cookie(response: Response, token: str, portal_role: Optional[st
 
 @lru_cache(maxsize=8)
 def _portal_info_payload(
-    port_num: Optional[int], portal_role: Optional[str], emergency_phone: Optional[str] = None
+    port_num: Optional[int],
+    portal_role: Optional[str],
+    emergency_phone: Optional[str] = None,
+    demo_mode: bool = False,
 ) -> dict[str, Any]:
     return {
         "portal_role": portal_role,
@@ -48,6 +51,7 @@ def _portal_info_payload(
         "role_ports": PORT_BY_ROLE,
         "portal_labels": PORTAL_LABELS,
         "hospital_emergency_phone": emergency_phone,
+        "demo_mode": bool(demo_mode),
     }
 
 
@@ -55,9 +59,10 @@ def _portal_info_payload(
 async def get_portal_info(request: Request, response: Response) -> dict[str, Any]:
     """Return active role lock (ports 8001-8005) and full role-to-port directory."""
     port_num, portal_role = resolve_portal_port_and_role(request)
-    phone = get_settings().hospital_emergency_phone.strip() or None
+    settings = get_settings()
+    phone = settings.hospital_emergency_phone.strip() or None
     response.headers["Cache-Control"] = "no-store"
-    return _portal_info_payload(port_num, portal_role, phone)
+    return _portal_info_payload(port_num, portal_role, phone, bool(settings.demo_mode))
 
 
 @router.post(

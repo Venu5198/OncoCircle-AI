@@ -84,14 +84,23 @@ def test_only_clinician_verified_labs_satisfy_clearance_and_record_verifier(clie
     assert clr1.status_code == 409, clr1.text
     assert "verif" in clr1.text.lower() or "missing" in clr1.text.lower()
 
-    # 2. Assigned clinician verifies patient normal CBC -> records verified_by_id, verified_by_name, verified_at
-    rev = client.post(
+    # 2. Marking reviewed alone must NOT verify for clearance; explicit verify-for-clearance records verifier
+    rev_only = client.post(
         f"/api/reports/{pat_norm_id}/review",
-        json={"clinician_note": "Checked original signed hospital PDF"},
+        json={"clinician_note": "Glanced at upload"},
         headers=d_hdr,
     )
-    assert rev.status_code == 200, rev.text
-    rv = rev.json()
+    assert rev_only.status_code == 200, rev_only.text
+    assert rev_only.json()["verified_by_id"] is None
+    assert rev_only.json()["is_verified_for_clearance"] is False
+
+    ver = client.post(
+        f"/api/reports/{pat_norm_id}/verify-for-clearance",
+        json={"confirm": True, "acknowledge_conflicts": False, "note": "Checked original signed hospital PDF"},
+        headers=d_hdr,
+    )
+    assert ver.status_code == 200, ver.text
+    rv = ver.json()
     assert rv["verified_by_id"] == ctx["doc"]["user"]["id"]
     assert rv["verified_by_name"] == ctx["doc"]["user"]["display_name"]
     assert rv["verified_at"] is not None

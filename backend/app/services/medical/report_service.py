@@ -31,6 +31,9 @@ from backend.app.schemas.medical import (
     ReportDismissRequest,
     ReportReleaseRequest,
     ReportReviewRequest,
+    ReportVerificationConflictOut,
+    ReportVerificationPreviewOut,
+    ReportVerifyClearanceRequest,
     SuggestedMedicationOut,
 )
 from backend.app.services.agent.model_router import ModelRouter
@@ -741,6 +744,7 @@ class ReportService:
             verified_by_id=None if should_redact else (str(rep.verified_by_id) if getattr(rep, "verified_by_id", None) else None),
             verified_by_name=None if should_redact else getattr(rep, "verified_by_name", None),
             verified_at=None if should_redact else ensure_utc(getattr(rep, "verified_at", None)),
+            verification_note=None if should_redact else getattr(rep, "verification_note", None),
             is_verified_for_clearance=(False if should_redact else ReportService.is_verified_by_clinician(rep)),
             clinician_note=None if should_redact else rep.clinician_note,
             hold_for_clinician_review=is_held,
@@ -1521,9 +1525,8 @@ class ReportService:
         rep.reviewed_by_id = current_user.id
         rep.reviewed_by_name = current_user.display_name
         rep.reviewed_at = now
-        rep.verified_by_id = current_user.id
-        rep.verified_by_name = current_user.display_name
-        rep.verified_at = now
+        # NOTE: Marking a report "reviewed" does NOT verify it for pre-chemo clearance;
+        # clinicians must use the separate /verify-for-clearance action after inspecting values & conflicts.
         if payload.clinician_note is not None:
             rep.clinician_note = payload.clinician_note.strip()[:1000] or None
         await rep.save()
@@ -1539,6 +1542,229 @@ class ReportService:
             if pat_recipients:
                 await ws_manager.broadcast_to_users(pat_recipients, WSEventType.REPORT_REVIEWED, out.model_dump(mode="json"))
         return out
+
+    @staticmethod
+    async def _find_verification_conflicts(
+        rep: MedicalReport, clinician_ids: set
+    ) -> list[ReportVerificationConflictOut]:
+        """Compare active biomarkers in `rep` against other active reports in the same circle."""
+        others = await MedicalReport.find(
+            {
+                "care_circle_id": rep.care_circle_id,
+                "_id": {"$ne": rep.id},
+                "record_status": {"$nin": ["dismissed", "superseded"]},
+            }
+        ).sort("-report_date").limit(40).to_list()
+        this_map = {
+            b.name: b
+            for b in (rep.biomarkers or [])
+            if not (getattr(b, "needs_review", False) or b.flag == "needs_review")
+        }
+        conflicts: list[ReportVerificationConflictOut] = []
+        for other in others:
+            other_ver = ReportService.is_verified_by_clinician(other, clinician_ids)
+            other_dt = ensure_utc(getattr(other, "report_date", None)) or ensure_utc(getattr(other, "created_at", None)) or utc_now()
+            for ob in (other.biomarkers or []):
+                tb = this_map.get(ob.name)
+                if tb is None:
+                    continue
+                if getattr(ob, "needs_review", False) or ob.flag == "needs_review":
+                    conflicts.append(
+                        ReportVerificationConflictOut(
+                            biomarker=ob.name,
+                            this_value=float(tb.value),
+                            this_unit=tb.unit or "",
+                            this_flag=tb.flag,
+                            other_report_id=str(other.id),
+                            other_report_title=other.title,
+                            other_report_date=other_dt,
+                            other_verified=other_ver,
+                            other_value=float(ob.value or 0.0),
+                            other_unit=ob.unit or "",
+                            other_flag="needs_review",
+                            message=(
+                                f"{ob.name}: other active report '{other.title}' ({other_dt.strftime('%Y-%m-%d')}) "
+                                "is unreadable/needs parsing review."
+                            ),
+                        )
+                    )
+                    continue
+                flag_diff = (tb.flag == "normal") != (ob.flag == "normal")
+                critical_diff = (tb.flag in ("low", "critical") and ob.flag in ("high",)) or (
+                    ob.flag in ("low", "critical") and tb.flag in ("high",)
+                )
+                if flag_diff or critical_diff:
+                    ver_lbl = "verified" if other_ver else "unverified"
+                    conflicts.append(
+                        ReportVerificationConflictOut(
+                            biomarker=ob.name,
+                            this_value=float(tb.value),
+                            this_unit=tb.unit or "",
+                            this_flag=tb.flag,
+                            other_report_id=str(other.id),
+                            other_report_title=other.title,
+                            other_report_date=other_dt,
+                            other_verified=other_ver,
+                            other_value=float(ob.value),
+                            other_unit=ob.unit or "",
+                            other_flag=ob.flag,
+                            message=(
+                                f"{ob.name}: this report is {tb.value} {tb.unit} ({tb.flag}) vs {ver_lbl} "
+                                f"'{other.title}' ({other_dt.strftime('%Y-%m-%d')}): {ob.value} {ob.unit} ({ob.flag})."
+                            ),
+                        )
+                    )
+        return conflicts
+
+    async def get_verification_preview(
+        self,
+        current_user: User,
+        report_id: str,
+        *,
+        ip_address: Optional[str] = None,
+    ) -> ReportVerificationPreviewOut:
+        if get_settings().demo_mode:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Clearance verification is disabled in demo mode.",
+            )
+        if current_user.role != "clinician":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician may verify reports for clearance.",
+            )
+        oid = parse_object_id(report_id, "report_id")
+        rep = await MedicalReport.get(oid)
+        if rep is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+        circle = await self.circle_service.require_access(
+            current_user, str(rep.care_circle_id), scope="reports", audit_action="preview_report_verification", ip_address=ip_address
+        )
+        if current_user.id not in circle.clinician_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician may verify reports for clearance.",
+            )
+        clin_ids = set(circle.clinician_ids or [])
+        conflicts = await self._find_verification_conflicts(rep, clin_ids)
+        bms = [
+            BiomarkerOut(
+                **b.model_dump(),
+                ctcae_grade=(
+                    None
+                    if (getattr(b, "needs_review", False) or b.flag == "needs_review")
+                    else self.grade_biomarker_ctcae(b.name, b.value)
+                ),
+            )
+            for b in (rep.biomarkers or [])
+        ]
+        return ReportVerificationPreviewOut(
+            report_id=str(rep.id),
+            title=rep.title,
+            category=rep.category,
+            report_date=ensure_utc(rep.report_date) or utc_now(),
+            record_status=getattr(rep, "record_status", "active") or "active",
+            needs_parsing_review=bool(getattr(rep, "needs_parsing_review", False)),
+            parsing_review_note=getattr(rep, "parsing_review_note", None),
+            patient_withdrawn_at=ensure_utc(getattr(rep, "patient_withdrawn_at", None)),
+            is_verified_for_clearance=self.is_verified_by_clinician(rep, clin_ids),
+            biomarkers=bms,
+            conflicts=conflicts,
+        )
+
+    async def verify_report_for_clearance(
+        self,
+        current_user: User,
+        report_id: str,
+        payload: ReportVerifyClearanceRequest,
+        *,
+        ip_address: Optional[str] = None,
+    ) -> MedicalReportOut:
+        if get_settings().demo_mode:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Clearance verification is disabled in demo mode.",
+            )
+        if current_user.role != "clinician":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician may verify reports for clearance.",
+            )
+        oid = parse_object_id(report_id, "report_id")
+        rep = await MedicalReport.get(oid)
+        if rep is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+        circle = await self.circle_service.require_access(
+            current_user, str(rep.care_circle_id), scope="reports", audit_action="view_report_for_verification", ip_address=ip_address
+        )
+        if current_user.id not in circle.clinician_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician may verify reports for clearance.",
+            )
+        if not payload.confirm:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Explicit confirmation is required to verify lab values for clearance.",
+            )
+        rec_status = getattr(rep, "record_status", "active") or "active"
+        if rec_status != "active":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot verify a {rec_status} report for clearance.",
+            )
+        if getattr(rep, "needs_parsing_review", False):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot verify a report flagged for parsing/unit review — correct it against the original report first.",
+            )
+        if any(getattr(b, "needs_review", False) or b.flag == "needs_review" for b in (rep.biomarkers or [])):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot verify a report containing unreadable or unknown-unit biomarkers — correct it first.",
+            )
+        clin_ids = set(circle.clinician_ids or [])
+        conflicts = await self._find_verification_conflicts(rep, clin_ids)
+        clean_note = (payload.note or "").strip()[:1000]
+        if conflicts and (not payload.acknowledge_conflicts or len(clean_note) < 3):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Conflicting lab results exist. Acknowledge conflicts and enter a verification note "
+                    f"(>=3 chars) before confirming. Conflicts: {'; '.join(c.message for c in conflicts[:4])}"
+                ),
+            )
+        now = utc_now()
+        rep.verified_by_id = current_user.id
+        rep.verified_by_name = current_user.display_name
+        rep.verified_at = now
+        rep.verification_note = clean_note or None
+        await rep.save()
+        await AuditService().record(
+            actor_id=current_user.id,
+            patient_id=circle.patient_id,
+            care_circle_id=circle.id,
+            action="verify_report_for_clearance",
+            resource_type="medical_report",
+            resource_id=str(rep.id),
+            reason=clean_note or None,
+            details={
+                "biomarkers": [{"name": b.name, "value": b.value, "unit": b.unit, "flag": b.flag} for b in (rep.biomarkers or [])],
+                "conflicts_count": len(conflicts),
+                "acknowledged_conflicts": bool(payload.acknowledge_conflicts),
+            },
+            ip_address=ip_address,
+        )
+        from backend.app.services.medical.clinician_service import ClinicianService
+
+        await ClinicianService.invalidate_roster_cache_for_circle(circle)
+        recipients = [str(uid) for uid in circle.clinician_ids]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CLINICAL_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "report_verified_for_clearance", "report_id": str(rep.id)},
+        )
+        return self.to_out(rep)
 
     async def release_report_to_patient(
         self,
@@ -1577,9 +1803,7 @@ class ReportService:
         rep.reviewed_by_id = current_user.id
         rep.reviewed_by_name = current_user.display_name
         rep.reviewed_at = now
-        rep.verified_by_id = current_user.id
-        rep.verified_by_name = current_user.display_name
-        rep.verified_at = now
+        # NOTE: Releasing an explanation to the patient does NOT verify raw lab values for clearance.
         composed_note = (
             f"What we found: {found}\n"
             f"What it means: {means}\n"

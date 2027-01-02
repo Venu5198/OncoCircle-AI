@@ -31,6 +31,7 @@ window.LanApp = window.LanApp || {};
   };
   let activeSosAlert = null;
   let hospitalEmergencyPhone = null;
+  let demoMode = false;
   let portalInfoLoaded = false;
 
   async function ensureHospitalPhoneLoaded() {
@@ -40,10 +41,15 @@ window.LanApp = window.LanApp || {};
       const info = await ns.api.get("/api/auth/portal-info");
       const raw = String(info?.hospital_emergency_phone || "").trim();
       hospitalEmergencyPhone = raw || null;
+      demoMode = Boolean(info?.demo_mode);
     } catch (_) {
       hospitalEmergencyPhone = null;
     }
     return hospitalEmergencyPhone;
+  }
+
+  function isDemoMode() {
+    return Boolean(demoMode);
   }
 
   function renderHospitalCallHtml(role) {
@@ -1577,8 +1583,10 @@ window.LanApp = window.LanApp || {};
                     ? `<span class="triage-badge amber">🔒 Your doctor will explain this</span>`
                     : r.hold_for_clinician_review && p.isClinician
                     ? `<span class="triage-badge red">🔒 Held from Patient</span>`
+                    : r.is_verified_for_clearance && !isDemoMode()
+                    ? `<span class="triage-badge green">Verified for Clearance${r.verified_by_name ? ` (${esc(r.verified_by_name)})` : ""}</span>`
                     : r.reviewed_at
-                    ? `<span class="triage-badge green">Reviewed by ${esc(r.reviewed_by_name || "Doctor")}</span>`
+                    ? `<span class="triage-badge amber">Reviewed by ${esc(r.reviewed_by_name || "Doctor")} (Not Verified)</span>`
                     : `<span class="triage-badge amber">Pending Doctor Review</span>`
                 }
                 ${isActiveRep && r.patient_withdrawn_at ? `<span class="triage-badge amber">Withdrawal Requested — Pending Doctor Review</span>` : ""}
@@ -1597,7 +1605,8 @@ window.LanApp = window.LanApp || {};
                 }
                 ${isActiveRep && p.isClinician && r.hold_for_clinician_review ? `<button type="button" class="btn btn-primary report-release-btn" data-id="${r.id}" data-title="${esc(r.title)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Release to Patient</button>` : ""}
                 <button type="button" class="btn btn-secondary report-preview-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">👁 Preview</button>
-                ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-primary report-review-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">${r.reviewed_at ? "Edit Note" : "✓ Mark Reviewed"}</button>` : ""}
+                ${isActiveRep && p.isClinician && !isDemoMode() && !r.is_verified_for_clearance && !r.needs_parsing_review ? `<button type="button" class="btn btn-primary report-verify-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;background:#0f766e;">Verify for Clearance</button>` : ""}
+                ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-secondary report-review-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">${r.reviewed_at ? "Edit Note" : "✓ Mark Reviewed"}</button>` : ""}
                 ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-secondary report-correct-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Correct</button>` : ""}
                 ${isActiveRep && p.isClinician ? `<button type="button" class="btn btn-secondary report-dismiss-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:#b91c1c;">Dismiss</button>` : ""}
                 ${r.ai_plain_summary ? `<button type="button" class="listen-btn" data-speak="${esc(r.ai_plain_summary)}">🔊 Listen</button>` : ""}
@@ -1699,6 +1708,14 @@ window.LanApp = window.LanApp || {};
         if (ev.target.closest("button, input, a, label, .ux-acc-trigger, .biomarker-pill")) return;
         const rep = (hudState.reports || []).find((x) => x.id === cardEl.dataset.reportId);
         if (rep) openReportPreviewModal(circle, rep, false);
+      });
+    });
+    listRoot.querySelectorAll(".report-verify-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rep = (hudState.reports || []).find((x) => x.id === btn.dataset.id);
+        if (rep && ns.clinician?.openVerifyClearanceModal) {
+          ns.clinician.openVerifyClearanceModal(rep, () => loadMedicalHud({ silent: true }));
+        }
       });
     });
     listRoot.querySelectorAll(".report-review-btn").forEach((btn) => {
@@ -4258,6 +4275,7 @@ window.LanApp = window.LanApp || {};
     setActiveCircleId: (id) => {
       activeCircleId = id;
     },
+    isDemoMode,
     refreshHud,
     syncChatRoomChrome,
     clearResolvedAlert,

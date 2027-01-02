@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "OncoCircle AI"
+    demo_mode: bool = False
     facility_reg_number: str = ""
     hospital_emergency_phone: str = ""
     mongodb_url: str = "mongodb://localhost:27017"

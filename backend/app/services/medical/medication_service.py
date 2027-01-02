@@ -39,6 +39,9 @@ class MedicationService:
         start = ensure_utc(cycle.start_date) or now
         elapsed_days = max(0, (now - start).days)
         cycle_day = (elapsed_days % max(1, cycle.cycle_length_days)) + 1
+        from backend.app.config import get_settings
+
+        hide_clr = bool(get_settings().demo_mode)
         return TreatmentCycleOut(
             id=str(cycle.id),
             care_circle_id=str(cycle.care_circle_id),
@@ -54,10 +57,10 @@ class MedicationService:
             location=cycle.location,
             notes=cycle.notes,
             status=cycle.status,
-            clearance_status=getattr(cycle, "clearance_status", "pending"),
-            cleared_by_name=getattr(cycle, "cleared_by_name", None),
-            cleared_at=ensure_utc(getattr(cycle, "cleared_at", None)),
-            defer_reason=getattr(cycle, "defer_reason", None),
+            clearance_status=(None if hide_clr else getattr(cycle, "clearance_status", "pending")),
+            cleared_by_name=(None if hide_clr else getattr(cycle, "cleared_by_name", None)),
+            cleared_at=(None if hide_clr else ensure_utc(getattr(cycle, "cleared_at", None))),
+            defer_reason=(None if hide_clr else getattr(cycle, "defer_reason", None)),
         )
 
     async def create_cycle(

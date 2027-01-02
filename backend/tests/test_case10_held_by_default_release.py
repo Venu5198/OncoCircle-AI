@@ -2,6 +2,7 @@
 zero leaks across surfaces, urgent call-clinic warning without result leak, and staff pending list."""
 
 import io
+import re
 from pathlib import Path
 
 from beanie import PydanticObjectId
@@ -246,10 +247,12 @@ def test_held_urgent_report_alerts_staff_and_tells_patient_to_call_without_leaki
     assert pat_ws, ws_events
     pat_alerts = client.get("/api/triage-alerts?only_open=true", headers=p_hdr).json()
     assert len(pat_alerts) == 1, pat_alerts
-    for blob in [str(pat_ws[0][2]), str(pat_alerts[0])]:
+    for raw_blob in [str(pat_ws[0][2]), str(pat_alerts[0])]:
+        blob = re.sub(r"\d{4}-\d{2}-\d{2}T[\d:.]+Z?", "<ts>", raw_blob)
+        blob = re.sub(r"\b[0-9a-f]{24}\b", "<id>", blob)
         assert "call" in blob.lower(), blob
         for secret in ("0.3", "Low Platelets", "Platelet", "ANC", "Urgent Nadir CBC", "22000", "22 x10"):
-            assert secret not in blob, f"Urgent patient alert leaked '{secret}': {blob}"
+            assert secret not in blob, f"Urgent patient alert leaked '{secret}': {raw_blob}"
 
 
 def test_staff_pending_held_reports_list_and_ui_contracts(client: TestClient) -> None:

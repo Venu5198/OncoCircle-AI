@@ -1030,7 +1030,12 @@ class ClinicianService:
         umap = {u.id: u.display_name for u in actor_users}
 
         clin_id_set = set(circle.clinician_ids or [])
-        clearance = self._build_clearance_assessment(active_cycle, rep_docs, sym_docs, open_alerts_docs, clinician_ids=clin_id_set)
+        hide_clr = bool(get_settings().demo_mode)
+        clearance = (
+            None
+            if hide_clr
+            else self._build_clearance_assessment(active_cycle, rep_docs, sym_docs, open_alerts_docs, clinician_ids=clin_id_set)
+        )
         lab_deltas = [LabDeltaWarningOut(**w) for w in self.report_service.compute_lab_deltas(rep_docs, clinician_ids=clin_id_set)]
 
         # Latest CTCAE v5 summary combining latest symptom grades + latest active trusted lab biomarker grades
@@ -1144,6 +1149,11 @@ class ClinicianService:
     async def defer_cycle(
         self, clinician: User, cycle_id: str, payload: CycleDeferRequest, *, ip_address: Optional[str] = None
     ) -> ClearanceAssessmentOut:
+        if get_settings().demo_mode:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Pre-chemo clearance is disabled in demo mode.",
+            )
         coid = parse_object_id(cycle_id, "cycle_id")
         cycle = await TreatmentCycle.get(coid)
         if cycle is None:
@@ -1237,6 +1247,11 @@ class ClinicianService:
     async def clear_cycle(
         self, clinician: User, cycle_id: str, payload: CycleClearRequest, *, ip_address: Optional[str] = None
     ) -> ClearanceAssessmentOut:
+        if get_settings().demo_mode:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Pre-chemo clearance is disabled in demo mode.",
+            )
         coid = parse_object_id(cycle_id, "cycle_id")
         cycle = await TreatmentCycle.get(coid)
         if cycle is None:
@@ -1447,10 +1462,13 @@ class ClinicianService:
             subj += f" 3D Symptom Pins: {', '.join(pin_bits)}."
             obj_parts.append(f"3D Localization: {'; '.join(pp.clinician_clinical_note[:110] for pp in detail.pain_pins[:2])}")
         obj = "; ".join(obj_parts) or "Awaiting recent vitals and laboratory uploads."
-        assess = (
-            f"{p.cancer_type or 'Oncology'} ({p.stage or 'stage unspecified'}) — Urgency {p.urgency_tier.upper()}. "
-            f"Clearance status: {detail.clearance.advisory_status if detail.clearance else 'No active cycle'}."
-        )
+        if get_settings().demo_mode:
+            assess = f"{p.cancer_type or 'Oncology'} ({p.stage or 'stage unspecified'}) — Urgency {p.urgency_tier.upper()}."
+        else:
+            assess = (
+                f"{p.cancer_type or 'Oncology'} ({p.stage or 'stage unspecified'}) — Urgency {p.urgency_tier.upper()}. "
+                f"Clearance status: {detail.clearance.advisory_status if detail.clearance else 'No active cycle'}."
+            )
         if detail.clearance and detail.clearance.advisory_reasons:
             fw_list = getattr(detail.clearance, "fallback_warnings", None) or []
             fw_msgs = {fw.message for fw in fw_list}

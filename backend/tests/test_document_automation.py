@@ -126,8 +126,8 @@ def test_lab_upload_advances_pending_booking_and_flags_pre_chemo(client: TestCli
     )
     assert base_up.status_code == 201, base_up.text
     assert client.post(
-        f"/api/reports/{base_up.json()['id']}/review",
-        json={"clinician_note": "Verified baseline CBC & RFT"},
+        f"/api/reports/{base_up.json()['id']}/verify-for-clearance",
+        json={"confirm": True, "acknowledge_conflicts": False, "note": "Verified baseline CBC & RFT"},
         headers=d_hdr,
     ).status_code == 200
 

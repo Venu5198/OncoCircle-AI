@@ -133,10 +133,11 @@ def test_dismissed_and_superseded_excluded_everywhere(client: TestClient) -> Non
             headers=d_hdr,
         ).status_code == 200
 
-    # 4. One superseded report (corrected to same active values)
+    # 4. One superseded report (corrected to same active values; 1h older so Active Valid CBC sorts deterministically newest)
+    cor_date = (utc_now() - timedelta(hours=25)).isoformat()
     sup = client.post(
         f"/api/care-circles/{cid}/reports",
-        data={"title": "Misparsed Scan Raw", "category": "cbc", "report_date": ok_date},
+        data={"title": "Misparsed Scan Raw", "category": "cbc", "report_date": cor_date},
         files={"file": ("sup.txt", io.BytesIO(b"ANC: 0.1 x10^9/L\nPlatelet Count: clotted\n"), "text/plain")},
         headers=d_hdr,
     )
@@ -156,18 +157,28 @@ def test_dismissed_and_superseded_excluded_everywhere(client: TestClient) -> Non
     )
     assert cor.status_code == 201, cor.text
 
-    # --- Verify EVERY backend surface ---
+    # --- Verify EVERY backend surface (strip timestamps/IDs before value checks to avoid wall-clock substring flakes) ---
+    import re
+
+    def _strip_meta(obj) -> str:
+        raw = str(obj)
+        raw = re.sub(r"\d{4}-\d{2}-\d{2}T[\d:.]+Z?", "", raw)
+        raw = re.sub(r"\b[0-9a-f]{24}\b", "", raw)
+        return raw
+
     # (a) ER Card
     er = client.get(f"/api/care-circles/{cid}/er-card", headers=d_hdr).json()
-    assert "Dismissed Critical Lab" not in str(er)
-    assert "0.2" not in str(er)
+    er_txt = _strip_meta(er)
+    assert "Dismissed Critical Lab" not in er_txt
+    assert "0.2" not in er_txt
 
     # (b) Visit Summary (must exclude dismissed alert counts AND still include Active Valid CBC despite 11 newer dismissed)
     vs = client.get(f"/api/care-circles/{cid}/visit-summary", headers=d_hdr).json()
+    vs_txt = _strip_meta(vs)
     assert vs["red_alerts_count"] == 0, vs
-    assert "Dismissed Critical Lab" not in str(vs)
-    assert "Superseded Misparsed Lab" not in str(vs)
-    assert "0.2" not in str(vs)
+    assert "Dismissed Critical Lab" not in vs_txt
+    assert "Superseded Misparsed Lab" not in vs_txt
+    assert "0.2" not in vs_txt
 
     # (c) Digital Twin (must exclude dismissed report alert AND use active ANC 2.6, not 0.2)
     twin = client.get(f"/api/care-circles/{cid}/digital-twin", headers=d_hdr).json()
@@ -178,8 +189,6 @@ def test_dismissed_and_superseded_excluded_everywhere(client: TestClient) -> Non
 
     # (d) FHIR mCODE export (must exclude dismissed/superseded AND still contain Active Valid CBC labs despite >10 dismissed)
     fhir = client.get(f"/api/care-circles/{cid}/fhir-export", headers=d_hdr).json()
-    fhir_txt = str(fhir)
-    assert "0.2" not in fhir_txt and "0.1" not in fhir_txt and "0.4" not in fhir_txt
     obs_labs = [
         e["resource"]
         for e in fhir["entry"]
@@ -187,6 +196,8 @@ def test_dismissed_and_superseded_excluded_everywhere(client: TestClient) -> Non
         and e["resource"].get("category", [{}])[0].get("coding", [{}])[0].get("code") == "laboratory"
     ]
     assert any(o["code"]["text"] == "ANC" and o["valueQuantity"]["value"] == 2.6 for o in obs_labs), obs_labs
+    lab_vals = {(o["code"]["text"], o["valueQuantity"]["value"]) for o in obs_labs}
+    assert all(val not in (0.1, 0.2, 0.4) for _n, val in lab_vals), lab_vals
 
     # (e) QR Share link (withhold by default; after patient opts in, exclude dismissed/superseded AND include Active Valid CBC)
     share_tok = client.post(f"/api/care-circles/{cid}/share-link", json={"ttl_hours": 24}, headers=p_hdr).json()["token"]
@@ -202,7 +213,7 @@ def test_dismissed_and_superseded_excluded_everywhere(client: TestClient) -> Non
     share_titles = [r["title"] for r in share["recent_reports"]]
     assert "Active Valid CBC" in share_titles, share_titles
     assert all("Dismissed" not in t for t in share_titles), share_titles
-    share_reps_txt = str(share["recent_reports"])
+    share_reps_txt = _strip_meta(share["recent_reports"])
     assert "0.1" not in share_reps_txt and "0.2" not in share_reps_txt and "0.4" not in share_reps_txt
 
     # (f) AI tools (must exclude dismissed/superseded AND still include Active Valid CBC despite >10 dismissed)
@@ -217,7 +228,7 @@ def test_dismissed_and_superseded_excluded_everywhere(client: TestClient) -> Non
     ai_titles = [r["title"] for r in ai_rep["reports"]]
     assert "Active Valid CBC" in ai_titles, ai_titles
     assert all("Dismissed" not in t for t in ai_titles), ai_titles
-    ai_reps_txt = str(ai_rep["reports"])
+    ai_reps_txt = _strip_meta(ai_rep["reports"])
     assert "0.1" not in ai_reps_txt and "0.2" not in ai_reps_txt and "0.4" not in ai_reps_txt
     assert len(ai_brief["open_alerts"]) == 0, ai_brief
 

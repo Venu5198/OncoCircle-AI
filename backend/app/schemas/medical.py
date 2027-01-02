@@ -257,7 +257,7 @@ class TreatmentCycleOut(BaseModel):
     location: Optional[str] = None
     notes: Optional[str] = None
     status: str
-    clearance_status: str = "pending"
+    clearance_status: Optional[str] = "pending"
     cleared_by_name: Optional[str] = None
     cleared_at: Optional[datetime] = None
     defer_reason: Optional[str] = None
@@ -364,6 +364,7 @@ class MedicalReportOut(BaseModel):
     verified_by_id: Optional[str] = None
     verified_by_name: Optional[str] = None
     verified_at: Optional[datetime] = None
+    verification_note: Optional[str] = None
     is_verified_for_clearance: bool = False
     clinician_note: Optional[str] = None
     hold_for_clinician_review: bool = True
@@ -413,6 +414,41 @@ class ReportReleaseRequest(BaseModel):
 
 class ReportDismissRequest(BaseModel):
     reason: str = Field(..., min_length=3, max_length=1000)
+
+
+class ReportVerificationConflictOut(BaseModel):
+    biomarker: str
+    this_value: float
+    this_unit: str = ""
+    this_flag: str
+    other_report_id: str
+    other_report_title: str
+    other_report_date: datetime
+    other_verified: bool
+    other_value: float
+    other_unit: str = ""
+    other_flag: str
+    message: str
+
+
+class ReportVerificationPreviewOut(BaseModel):
+    report_id: str
+    title: str
+    category: str
+    report_date: datetime
+    record_status: str
+    needs_parsing_review: bool = False
+    parsing_review_note: Optional[str] = None
+    patient_withdrawn_at: Optional[datetime] = None
+    is_verified_for_clearance: bool = False
+    biomarkers: list[BiomarkerOut] = Field(default_factory=list)
+    conflicts: list[ReportVerificationConflictOut] = Field(default_factory=list)
+
+
+class ReportVerifyClearanceRequest(BaseModel):
+    confirm: bool = True
+    acknowledge_conflicts: bool = False
+    note: Optional[str] = Field(default=None, max_length=1000)
 
 
 class ReportWithdrawRequest(BaseModel):
@@ -729,7 +765,7 @@ class CalendarCycleWindowOut(BaseModel):
     regimen_name: str
     cycle_number: int
     status: str
-    clearance_status: str
+    clearance_status: Optional[str] = "pending"
     cycle_start_date: str
     nadir_start_date: str
     nadir_end_date: str
